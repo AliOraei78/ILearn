@@ -1,12 +1,13 @@
 // Exercise the published shared UI. Model calls are intercepted; nothing is sent to a provider.
+const { legacyFile } = require('./curriculum-fixture.cjs');
 const fs = require('node:fs');
 const assert = require('node:assert/strict');
 const { chromium, expect } = require(process.env.PLAYWRIGHT_MODULE || 'E:/Products/RightPixel/src/rightpixel-web/node_modules/@playwright/test');
 const { measure, enlarged, viewports } = require('./layout-checks.cjs');
 const base = 'http://127.0.0.1:5098';
 const server = require('./offline-server.cjs');
-const lessons = JSON.parse(fs.readFileSync('ILearn/Content/csharp-v2.json', 'utf8'));
-const interviews = JSON.parse(fs.readFileSync('ILearn/Content/interviews.json', 'utf8'))[0].Questions;
+const lessons = JSON.parse(fs.readFileSync(legacyFile('csharp-v2.json'), 'utf8'));
+const interviews = JSON.parse(fs.readFileSync(legacyFile('interviews.json'), 'utf8'))[0].Questions;
 const layouts = [], checks = [], errors = [], requests = [];
 const record = value => { checks.push(value); console.log('PASS ' + value); };
 (async () => {
@@ -38,6 +39,8 @@ const record = value => { checks.push(value); console.log('PASS ' + value); };
   await page.goto(base); await expect(page.locator('#profile-name')).toBeVisible();
   await page.locator('#profile-name').fill('بررسی تمرین متمرکز');
   await click('ساخت پروفایل و شروع');
+  await expect(page).toHaveURL(/\/study$/);
+  await page.goto(base+'/lobby');
   await expect(page.locator('h1')).toHaveText('آموزشگاه و کارگاه');
   await page.evaluate(() => ilearnOffline.setApiKey('sk-or-v1-local-focused-fixture'));
   await go('/lobby?lesson=R002&activity=0');
@@ -107,8 +110,8 @@ const record = value => { checks.push(value); console.log('PASS ' + value); };
   await page.setViewportSize({width:1366,height:900});await shot('interview-desktop');
   record('split interview deep links, search and responsive layout');
   if(process.argv.includes('--all')) {
-   const archive=JSON.parse(fs.readFileSync('ILearn/Content/lessons.json','utf8'));
-   const revisions=JSON.parse(fs.readFileSync('ILearn/Content/revisions.json','utf8'));
+   const archive=JSON.parse(fs.readFileSync(legacyFile('lessons.json'),'utf8'));
+   const revisions=JSON.parse(fs.readFileSync(legacyFile('revisions.json'),'utf8'));
    const seen=new Set();let activities=0;
    for(const lesson of [...lessons,...archive]) {
     for(const [index,activity] of lesson.Activities.entries()) {
@@ -131,7 +134,7 @@ const record = value => { checks.push(value); console.log('PASS ' + value); };
     await expect(page.locator('.interview-workspace details').nth(2)).toContainText(question.Activity.Solution);
    }
    record('all '+interviews.length+' focused interview questions and references render');
-   const samples=JSON.parse(fs.readFileSync('ILearn/Content/code-room.json','utf8'));
+   const samples=JSON.parse(fs.readFileSync(legacyFile('code-room.json'),'utf8'));
    const exercises=[...samples,...lessons.flatMap(l=>l.Activities.filter(a=>a.Kind==='workshop').map(a=>({Subject:'csharp',LessonId:l.Id,Activity:a})))];
    for(const exercise of exercises) {
     await go('/code-room?subject='+exercise.Subject+'&exercise='+encodeURIComponent('code-room/'+exercise.Subject+'/'+exercise.LessonId+'/'+exercise.Activity.Id));

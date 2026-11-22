@@ -17,6 +17,7 @@ if (!app.Environment.IsDevelopment())
 // Re-rendering a rejected POST would read its invalid form again while generating Razor antiforgery tokens.
 app.UseWhen(context => HttpMethods.IsGet(context.Request.Method) || HttpMethods.IsHead(context.Request.Method),
     branch => branch.UseStatusCodePagesWithReExecute("/not-found", createScopeForStatusCodePages: true));
+app.UseRouting();
 app.UseAuthentication();
 app.UseAuthorization();
 app.UseRateLimiter();

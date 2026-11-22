@@ -1,7 +1,11 @@
+using System.Text.Json.Serialization;
+
 namespace ILearn.Domain.Progress;
 
 public sealed class Entry
 {
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+    public int ContentVersion { get; set; }
     public int Step { get; set; }
     public Learning.MiniGameState GameState { get; set; } = new();
     public string FullAnswer { get; set; } = "";

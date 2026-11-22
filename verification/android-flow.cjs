@@ -1,4 +1,5 @@
 // Dedicated QA emulator only. Provider traffic is fulfilled by a local browser fixture.
+const { legacyFile } = require('./curriculum-fixture.cjs');
 const fs = require('node:fs');
 const path = require('node:path');
 const assert = require('node:assert/strict');
@@ -115,6 +116,8 @@ async function keyboard() {
         await expect(page.getByRole('heading',{name:'ساخت پروفایل محلی',exact:true})).toBeVisible();
         await layout('native onboarding');await screenshot('onboarding');
         await page.locator('#profile-name').fill('بازیکن موبایل');await page.locator('#profile-avatar').selectOption('avatar-07');await click('ساخت پروفایل و شروع');
+        await expect(page).toHaveURL(/\/study$/);
+        await page.getByRole('link',{name:'درس‌ها و کارگاه‌ها',exact:true}).click();
         await expect(page.locator('.player-bar-identity strong')).toHaveText('بازیکن موبایل');
         await layout('native lobby');await screenshot('lobby');
         await click('بخش‌های بازی');await expect(page.locator('#game-navigation')).toBeVisible();
@@ -122,7 +125,7 @@ async function keyboard() {
         record('APK launches and creates a local profile in airplane mode; Android Back closes mobile menu');
         await go('/lobby?lesson=R001');await openChallenges(page, expect);
         await expect(page.locator('#activity-title')).toBeVisible();
-        const first=JSON.parse(fs.readFileSync(path.join(__dirname,'../ILearn/Content/csharp-v2.json'),'utf8'))[0].Activities[0];
+        const first=JSON.parse(fs.readFileSync(legacyFile('csharp-v2.json'),'utf8'))[0].Activities[0];
         for(const answer of first.Answers)await page.locator('.options input').nth(Number(answer)).check();await click('ثبت جواب');
         await expect(page.locator('.work > .feedback')).toContainText('درست بود.');
         await layout('native game');await screenshot('game');

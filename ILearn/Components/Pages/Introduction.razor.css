@@ -1,0 +1,32 @@
+.introduction, .introduction-header {
+    width: min(65rem, 100%);
+}
+
+.introduction-header { padding-block: 14px; }
+
+.introduction {
+    display: grid;
+    grid-template-columns: minmax(0, 3fr) minmax(0, 2fr);
+    gap: clamp(18px, 5vw, 70px);
+    align-items: center;
+    margin-block: clamp(16px, 5vw, 68px);
+    width: min(65rem, calc(100% - 2 * var(--page-gutter)));
+    padding: clamp(16px, 4vw, 54px);
+    background: var(--selected);
+    border: 1px solid var(--line);
+    border-radius: var(--panel-radius);
+}
+
+.introduction h1 {
+    font-size: clamp(1.5rem, 1.1rem + 2vw, 2.85rem);
+    max-width: 17ch;
+}
+
+.introduction-lead > p { color: var(--muted); }
+.introduction-catalog h2, .introduction-catalog p { margin-block: 0 8px; }
+.introduction-catalog ul { list-style: none; padding: 0; margin: 0; }
+.introduction-catalog li { border-block-end: 1px solid var(--paper-line); padding-block: 7px; }
+
+@media (max-width: 720px) {
+    .introduction { grid-template-columns: minmax(0, 1fr); }
+}

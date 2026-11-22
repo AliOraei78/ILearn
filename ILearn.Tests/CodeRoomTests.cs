@@ -1,25 +1,24 @@
 using System.Text.Json;
 using ILearn.Application.Learning;
-using Microsoft.AspNetCore.Hosting;
-using Microsoft.Extensions.FileProviders;
 
 namespace ILearn.Tests;
 
 public sealed class CodeRoomTests
 {
-    static Curriculum Load() => new(new TestEnvironment());
+    static CurriculumSnapshot Load() => CurriculumFixture.Load();
 
     [Fact]
     public void AllTemplatesHaveAuthoredExercisesAndEveryCurrentChapterHasPractice()
     {
         var curriculum = Load();
-        Assert.Equal(12, CodeRoomTemplates.All.Count);
-        Assert.Equal(CodeRoomTemplates.All.Select(template => template.Id).Order(), curriculum.CodeExercises.Select(exercise => exercise.Template).Distinct().Order());
+        Assert.Equal(12, curriculum.CodeTemplates.Count);
+        Assert.Equal(curriculum.CodeTemplates.Select(template => template.Id).Order(), curriculum.CodeExercises.Select(exercise => exercise.Template).Distinct().Order());
         Assert.Equal(curriculum.CodeExercises.Count, curriculum.CodeExercises.Select(exercise => exercise.Key).Distinct().Count());
-        Assert.Equal(new[] { "csharp", "redis", "sql" }, curriculum.CodeExercises.Select(exercise => exercise.Subject).Distinct().Order());
-        foreach (var lesson in curriculum.Lessons.Where(lesson => !lesson.Legacy))
+        Assert.Equal(new[] { "csharp", "redis", "rest-api", "sql" }, curriculum.CodeExercises.Select(exercise => exercise.Subject).Distinct().Order());
+        Assert.DoesNotContain(curriculum.CodeExercises, exercise => exercise.Subject is Lesson.SqlSubject or Lesson.PostgreSqlSubject);
+        foreach (var lesson in curriculum.Lessons.Where(lesson => !lesson.Legacy && lesson.Subject is Lesson.CSharpSubject or Lesson.RestApiSubject))
         {
-            var practice = Assert.Single(curriculum.CodeExercises, exercise => exercise.Subject == "csharp" && exercise.LessonId == lesson.Id && exercise.Activity.Id == "workshop");
+            var practice = Assert.Single(curriculum.CodeExercises, exercise => exercise.Subject == lesson.Subject && exercise.LessonId == lesson.Id && exercise.Activity.Id == "workshop");
             Assert.Same(lesson.Activities.Single(activity => activity.Id == "workshop"), practice.Activity);
             Assert.Equal("implement", practice.Template);
             foreach (var stage in lesson.Activities.Where(activity => activity.Kind == "workshop"))
@@ -30,7 +29,7 @@ public sealed class CodeRoomTests
             Assert.NotEmpty(exercise.Activity.Prompt);
             Assert.NotEmpty(exercise.Activity.Explanation);
             Assert.NotEmpty(exercise.Activity.Solution);
-            Assert.NotNull(CodeRoomTemplates.Find(exercise.Template));
+            Assert.Contains(curriculum.CodeTemplates, template => template.Id == exercise.Template);
         });
     }
 
@@ -64,13 +63,4 @@ public sealed class CodeRoomTests
         Assert.Equal(30, LearningService.Xp(curriculum.Lessons, progress, curriculum.CodeExercises));
     }
 
-    sealed class TestEnvironment : IWebHostEnvironment
-    {
-        public string ApplicationName { get; set; } = "Tests";
-        public string EnvironmentName { get; set; } = "Testing";
-        public string ContentRootPath { get; set; } = Path.GetFullPath(Path.Combine(AppContext.BaseDirectory, "../../../../ILearn"));
-        public string WebRootPath { get; set; } = "";
-        public IFileProvider ContentRootFileProvider { get; set; } = new NullFileProvider();
-        public IFileProvider WebRootFileProvider { get; set; } = new NullFileProvider();
-    }
 }

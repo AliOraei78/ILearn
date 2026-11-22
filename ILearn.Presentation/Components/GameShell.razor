@@ -1,28 +1,28 @@
+@implements IDisposable
+@inject TutorContextState Tutor
 <div class="game-shell">
- @if(Player is not null){<PlayerBar Player="Player" Xp="Xp" />}
  <div class="game-body">
-  <aside class="game-sidebar" aria-label="منوی بازی" @onkeydown="MenuKeyDown">
-   <p class="sidebar-caption">مسیر یادگیری</p>
-   <button class="sidebar-toggle" @ref="menuToggle" aria-expanded="@(menuOpen ? "true" : "false")" aria-controls="game-navigation" @onclick="()=>menuOpen=!menuOpen">بخش‌های بازی</button>
-   <nav id="game-navigation" class="@(menuOpen ? "is-open" : "")" aria-label="بخش‌های بازی" @onclick="()=>menuOpen=false">
-    <NavLink href="/lobby">آموزشگاه و کارگاه</NavLink>
-    <NavLink href="/code-room">کُد روم</NavLink>
-    <NavLink href="/interview">شبیه‌ساز مصاحبه</NavLink>
-   </nav>
-  </aside>
-  <div class="game-content">@ChildContent</div>
+  @if (Player is not null) { <WorkspaceNavigation AcademyView="@AcademyView" /> }
+  <div class="game-content">
+   @if (Player is not null)
+   {
+    <PlayerBar Player="Player" Xp="Xp" ShowTutor="@(ChatContext is not null)" Compact="CompactPlayer" />
+   }
+   @ChildContent
+  </div>
  </div>
 </div>
 @code {
  [Parameter] public Player? Player { get; set; }
  [Parameter] public int Xp { get; set; }
+ [Parameter] public string? AcademyView { get; set; }
+ [Parameter] public bool CompactPlayer { get; set; }
+ [Parameter] public TutorContext? ChatContext { get; set; }
  [Parameter, EditorRequired] public RenderFragment ChildContent { get; set; } = null!;
- bool menuOpen;
- ElementReference menuToggle;
- async Task MenuKeyDown(Microsoft.AspNetCore.Components.Web.KeyboardEventArgs e)
+ protected override void OnParametersSet()
  {
-  if(e.Key!="Escape"||!menuOpen)return;
-  menuOpen=false;
-  await menuToggle.FocusAsync(preventScroll:true);
+  if (Player is not null && ChatContext is { } context) Tutor.Set(this, context);
+  else Tutor.Clear(this);
  }
+ public void Dispose() => Tutor.Clear(this);
 }

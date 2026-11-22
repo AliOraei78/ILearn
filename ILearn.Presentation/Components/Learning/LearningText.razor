@@ -69,6 +69,15 @@
  static readonly Regex Blocks = new(
   @"```(?<language>[^\r\n]*)\r?\n(?<code>[\s\S]*?)```|^\|[^\r\n]+\|\r?\n\|[ \t]*(?:-{3,}[ \t]*\|[ \t]*)+\r?\n(?:\|[^\r\n]+\|(?:\r?\n|$))+",
   RegexOptions.Compiled | RegexOptions.Multiline);
+ public static string FirstCodeExcerpt(string text)
+ {
+  var first = Blocks.Matches(text).Cast<Match>()
+   .FirstOrDefault(match => match.Groups["code"].Success && match.Groups["language"].Value.Trim() != "output");
+  if (first is null) return "";
+  var lines = first.Groups["code"].Value.TrimEnd().Split('\n');
+  var excerpt = string.Join('\n', lines.Take(3).Select(line => line.TrimEnd('\r')));
+  return lines.Length > 3 ? excerpt + "\n…" : excerpt;
+ }
  static string? CodeLabel(string language) => language switch
  {
   "csharp" or "cs-snippet" or "file-csharp" => "C#",
@@ -77,6 +86,8 @@
   "powershell" => "PowerShell",
   "xml" => "XML",
   "json" => "JSON",
+  "sql" => "SQL",
+  "http" => "HTTP",
   "ini" => "INI",
   _ when language.StartsWith("csharp-error ", StringComparison.Ordinal) => "خطای کامپایل " + language["csharp-error ".Length..],
   _ => null
@@ -90,24 +101,38 @@
  const string Bracketed = @"\[[^\]\r\n\u0600-\u06ff]*\]";
  // Match the outer closing bracket only after any nested type arguments close.
  const string TypeArguments = @"<(?:[A-Za-z0-9_.,?()\[\] \t]|(?<typeDepth><)|(?<-typeDepth>>))*(?(typeDepth)(?!))>";
- const string CompoundOperator = @"(?:\?\?=?|&&|\|\||<<=?|>>=?|[<>!+*/%&|^=-]=|=>)";
+ const string CompoundOperator = @"(?:\?\?=?|&&|\|\||->>?|\#>>?|@>|<@|@@|::|<>|<<=?|>>=?|[<>!+*/%&|^=-]=|=>)";
  const string Operand = $@"(?:(?:\+\+|--|[-+.!~#])?{Word}|{StringLiteral}|{CharacterLiteral}|{Bracketed}|{Parenthesized}(?:{Word}|{Parenthesized})?)";
+ const string PathSegment = @"(?:[A-Za-z0-9._~%\-]|\{[A-Za-z0-9_.:*?=\-]+\})+";
+ const string Route = $@"(?:\.{{1,2}})?/{PathSegment}(?:/{PathSegment})*/?(?:\?[A-Za-z0-9._~%=&+\-]+)?(?<!\.)";
+ const string WindowsPath = @"(?<![A-Za-z0-9_])(?:[A-Za-z]:\\+|\\\\[A-Za-z0-9._$-]+\\+)[A-Za-z0-9._$-]*(?:\\+[A-Za-z0-9._$-]+)*\\?";
+ const string HttpMethod = @"(?:GET|HEAD|POST|PUT|PATCH|DELETE|OPTIONS)";
+ const string Timestamp = @"[0-9]{4}-[0-9]{2}-[0-9]{2}[T ][0-9]{2}:[0-9]{2}(?::[0-9]{2}(?:\.[0-9]+)?)?(?:Z|[+-][0-9]{2}(?::?[0-9]{2})?)?";
  static readonly Regex Latin = new($@"
   `[^`\r\n]+` | [0-9۰-۹]+٪ |
+  https?://[A-Za-z0-9._:%/?#=&+~-]+[A-Za-z0-9_/%#] | (?<![A-Za-z0-9_])(?:{HttpMethod}[ \t]+)?{Route} | {Timestamp} | {WindowsPath} |
   {Operand}(?:
-   \+\+ | -- | (?:[.#-]|\?\.){Word} | [ \t]*{Parenthesized}
+   \+\+ | -- | (?:[.#-]|\?\.|\\+){Word} | [ \t]*{Parenthesized}
    | {TypeArguments} | {Bracketed} | [ \t]*\{{[^\r\n\u0600-\u06ff]*?\}}
    | [ \t]*(?:{CompoundOperator}|[<>+*/%&|^=?:-])[ \t]*{Operand}
-   | [,;][ \t]*{Operand} | [+/#?!;] | [ \t]+{Word}
+   | [,;][ \t]*{Operand} | [+/#?!;] | [ \t]+(?!https?://|{HttpMethod}[ \t]+/){Word}
   )* | {Escape} | \+\+ | -- | \?: | // | /\* | \*/ | {CompoundOperator}", RegexOptions.Compiled | RegexOptions.IgnorePatternWhitespace);
+ // Native select options cannot contain <bdi>.
+ public static string Isolate(string value) =>
+  Latin.Replace(value, match => "\u2066" + FragmentText(match) + "\u2069");
+
+ static string FragmentText(Match match)
+ {
+  var text = match.Value.StartsWith('`') ? match.Value[1..^1] : match.Value;
+  return text.EndsWith('٪') ? string.Concat(text.Select(c => c is >= '0' and <= '9' ? (char)('۰' + c - '0') : c)) : text;
+ }
+
  static RenderFragment Content(string value) => builder => {
   var position = 0;
   foreach(Match match in Latin.Matches(value)){
    builder.AddContent(0, value[position..match.Index]);
    builder.OpenElement(1, "bdi"); builder.AddAttribute(2, "dir", "ltr");
-   var text = match.Value.StartsWith('`') ? match.Value[1..^1] : match.Value;
-   if(text.EndsWith('٪')) text = string.Concat(text.Select(c => c is >= '0' and <= '9' ? (char)('۰' + c - '0') : c));
-   builder.AddContent(3, text);
+   builder.AddContent(3, FragmentText(match));
    builder.CloseElement(); position = match.Index + match.Length;
   }
   builder.AddContent(4, value[position..]);

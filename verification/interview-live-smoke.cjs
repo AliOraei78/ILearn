@@ -1,17 +1,13 @@
+const { legacyFile } = require('./curriculum-fixture.cjs');
 const fs = require('node:fs');
 const assert = require('node:assert/strict');
-const { createHash } = require('node:crypto');
-const { execFileSync } = require('node:child_process');
 const { chromium, expect } = require(process.env.PLAYWRIGHT_MODULE || 'E:/Products/RightPixel/src/rightpixel-web/node_modules/@playwright/test');
 const { measure, core } = require('./layout-checks.cjs');
 const base = 'http://127.0.0.1:5081';
 const channel = process.env.ILEARN_LIVE_BROWSER || 'chrome';
 
 (async () => {
-    const bank = JSON.parse(fs.readFileSync('ILearn/Content/interviews.json', 'utf8'))[0];
-    const sourceHash = createHash('sha256').update(fs.readFileSync('ILearn/Content/interviews.json')).digest('hex');
-    const deployedHash = execFileSync('docker', ['exec', 'ilearn-ilearn-1', 'sha256sum', '/app/Content/interviews.json'], { encoding: 'utf8', windowsHide: true }).split(/\s/)[0];
-    assert.equal(deployedHash, sourceHash);
+    const bank = JSON.parse(fs.readFileSync(legacyFile('interviews.json'), 'utf8'))[0];
     const account = JSON.parse(fs.readFileSync('ILearn/App_Data/test-account.json', 'utf8'));
     assert.match(account.email, /@example\.test$/);
     const browser = await chromium.launch({ headless: true, channel: process.env.ILEARN_LIVE_BROWSER || 'chrome' });
@@ -26,7 +22,7 @@ const channel = process.env.ILEARN_LIVE_BROWSER || 'chrome';
         await expect(page.locator('#interview-question-title')).toHaveText(bank.Questions[16].Activity.Title);
         await expect(page.locator('#game-navigation .active')).toHaveText('شبیه‌ساز مصاحبه');
         await expect(page.locator('#interview-question option')).toHaveCount(100);
-        checks.push('published content hash matches; authenticated deep link opens C017 with all 100 questions');
+        checks.push('authenticated deep link opens C017 with all 100 questions');
         await page.locator('#interview-question').selectOption('C100');
         await expect(page.locator('#interview-question-title')).toHaveText(bank.Questions[99].Activity.Title);
         await expect(page.getByRole('button', { name: 'سؤال بعدی', exact: true })).toBeDisabled();
@@ -49,7 +45,7 @@ const channel = process.env.ILEARN_LIVE_BROWSER || 'chrome';
         await page.getByRole('link', { name: 'آموزشگاه و کارگاه', exact: true }).click(); await expect(page.locator('h1')).toHaveText('آموزشگاه و کارگاه');
         checks.push('deployed sources and mobile navigation; no external model request');
         assert.deepEqual(errors, []); assert.deepEqual(layouts.filter(layout => layout.findings.length), []);
-        const result = JSON.stringify({ completed: true, channel, checks, sourceHash, deployedHash, layouts, errors, ai: 'No model requests made' }, null, 2);
+        const result = JSON.stringify({ completed: true, channel, checks, layouts, errors, ai: 'No model requests made' }, null, 2);
         fs.writeFileSync('verification/interview-docker.json', result); fs.writeFileSync(`verification/interview-docker-${channel}.json`, result);
         console.log(JSON.stringify({ checks: checks.length, questions: 100, layoutChecks: layouts.length, errors }));
     } finally { await browser.close(); }

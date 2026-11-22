@@ -1,11 +1,12 @@
 // Use an isolated *_qa database and the local SMTP fixture; no real email is sent.
+const { legacyDirectory } = require('./curriculum-fixture.cjs');
 const fs = require('node:fs');
 const path = require('node:path');
 const assert = require('node:assert/strict');
 const { chromium, expect } = require(process.env.PLAYWRIGHT_MODULE || 'E:/Products/RightPixel/src/rightpixel-web/node_modules/@playwright/test');
 const { server: smtp, messages } = require('./test-smtp.cjs')();
 const base = process.env.ILEARN_CURRICULUM_URL || 'http://127.0.0.1:5085';
-const content = path.join(__dirname, '../ILearn/Content');
+const content = legacyDirectory;
 const lessons = JSON.parse(fs.readFileSync(path.join(content, 'lessons.json'), 'utf8'));
 const revisions = JSON.parse(fs.readFileSync(path.join(content, 'revisions.json'), 'utf8'));
 const checks = [], layouts = [], errors = [];
@@ -60,7 +61,8 @@ smtp.on('connection', socket => socket.on('error', error => { if (error.code !==
         await page.getByLabel('رمز تازه', { exact: true }).fill(password);
         await page.getByLabel('تکرار رمز تازه', { exact: true }).fill(password);
         await click('ذخیره رمز');
-        await expect(page).toHaveURL(/\/lobby$/);
+        await expect(page).toHaveURL(/\/study$/);
+        await page.goto(base + '/lobby');
         await page.getByRole('button', { name: /C# جامع/ }).click();
         await expect(page.locator('.chapters > li')).toHaveCount(10);
         assert.deepEqual(await page.locator('.chapters strong').allTextContents(), lessons.map(l => l.Id + ' · ' + l.Title));

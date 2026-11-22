@@ -1,3 +1,4 @@
+const { legacyFile } = require('./curriculum-fixture.cjs');
 const fs = require('node:fs');
 const path = require('node:path');
 const http = require('node:http');
@@ -6,7 +7,7 @@ const { spawn } = require('node:child_process');
 const { chromium, expect } = require(process.env.PLAYWRIGHT_MODULE || 'E:/Products/RightPixel/src/rightpixel-web/node_modules/@playwright/test');
 const { measure, enlarged, core } = require('./layout-checks.cjs');
 const base = process.env.ILEARN_CODE_ROOM_URL || 'http://127.0.0.1:5086', modelPort = 11439;
-const samples = JSON.parse(fs.readFileSync('ILearn/Content/code-room.json', 'utf8'));
+const samples = JSON.parse(fs.readFileSync(legacyFile('code-room.json'), 'utf8'));
 const account = JSON.parse(fs.readFileSync('ILearn/App_Data/test-account.json', 'utf8'));
 assert.match(account.email, /@example\.test$/);
 const settings = Object.fromEntries(fs.readFileSync('.env', 'utf8').split(/\r?\n/).map(line => line.match(/^([A-Z_]+)=(.*)$/)).filter(Boolean).map(match => [match[1], match[2].replace(/^"|"$/g, '')]));
@@ -117,7 +118,7 @@ const model = http.createServer(async (request, response) => {
     await page.locator('#code-template').selectOption('complete');
     await expect(page.locator('#code-problem-title')).toHaveText(samples.find(sample => sample.Template === 'complete').Activity.Title);
     checks.push('subject, chapter and template selectors navigate to matching practice');
-    const lessons = JSON.parse(fs.readFileSync('ILearn/Content/csharp-v2.json', 'utf8'));
+    const lessons = JSON.parse(fs.readFileSync(legacyFile('csharp-v2.json'), 'utf8'));
     const workshopIndex = lessons[0].Activities.findIndex(activity => activity.Kind === 'workshop');
     await page.goto(base + '/lobby?lesson=R001&activity=' + workshopIndex);
     const start = page.getByRole('button', { name: /^(شروع|ادامه) چالش‌ها$/ });

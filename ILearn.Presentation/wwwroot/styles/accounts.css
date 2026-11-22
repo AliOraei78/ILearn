@@ -1,0 +1,36 @@
+.account-panel { width: min(30rem, calc(100% - 2 * var(--page-gutter))); margin-block: 16px; }
+.account-panel h2 { margin-block-start: 0; }
+.account-panel form > p { margin-block: 0; }
+.account-actions { display: grid; gap: 10px; margin-block-start: 16px; padding-block-start: 12px; border-block-start: 1px solid var(--line); }
+.account-action {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    min-height: 52px;
+    padding: 9px 12px;
+    border: 1px solid var(--control-line);
+    border-radius: var(--radius);
+    background: var(--control);
+    color: var(--ink);
+    text-decoration: none;
+}
+.account-action svg { flex: none; color: var(--muted); }
+.account-action span { min-width: 0; }
+.account-action small, .remember-choice small { display: block; color: var(--muted); font-size: .8rem; line-height: 1.8; }
+.account-action:hover { border-color: var(--accent); }
+.account-action:active { transform: translateY(1px); }
+.account-action.compact { display: inline-flex; min-height: 44px; }
+.remember-choice {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    min-height: 56px;
+    padding: 9px 12px;
+    border: 1px solid var(--control-line);
+    border-radius: var(--radius);
+    background: var(--inset);
+}
+.remember-choice:has(input:checked) { border-color: var(--accent); background: var(--selected); }
+.remember-choice:hover { border-style: dashed; }
+.game-content > .profile-main { max-width: var(--reading-width); margin-inline: 0; }
+.game-body:not(:has(.game-sidebar)) .game-content > .profile-main { max-width: var(--reading-width); margin-inline: auto; }

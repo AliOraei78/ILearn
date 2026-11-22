@@ -7,7 +7,7 @@ namespace ILearn.Tests;
 public class CSharpV2Tests
 {
     static string Root => Path.GetFullPath(Path.Combine(AppContext.BaseDirectory, "../../../../"));
-    static List<Lesson> Lessons => JsonSerializer.Deserialize<List<Lesson>>(File.ReadAllText(Path.Combine(Root,"ILearn/Content/csharp-v2.json")))!;
+    static List<Lesson> Lessons => JsonSerializer.Deserialize<List<Lesson>>(CurriculumFixture.Read("csharp-v2.json"))!;
     static Activity Puzzle(string id) => Lessons.Single(l=>l.Id==id).Activities.Single(a=>a.Puzzle is not null);
     static string[] Strings(IEnumerable<int> values)=>values.Select(i=>i.ToString()).ToArray();
 
@@ -100,18 +100,49 @@ public class CSharpV2Tests
     {
         var a=new Activity {Kind="repair",Options=["old","fix","other fix"],Rows=["first","second"],Puzzle=new(){Initial=[0,0],Limit=1,Tests=["contract"],Cases=[new(){Input=[1,0],Passed=[true]},new(){Input=[2,0],Passed=[true]},new(){Input=[1,1],Passed=[true]}]}};
         Puzzles.Validate(a);Assert.Equal(1,Puzzles.RepairCost(a,["1","0"]));Assert.Equal(0,Puzzles.RepairCost(a,["0","0"]));
-        Assert.True(Puzzles.Check(a,new(),["1","0"]));Assert.True(Puzzles.Check(a,new(),["2","0"]));
-        Assert.False(Puzzles.Check(a,new(),["1","1"]));Assert.False(Puzzles.Check(a,new(),["1"]));Assert.False(Puzzles.Check(a,new(),["0","0"]));
+        var entry = new Entry();
+        var first = new[] { "1", "0" };
+        var second = new[] { "2", "0" };
+        var overBudget = new[] { "1", "1" };
+        Assert.True(Puzzles.Try(a, entry.GameState, first));
+        Assert.True(Puzzles.Check(a, entry.GameState, first));
+        LearningService.Check(a, entry, second, 0);
+        Assert.False(entry.Complete);
+        Assert.False(entry.NeedsReview);
+        Assert.Contains("همین نسخه", entry.Feedback);
+
+        Assert.True(Puzzles.Try(a, entry.GameState, overBudget));
+        LearningService.Check(a, entry, overBudget, 0);
+        Assert.False(entry.Complete);
+        Assert.True(entry.NeedsReview);
+        Assert.Contains("حداکثر 1 جایگاه", LearningService.CurrentFeedback(a, entry));
+
+        Assert.True(Puzzles.Try(a, entry.GameState, second));
+        LearningService.Check(a, entry, second, 0);
+        Assert.True(entry.Complete);
+        Assert.False(entry.NeedsReview);
+        Assert.False(Puzzles.Check(a, entry.GameState, ["1"]));
     }
 
     [Fact]
     public void SimulationRejectsInvalidActionsAndReplaysHistory()
     {
-        var a=Puzzle("R003");var s=new MiniGameState();
-        Assert.False(Puzzles.Record(a,s,-1));Assert.True(Puzzles.Record(a,s,1));Assert.Equal(1,Puzzles.State(a,s.History));
-        Assert.True(Puzzles.Record(a,s,1));Assert.True(Puzzles.Check(a,s,[]));
-        s.History.RemoveAt(1);Assert.Equal(1,Puzzles.State(a,s.History));Assert.False(Puzzles.Check(a,s,[]));
-        s.History.Add(999);Assert.False(Puzzles.Check(a,s,[]));
+        var activity = Puzzle("R003");
+        var state = new MiniGameState();
+        Assert.False(Puzzles.Record(activity, state, -1));
+        Assert.True(Puzzles.Record(activity, state, 2));
+        Assert.False(Puzzles.Check(activity, state, []));
+        Assert.All(Enumerable.Range(0, activity.Options.Length), move => Assert.False(Puzzles.Record(activity, state, move)));
+
+        state.History.Clear();
+        foreach (var move in new[] { 3, 1, 2, 0 })
+            Assert.True(Puzzles.Record(activity, state, move));
+        Assert.True(Puzzles.Check(activity, state, []));
+        Assert.True(Puzzles.Check(activity, new() { History = [3, 0, 0, 2, 0] }, []));
+        state.History.RemoveAt(3);
+        Assert.False(Puzzles.Check(activity, state, []));
+        state.History.Add(999);
+        Assert.False(Puzzles.Check(activity, state, []));
     }
 
     [Fact]
@@ -134,11 +165,36 @@ public class CSharpV2Tests
     }
 
     [Fact]
+    public void SubmittingAGroupRoundInProgressDoesNotFlagThePlayerForReview()
+    {
+        var activity = Puzzle("R005");
+        var entry = new Entry();
+        var groups = activity.Puzzle!.Groups;
+        var incorrect = groups[0].Take(2).Append(groups[1][0]).ToArray();
+
+        Assert.True(Puzzles.Try(activity, entry.GameState, Strings(incorrect)));
+        Assert.True(Puzzles.WasGroupTried(entry.GameState, incorrect.Reverse()));
+        Assert.False(Puzzles.Try(activity, entry.GameState, Strings(incorrect.Reverse())));
+        Assert.Equal(1, Puzzles.GroupErrors(activity, entry.GameState));
+        Assert.True(Puzzles.Try(activity, entry.GameState, Strings(groups[0])));
+
+        LearningService.Check(activity, entry, [], 0);
+        Assert.False(entry.NeedsReview);
+        Assert.False(entry.FeedbackError);
+        Assert.False(entry.Complete);
+        Assert.Contains("گروه‌های باقی‌مانده", entry.Feedback);
+
+        Assert.True(Puzzles.Try(activity, entry.GameState, Strings(groups[1])));
+        LearningService.Check(activity, entry, [], 0);
+        Assert.True(entry.Complete);
+    }
+
+    [Fact]
     public void QuestionsKeepFinalGuessAvailableAtQuotaAndDoNotChargeRepeatedQuestions()
     {
         var a=Puzzle("R015");var s=new MiniGameState();
-        Assert.True(Puzzles.Record(a,s,0));Assert.False(Puzzles.Record(a,s,0));Assert.True(Puzzles.Record(a,s,1));
-        Assert.False(Puzzles.Record(a,s,0));Assert.Equal(2,s.History.Count);
+        Assert.True(Puzzles.Record(a,s,0));Assert.False(Puzzles.Record(a,s,0));Assert.True(Puzzles.Record(a,s,2));
+        Assert.False(Puzzles.Record(a,s,1));Assert.Equal(2,s.History.Count);
         Assert.True(Puzzles.Check(a,s,["2"]));Assert.False(Puzzles.Check(a,s,["0"]));
     }
 
@@ -159,6 +215,56 @@ public class CSharpV2Tests
     }
 
     [Fact]
+    public void ArgumentGamesAcceptDifferentWitnessesAndExplainRejectedChains()
+    {
+        var restApi = JsonSerializer.Deserialize<List<Lesson>>(CurriculumFixture.Read("rest-api.json"))!;
+        foreach (var lesson in Lessons.Concat(restApi))
+        foreach (var activity in lesson.Activities.Where(activity => activity.Kind == "argument"))
+        {
+            var puzzle = activity.Puzzle!;
+            var accepted = puzzle.Cases.Where(item => item.Success).ToArray();
+            var rejected = puzzle.Cases.Where(item => !item.Success).ToArray();
+            Assert.True(accepted.Select(item => item.Input[1]).Distinct().Count() >= 2, lesson.Id);
+            Assert.True(rejected.Length >= 2, lesson.Id);
+            var entry = new Entry { Answers = Strings(accepted[0].Input.Take(2)).ToList() };
+            LearningService.Check(activity, entry, entry.Answers, 0);
+            Assert.False(entry.NeedsReview);
+            Assert.False(entry.Complete);
+            foreach (var attempt in rejected)
+            {
+                Assert.False(string.IsNullOrWhiteSpace(attempt.Reason));
+                entry.Answers = Strings(attempt.Input).ToList();
+                LearningService.Check(activity, entry, entry.Answers, 0);
+                var restored = JsonSerializer.Deserialize<Entry>(JsonSerializer.Serialize(entry))!;
+                Assert.Equal("هنوز درست نیست. " + attempt.Reason, LearningService.CurrentFeedback(activity, restored));
+                Assert.True(restored.NeedsReview);
+                Assert.False(restored.Complete);
+            }
+            var progress = new Progress { Entries = { [lesson.ActivityKey(activity.Id)] = entry } };
+            foreach (var attempt in accepted)
+            {
+                entry.Answers = Strings(attempt.Input).ToList();
+                LearningService.Check(activity, entry, entry.Answers, 0);
+                Assert.True(entry.Complete);
+                Assert.False(entry.NeedsReview);
+                Assert.Equal(10, LearningService.Xp([lesson], progress));
+            }
+        }
+    }
+
+    [Theory]
+    [InlineData("R020", new[] { "0", "1", "2" }, new[] { "3", "2" }, new[] { "4", "2" })]
+    [InlineData("R091", new[] { "0", "1", "2" }, new[] { "3", "1" }, new[] { "3", "4" })]
+    public void BudgetScenariosAcceptAlternativePlansWithinTheLimit(string lesson, string[] original, string[] alternative, string[] overBudget)
+    {
+        var activity = Lessons.Single(item => item.Id == lesson).Activities.Single(item => item.Kind == "budget");
+        Assert.True(MiniGames.Check(activity, new(), original));
+        Assert.True(MiniGames.Check(activity, new(), alternative));
+        Assert.False(MiniGames.Check(activity, new(), alternative.Take(1)));
+        Assert.False(MiniGames.Check(activity, new(), overBudget));
+    }
+
+    [Fact]
     public void RepairTrialsKeepObservedVersionsWithoutCompletingTheGameOrAcceptingCorruptHistory()
     {
         var a=Puzzle("R002");var state=new MiniGameState();
@@ -166,7 +272,11 @@ public class CSharpV2Tests
         Assert.True(Puzzles.Try(a,state,["0"]));Assert.False(Puzzles.Try(a,state,["0"]));
         Assert.False(Puzzles.Check(a,state,["0"]));Assert.Single(state.Trials);
         Assert.True(Puzzles.Try(a,state,["1"]));Assert.Equal(2,state.Trials.Count);
-        Assert.True(Puzzles.Check(a,state,["1"]));Assert.True(Puzzles.Check(a,new(),["1"]));
+        Assert.True(Puzzles.Check(a,state,["1"]));Assert.False(Puzzles.Check(a,new(),["1"]));
+        var failed = new Entry { GameState = state };
+        LearningService.Check(a, failed, ["0"], 0);
+        Assert.False(failed.Complete);
+        Assert.Contains("تست‌های ردشده", LearningService.CurrentFeedback(a, failed));
         var saved=JsonSerializer.Deserialize<MiniGameState>(JsonSerializer.Serialize(state))!;
         Assert.True(Puzzles.ValidState(a,saved));Assert.Equal([0],saved.Trials[0]);Assert.Equal([1],saved.Trials[1]);
         saved.Trials.Add([999]);Assert.False(Puzzles.ValidState(a,saved));Assert.False(Puzzles.Check(a,saved,["1"]));
@@ -176,9 +286,37 @@ public class CSharpV2Tests
     [Fact]
     public void ConstraintOrderAcceptsAllTopologicalOrdersAndRefusesCyclesAndDuplicates()
     {
+        var beginner = Puzzle("R001");
+        Assert.True(Puzzles.Check(beginner, new(), ["0", "1", "2", "3", "4"]));
+        Assert.True(Puzzles.Check(beginner, new(), ["1", "0", "2", "3", "4"]));
+        Assert.False(Puzzles.Check(beginner, new(), ["0", "2", "1", "3", "4"]));
         var a=Puzzle("R016");Assert.True(Puzzles.Check(a,new(),["0","1","2","3","4"]));Assert.True(Puzzles.Check(a,new(),["1","2","0","3","4"]));
         Assert.False(Puzzles.Check(a,new(),["0","1","2","4","3"]));Assert.False(Puzzles.Check(a,new(),["0","1","2","3","3"]));
         a.Puzzle!.Edges=[[0,1],[1,0]];Assert.Throws<InvalidDataException>(()=>Puzzles.Validate(a));
+    }
+
+    [Fact]
+    public void ConstraintFeedbackCountsViolationsAfterSubmissionAndRejectsMissingCards()
+    {
+        var activity = Puzzle("R016");
+        var entry = new Entry();
+        LearningService.Check(activity, entry, ["0", "1", "2", "3", "3"], 0);
+        Assert.Contains("دقیقاً یک بار", entry.Feedback);
+        Assert.False(entry.NeedsReview);
+
+        entry.Answers = ["0", "1", "2", "4", "3"];
+        LearningService.Check(activity, entry, entry.Answers, 0);
+        var feedback = LearningService.CurrentFeedback(activity, entry);
+        Assert.Contains("1 وابستگی", feedback);
+        Assert.Contains($"«{activity.Options[3]}» را پیش از «{activity.Options[4]}»", feedback);
+        entry.Feedback = "در این چینش 1 وابستگی رعایت نشده.";
+        Assert.Equal(feedback, LearningService.CurrentFeedback(activity, entry));
+        Assert.True(entry.NeedsReview);
+        Assert.False(entry.Complete);
+
+        LearningService.Check(activity, entry, ["1", "2", "0", "3", "4"], 0);
+        Assert.True(entry.Complete);
+        Assert.False(entry.NeedsReview);
     }
 
     [Fact]
@@ -203,10 +341,10 @@ public class CSharpV2Tests
     }
 
     [Theory]
-    [InlineData("11", false)]
-    [InlineData("12", true)]
-    [InlineData("13", false)]
-    public void ReadingEveryTableCellRequiresTheExactCount(string value, bool correct)
+    [InlineData("12", false)]
+    [InlineData("13", true)]
+    [InlineData("14", false)]
+    public void CountingReadsUntilTheEndMarkerRequiresTheExactCount(string value, bool correct)
     {
         var activity = Puzzle("R010");
         var state = new MiniGameState();
@@ -241,16 +379,146 @@ public class CSharpV2Tests
     }
 
     [Fact]
-    public void EveryQuestionTargetCanBeDistinguishedWithinTheQuestionBudget()
+    public void QuestionRoundsRewardChoosingDiscriminatingClues()
     {
-        foreach(var activity in Lessons.SelectMany(l=>l.Activities).Where(a=>a.Kind=="questions"))
+        foreach (var activity in Lessons.SelectMany(l => l.Activities).Where(a => a.Kind == "questions"))
         {
-            var puzzle=activity.Puzzle!;
-            Assert.InRange(puzzle.Questions.Length,1,16);
-            Assert.True(Enumerable.Range(0,1<<puzzle.Questions.Length).Any(mask=>
-                System.Numerics.BitOperations.PopCount((uint)mask)<=puzzle.Limit&&
-                puzzle.Traits.Select((traits,index)=>(traits,index)).All(candidate=>candidate.index==puzzle.Target||
-                    candidate.traits.Where((value,column)=>(mask&(1<<column))!=0&&value!=puzzle.Traits[puzzle.Target][column]).Any())),activity.Title);
+            var puzzle = activity.Puzzle!;
+            Assert.InRange(puzzle.Questions.Length, puzzle.Limit + 1, 16);
+            var fullRounds = QuestionSets(puzzle).Where(set => set.Length == puzzle.Limit).ToArray();
+            Assert.NotEmpty(puzzle.QuestionAlternatives);
+            var state = new MiniGameState();
+            foreach (var target in puzzle.QuestionAlternatives.Keys.Order().Prepend(puzzle.Target))
+            {
+                Assert.Equal(target, Puzzles.QuestionTarget(puzzle, state));
+                Assert.Contains(fullRounds, set => Puzzles.MatchingQuestionOptions(puzzle, set, target) == 1);
+                Assert.Contains(fullRounds, set => Puzzles.MatchingQuestionOptions(puzzle, set, target) > 1);
+                Assert.All(Enumerable.Range(0, puzzle.Questions.Length), clue =>
+                    Assert.True(Puzzles.MatchingQuestionOptions(puzzle, [clue], target) > 1, activity.Title));
+                state.QuestionTarget = Puzzles.NextQuestionTarget(puzzle, state);
+            }
+            Assert.Equal(puzzle.Target, Puzzles.QuestionTarget(puzzle, state));
+        }
+    }
+
+    static IEnumerable<int[]> QuestionSets(Puzzle puzzle)
+    {
+        var indices = Enumerable.Range(0, puzzle.Questions.Length).ToArray();
+        return Enumerable.Range(0, 1 << indices.Length)
+            .Where(mask => System.Numerics.BitOperations.PopCount((uint)mask) <= puzzle.Limit)
+            .Select(mask => indices.Where(clue => (mask & (1 << clue)) != 0).ToArray());
+    }
+
+    [Fact]
+    public void CorrectGuessNeedsEnoughCluesToExcludeTheOtherCandidates()
+    {
+        var activity = Puzzle("R015");
+        var state = new MiniGameState();
+        var answer = new[] { activity.Puzzle!.Target.ToString() };
+        Assert.Equal(4, Puzzles.MatchingQuestionOptions(activity.Puzzle, state.History));
+        Assert.Null(Puzzles.ContradictingQuestion(activity.Puzzle, state.History, 1));
+        Assert.False(Puzzles.Check(activity, state, answer));
+        Assert.True(Puzzles.Record(activity, state, 0));
+        Assert.True(Puzzles.Record(activity, state, 1));
+        Assert.Equal(2, Puzzles.MatchingQuestionOptions(activity.Puzzle, state.History));
+        Assert.False(Puzzles.Check(activity, state, answer));
+        Assert.NotNull(Puzzles.Missing(activity, state, answer));
+        state.History.Clear();
+        Assert.True(Puzzles.Record(activity, state, 0));
+        Assert.True(Puzzles.Record(activity, state, 2));
+        Assert.Equal(1, Puzzles.MatchingQuestionOptions(activity.Puzzle, state.History));
+        Assert.Equal(2, Puzzles.ContradictingQuestion(activity.Puzzle, state.History, 1));
+        Assert.Null(Puzzles.ContradictingQuestion(activity.Puzzle, state.History, activity.Puzzle.Target));
+        Assert.Null(Puzzles.ContradictingQuestion(activity.Puzzle, state.History, -1));
+        Assert.True(Puzzles.Check(activity, state, answer));
+    }
+
+    [Fact]
+    public void QuestionReplayGradesAndExplainsTheSavedTarget()
+    {
+        var activity = Puzzle("R015");
+        var lesson = Lessons.Single(item => item.Id == "R015");
+        var puzzle = activity.Puzzle!;
+        var entry = JsonSerializer.Deserialize<Entry>("""{"Complete":true,"GameState":{"History":[]}}""")!;
+        Assert.Equal(puzzle.Target, Puzzles.QuestionTarget(puzzle, entry.GameState));
+        Assert.Same(activity, LearningService.ReferenceActivity(activity, entry));
+
+        entry.GameState.QuestionTarget = Puzzles.NextQuestionTarget(puzzle, entry.GameState);
+        Assert.True(Puzzles.Record(activity, entry.GameState, 2));
+        entry = JsonSerializer.Deserialize<Entry>(JsonSerializer.Serialize(entry))!;
+        Assert.Equal(3, entry.GameState.QuestionTarget);
+        Assert.True(Puzzles.Record(activity, entry.GameState, 1));
+        entry.Answers = ["2"];
+        LearningService.Check(activity, entry, entry.Answers, 0);
+        Assert.Contains($"«{puzzle.Questions[2]}» «خیر» بود", LearningService.CurrentFeedback(activity, entry));
+        Assert.True(entry.Complete);
+        Assert.True(entry.NeedsReview);
+
+        entry.Answers = ["3"];
+        LearningService.Check(activity, entry, entry.Answers, 0);
+        Assert.False(entry.NeedsReview);
+        Assert.Equal("درست بود. " + puzzle.QuestionAlternatives[3], LearningService.CurrentFeedback(activity, entry));
+        Assert.Contains(activity.Options[3], LearningService.ReferenceActivity(activity, entry).Solution);
+        Assert.DoesNotContain(activity.Options[3], activity.Solution);
+        var progress = new Progress { Entries = { [lesson.ActivityKey(activity.Id)] = entry } };
+        Assert.Equal(activity.Xp, LearningService.Xp([lesson], progress));
+
+        entry.GameState.QuestionTarget = 1;
+        Assert.False(Puzzles.ValidState(activity, entry.GameState));
+        Assert.False(Puzzles.Check(activity, entry.GameState, entry.Answers));
+        Assert.NotNull(Puzzles.Missing(activity, entry.GameState, entry.Answers));
+    }
+
+    [Fact]
+    public void LoopSimulationKeepsPartialSumsAndAcceptsBothWaysToReachTheTarget()
+    {
+        var activity = Puzzle("R008");
+        var state = new MiniGameState();
+        foreach (var move in new[] { 0, 0, 0, 0 })
+            Assert.True(Puzzles.Record(activity, state, move));
+        Assert.Equal("i = 5 · sum = 10", activity.Puzzle!.States[Puzzles.State(activity, state.History)]);
+        Assert.False(Puzzles.Check(activity, state, []));
+        Assert.False(Puzzles.Record(activity, state, 1));
+
+        foreach (var route in new[] { new[] { 0, 1, 1, 0 }, new[] { 1, 0, 0, 1 } })
+        {
+            state = new MiniGameState();
+            foreach (var move in route) Assert.True(Puzzles.Record(activity, state, move));
+            Assert.True(Puzzles.Check(activity, state, []));
+        }
+    }
+
+    [Theory]
+    [InlineData("R041", new[] { 1 }, 2, new[] { 0 })]
+    [InlineData("R041", new[] { 2 }, 3, new[] { 0 })]
+    [InlineData("R090", new[] { 1 }, 3, new[] { 0, 1 })]
+    [InlineData("R090", new[] { 1 }, 3, new[] { 2, 0 })]
+    [InlineData("R102", new[] { 1 }, 4, new[] { 0, 0, 1 })]
+    [InlineData("R102", new[] { 0, 1 }, 5, new[] { 0, 0, 1 })]
+    public void SimulationsAllowPlausibleMistakesAndKeepSuccessfulRoutes(string lessonId, int[] mistake, int consequence, int[] solution)
+    {
+        var activity = Puzzle(lessonId);
+        var state = new MiniGameState();
+        foreach (var move in mistake) Assert.True(Puzzles.Record(activity, state, move));
+        Assert.Equal(consequence, Puzzles.State(activity, state.History));
+        Assert.False(Puzzles.Check(activity, state, []));
+
+        state.History.Clear();
+        foreach (var move in solution) Assert.True(Puzzles.Record(activity, state, move));
+        Assert.True(Puzzles.Check(activity, state, []));
+    }
+
+    [Fact]
+    public void NewConstraintRoundsAlwaysStartUnsolved()
+    {
+        foreach (var activity in Lessons.SelectMany(lesson => lesson.Activities).Where(activity => activity.Kind == "constraints"))
+        {
+            for (var i = 0; i < 10; i++)
+            {
+                var order = Puzzles.NewOrder(activity);
+                Assert.Equal(Enumerable.Range(0, activity.Options.Length), order.Order());
+                Assert.False(Puzzles.Check(activity, new(), order.Select(card => card.ToString())));
+            }
         }
     }
 
@@ -283,7 +551,7 @@ public class CSharpV2Tests
             switch(a.Kind)
             {
                 case "counterexample":entry.Answers=Strings(p.Cases.First(c=>c.Success).Input).ToList();Puzzles.Try(a,s,entry.Answers);break;
-                case "repair":entry.Answers=Strings(p.Cases.First(c=>c.Passed.All(x=>x)&&Puzzles.RepairCost(a,Strings(c.Input))<=p.Limit).Input).ToList();break;
+                case "repair":entry.Answers=Strings(p.Cases.First(c=>c.Passed.All(x=>x)&&Puzzles.RepairCost(a,Strings(c.Input))<=p.Limit).Input).ToList();Puzzles.Try(a,s,entry.Answers);break;
                 case "simulation":case "pipeline":case "domino":
                     var queue=new Queue<List<int>>();queue.Enqueue([]);bool found=false;
                     while(queue.TryDequeue(out var path))
@@ -294,7 +562,11 @@ public class CSharpV2Tests
                     }
                     Assert.True(found,a.Title);break;
                 case "groups":foreach(var group in p.Groups)Assert.True(Puzzles.Try(a,s,Strings(group)));entry.Answers=[];break;
-                case "questions":foreach(var i in Enumerable.Range(0,Math.Min(p.Limit,p.Questions.Length)))Puzzles.Record(a,s,i);entry.Answers=[p.Target.ToString()];break;
+                case "questions":
+                    var evidence = QuestionSets(p).First(set => Puzzles.MatchingQuestionOptions(p, set) == 1);
+                    foreach (var clue in evidence) Assert.True(Puzzles.Record(a, s, clue));
+                    entry.Answers = [p.Target.ToString()];
+                    break;
                 case "contradiction":Puzzles.FindConflict(a,s,Strings(p.Cases[0].Input));s.Removed=p.Cases[0].Removals[0];entry.Answers=[];break;
                 case "argument":case "analogy":entry.Answers=Strings(p.Cases.First(c=>c.Success).Input).ToList();break;
                 case "constraints":
@@ -303,7 +575,22 @@ public class CSharpV2Tests
             }
         }
         if(a.Kind=="concept")MiniGames.Record(a,s,int.Parse(a.Answers[0]));
-        if(a.Kind=="experiment")MiniGames.Record(a,s,0);
+        if (a.Kind == "experiment")
+        {
+            var game = a.Game!;
+            if (game.RulesRuledOut.Length == 0)
+            {
+                for (int i = 0; i < game.MinimumObservations; i++) Assert.True(MiniGames.Record(a, s, i));
+            }
+            else
+            {
+                Assert.InRange(game.Results.Length, 1, 16);
+                s.History = Enumerable.Range(1, (1 << game.Results.Length) - 1)
+                    .Select(mask => Enumerable.Range(0, game.Results.Length).Where(i => (mask & (1 << i)) != 0).ToList())
+                    .First(history => history.Count <= game.Limit &&
+                        MiniGames.HasExperimentEvidence(a, new() { History = history }));
+            }
+        }
         if(a.Kind=="deduction")foreach(var answer in a.Answers)s.Marks[answer]=1;
         if(a.Kind=="mission")
         {

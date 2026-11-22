@@ -12,6 +12,12 @@ GRANT USAGE, CREATE ON SCHEMA public TO ilearn_app;
 -- Transfer only ILearn tables, preserving existing profiles and progress on older local volumes.
 SELECT format('ALTER TABLE public.%I OWNER TO ilearn_app', tablename)
 FROM pg_tables WHERE schemaname='public' AND tablename IN
- ('profiles','progress','pending_signups','email_deliveries','password_resets','email_challenges','player_sessions','password_grants','login_failures')
+ ('profiles','progress','tutor_chat_turns','pending_signups','email_deliveries','password_resets','email_challenges','player_sessions','password_grants','login_failures',
+  'curriculum_revision','curriculum_courses','curriculum_phases','curriculum_chapters','curriculum_chapter_prerequisites',
+  'curriculum_sessions','curriculum_activities','curriculum_session_activities','curriculum_assessment_questions',
+  'curriculum_foundations','curriculum_code_templates','curriculum_code_samples','curriculum_interviews','curriculum_catalog','curriculum_retired_xp')
+\gexec
+SELECT 'ALTER FUNCTION public.bump_curriculum_revision() OWNER TO ilearn_app'
+WHERE to_regprocedure('public.bump_curriculum_revision()') IS NOT NULL
 \gexec
 COMMIT;

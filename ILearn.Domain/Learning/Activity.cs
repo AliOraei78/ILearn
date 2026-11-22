@@ -8,12 +8,14 @@ public sealed class Activity
     public string SolutionCode { get; set; } = "";
     public Dictionary<string, string> ReferenceFiles { get; set; } = [];
     public string Id { get; set; } = "";
+    public int ContentVersion { get; set; }
     public string Title { get; set; } = "";
     public string Kind { get; set; } = "choice";
     public string Prompt { get; set; } = "";
     public string Code { get; set; } = "";
     public string AnswerFormat { get; set; } = "";
     public string[] Options { get; set; } = [];
+    public string[] OptionHints { get; set; } = [];
     public string[] Rows { get; set; } = [];
     public string[] Answers { get; set; } = [];
     public string[] Clues { get; set; } = [];
@@ -24,6 +26,13 @@ public sealed class Activity
     public int Xp => Kind == "workshop" ? 30 : 10;
 
     public bool Check(IEnumerable<string> values) => Answers.Order().SequenceEqual(values.Order());
+
+    public Activity WithSolution(string solution)
+    {
+        var copy = (Activity)MemberwiseClone();
+        copy.Solution = solution;
+        return copy;
+    }
 
     // Exact, complete references are authored answers; a model must not downgrade them.
     public bool MatchesReference(string draft)

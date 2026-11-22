@@ -16,7 +16,7 @@
 
 ## ساخت
 
-رابط WebAssembly همان مؤلفه‌های Razor و قواعد بازی نسخهٔ وب را لینک می‌کند؛ محتوا از همان فایل‌ها داخل اسمبلی بسته‌بندی می‌شود. IndexedDB سیو را با تراکنش و بررسی revision نگه می‌دارد. میزبان Java فایل‌های داخل APK را با یک نشانی HTTPS محلی به WebView می‌دهد؛ سرور داخلی یا دانلود اولیه ندارد. فقط درخواست AI به نشانی ثابت OpenRouter از برنامه خارج می‌شود؛ پیوند منابع با تأیید در مرورگر دستگاه باز می‌شود.
+رابط WebAssembly از مؤلفه‌های Razor و قواعد یادگیری نسخهٔ وب استفاده می‌کند. اسکریپت ساخت، بستهٔ محتوا را از PostgreSQL می‌گیرد. برنامه در اولین اجرا آن را از دارایی محلی APK وارد IndexedDB می‌کند. اجرای بعدی محتوا و سیو را از IndexedDB می‌خواند. فقط درخواست AI به نشانی ثابت OpenRouter از برنامه خارج می‌شود و پیوند منابع با تأیید در مرورگر دستگاه باز می‌شود.
 
 ابزارهای لازم: SDK وصله‌شدهٔ .NET 10 با runtime حداقل 10.0.14 و `wasm-tools`، JDK، Android SDK Platform 34 و Build Tools 35.0.0. Gradle، MAUI و وابستگی Android خارجی استفاده نشده‌اند.
 
@@ -24,19 +24,19 @@
 ./ILearn.Android/build.ps1 -Sdk "$env:LOCALAPPDATA/Android/Sdk"
 ```
 
-اسکریپت publish، کامپایل Java و DEX، بسته‌بندی، zipalign و امضا را انجام می‌دهد. پوشهٔ محلی و نادیده‌گرفته‌شدهٔ `ILearn.Android/keys` را برای امضای به‌روزرسانی‌های بعدی نگه دار؛ کلید و رمز وارد گیت نمی‌شوند. شمارهٔ نسخه در `build.ps1` مشخص است.
+پیش از ساخت، `ConnectionStrings__ILearn` را برای دیتابیس محتوای PostgreSQL تنظیم کن. اسکریپت publish، صدور محتوا، کامپایل Java و DEX، بسته‌بندی، zipalign و امضا را انجام می‌دهد. پوشهٔ محلی `ILearn.Android/keys` را برای امضای به‌روزرسانی‌های بعدی نگه دار. با `-SkipPublish`، فایل‌های `curriculum.pack` و `curriculum.version` باید در `artifacts/offline/wwwroot` آماده باشند.
 
 ## بررسی
 
 ```powershell
 dotnet test ILearn.slnx --no-restore -m:1
-node verification/offline-server.cjs
-# در ترمینال دوم:
-node verification/offline-flow.cjs
+$env:ILEARN_OFFLINE_ROOT = (Resolve-Path artifacts/offline/wwwroot).Path
+node verification/curriculum-offline.cjs
+node verification/academy-layout.cjs
 ./ILearn.Android/build.ps1 -SkipPublish -Qa -Sdk "$env:LOCALAPPDATA/Android/Sdk"
 ```
 
-تست مرورگر به Playwright نیاز دارد؛ مسیر نصب آن را با `PLAYWRIGHT_MODULE` می‌توان تعیین کرد. تست `verification/android-flow.cjs` فقط روی شبیه‌ساز QA اختصاصی `emulator-5556` اجرا می‌شود و دادهٔ همان نصب QA را پاک می‌کند. این تست را روی دستگاه شخصی اجرا نکن. پاسخ‌های AI در هر دو تست محلی و ساختگی‌اند؛ درخواست واقعی مدل ارسال نمی‌شود.
+تست مرورگر به Playwright نیاز دارد. مسیر نصب را با `PLAYWRIGHT_MODULE` تعیین کن. تست نسخهٔ آفلاین ذخیرهٔ جلسه، پاسخ‌نامه، آزمون مستقل و ادامهٔ یادگیری در حالت قطع دسترسی به بستهٔ محتوا را بررسی می‌کند. آزمون `verification/android-flow.cjs` مربوط به رابط قدیمی است.
 
 تست اختیاری زنده با `node verification/android-live-ai.cjs --synthetic-free` انجام می‌شود. این آزمون به کلید تنظیم‌شدهٔ پروژه، اینترنت شبیه‌ساز QA و APK بازشده نیاز دارد. پیش از ارسال، محتوای تمرین با سؤال عمومی ساختگی جایگزین می‌شود؛ کلید چاپ نمی‌شود، سقف هزینه صفر است و پس از تست از شبیه‌ساز حذف می‌شود. پنج درخواست زندهٔ آخر همگی HTTP 200 و هزینهٔ صفر داشتند؛ پاسخ واقعی پس از پاک‌کردن کلید و قطع اینترنت هم در دسترس ماند.
 

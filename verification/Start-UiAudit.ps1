@@ -17,4 +17,5 @@ $env:OpenRouter__ApiKey = 'ui-audit-fixture-key'
 $env:ASPNETCORE_ENVIRONMENT = 'Production'
 $env:Logging__LogLevel__Default = 'Warning'
 $taskPublish = Join-Path $taskRoot 'ILearn/bin/UiAudit'
+& (Join-Path $PSScriptRoot 'Initialize-QaCurriculum.ps1')
 & dotnet (Join-Path $taskPublish 'ILearn.dll') --urls http://127.0.0.1:5084 --contentRoot $taskPublish

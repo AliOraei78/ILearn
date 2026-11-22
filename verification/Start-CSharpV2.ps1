@@ -18,4 +18,5 @@ $env:OpenRouter__ApiKey = 'csharp-v2-local-fixture'
 $env:ASPNETCORE_ENVIRONMENT = 'Production'
 $env:Logging__LogLevel__Default = 'Warning'
 $taskPublish = Join-Path $taskRoot 'ILearn/bin/CSharpV2Audit'
+& (Join-Path $PSScriptRoot 'Initialize-QaCurriculum.ps1')
 & dotnet (Join-Path $taskPublish 'ILearn.dll') --urls "http://127.0.0.1:$Port" --contentRoot $taskPublish

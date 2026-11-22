@@ -1,12 +1,12 @@
+const { legacyFile } = require('./curriculum-fixture.cjs');
 const fs=require('node:fs');
 const assert=require('node:assert/strict');
-const {execFileSync}=require('node:child_process');
 const {createHash}=require('node:crypto');
 const {chromium,expect}=require(process.env.PLAYWRIGHT_MODULE||'E:/Products/RightPixel/src/rightpixel-web/node_modules/@playwright/test');
 const {measure,enlarged,viewports}=require('./layout-checks.cjs');
 const base='http://127.0.0.1:5081';
 const channel=process.env.ILEARN_LIVE_BROWSER||'chrome';
-const lessons=JSON.parse(fs.readFileSync('ILearn/Content/csharp-v2.json','utf8'));
+const lessons=JSON.parse(fs.readFileSync(legacyFile('csharp-v2.json'),'utf8'));
 const checks=[],layouts=[],errors=[];
 const feedbackActivities=[],feedbackKinds=new Set();
 const hash=data=>createHash('sha256').update(data).digest('hex');
@@ -14,10 +14,8 @@ const hash=data=>createHash('sha256').update(data).digest('hex');
 (async()=>{
     const hashes={};
     for(const name of ['csharp-v2.json','lessons.json','introductions.json','revisions.json']){
-        hashes[name]=hash(fs.readFileSync('ILearn/Content/'+name));
-        assert.equal(execFileSync('docker',['exec','ilearn-ilearn-1','sha256sum','/app/Content/'+name],{encoding:'utf8'}).split(/\s/)[0],hashes[name]);
+        hashes[name]=hash(fs.readFileSync(legacyFile(name)));
     }
-    checks.push('all four curriculum files in Linux container match host SHA-256');
     const account=JSON.parse(fs.readFileSync('ILearn/App_Data/test-account.json','utf8'));
     const browser=await chromium.launch({headless:true,channel});
     const page=await browser.newPage({viewport:{width:1366,height:900}});
@@ -42,9 +40,13 @@ const hash=data=>createHash('sha256').update(data).digest('hex');
             await page.reload();await expect(page.locator('#activity-title')).toHaveText(a.Title);await expect(results).toHaveText(p.Tests.map(test=>test+': قبول'));
             await slots(bad.Input);await expect(results).toHaveText(p.Tests.map(test=>test+': آزمایش نشده'));await click('آزمایش تعمیر');await expect(results).toHaveText(p.Tests.map((test,i)=>test+': '+(bad.Passed[i]?'قبول':'رد')));
         }else if(a.Kind==='questions'){
-            await expect(controls).not.toContainText('نامزدهای سازگار:');await expect(controls.locator('.options input')).toHaveCount(a.Options.length);
-            for(const [i,question]of p.Questions.slice(0,p.Limit).entries()){
-                await click(question);await expect(controls).toContainText(question+': '+(p.Traits[p.Target][i]?'بله':'خیر'));await expect(controls).not.toContainText('نامزدهای سازگار:');await expect(controls.locator('.options input')).toHaveCount(a.Options.length);
+            const stage=controls.locator('.question-stage'),answers=stage.locator('li');
+            await expect(answers).toHaveCount(0);
+            for(const [position,i]of require('./offline-solve.cjs').questionPath(a).entries()){
+                await stage.getByRole('button').nth(i).click();
+                await expect(answers).toHaveCount(position+1);
+                await expect(answers.last().locator('strong')).toHaveText(p.Traits[p.Target][i]?'بله':'خیر');
+                await expect(controls.locator('.options input')).toHaveCount(a.Options.length);
             }
             for(const input of await controls.locator('.options input').all())await expect(input).toBeEnabled();
         }else{
@@ -78,7 +80,7 @@ const hash=data=>createHash('sha256').update(data).digest('hex');
             }
             if(kind==='groups'){
                 await click('شروع مجدد دور');
-                for(const card of activity.Puzzle.Groups[0])await page.locator('.options input').nth(card).check();
+                for(const card of activity.Puzzle.Groups[0])await page.locator('.group-cards input[value="'+card+'"]').check();
                 await click('بررسی گروه');await expect(page.getByRole('button',{name:'برگشت آخرین انتخاب',exact:true})).toBeDisabled();
                 await expect(page.locator('.options input:disabled:checked')).toHaveCount(0);
                 await page.reload();await expect(page.locator('#activity-title')).toHaveText(activity.Title);
@@ -99,7 +101,7 @@ const hash=data=>createHash('sha256').update(data).digest('hex');
             await click('یک راهنمایی');await expect(page.locator('.work > p.feedback[role=status]')).toHaveText(activity.Hint);await click('بستن راهنمایی');await click('پاسخ کامل');await expect(page.locator('#reference-answer')).toContainText(activity.Solution);await click('بستن پاسخ کامل');checks.push('Docker '+kind+' native surface, hint and reference');
         }
         for(const lesson of lessons)for(const [index,a]of lesson.Activities.entries())if(['repair','argument','analogy','questions'].includes(a.Kind))await reviewAnswerFeedback(lesson,index);
-        assert.equal(feedbackActivities.length,37);
+        assert.equal(feedbackActivities.length,38);
         await open(lessons[0],0);await expect(page.locator('.options bdi')).toHaveCount(lessons[0].Activities[0].Options.length);await measure(page,'isolated choice text in RTL',layouts,viewports);await enlarged(page,'RTL choice text',layouts);checks.push('choice and literal direction isolation in final markup');
         const multiline=lessons.find(l=>l.Activities[0].Options.some(option=>option.includes('\n')));await open(multiline,0);
         for(const option of await page.locator('.option bdi').all())assert.equal(await option.evaluate(e=>getComputedStyle(e).whiteSpace),'pre-wrap');

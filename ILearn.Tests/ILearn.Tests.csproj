@@ -20,6 +20,7 @@
 
   <ItemGroup>
     <ProjectReference Include="..\ILearn\ILearn.csproj" />
+    <ProjectReference Include="../deployment/ILearn.ContentTool/ILearn.ContentTool.csproj" />
   </ItemGroup>
 
 </Project>

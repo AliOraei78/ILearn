@@ -7,9 +7,10 @@ import re
 import shutil
 import subprocess
 from pathlib import Path
+from legacy_content import LEGACY_CONTENT
 
 ROOT = Path(__file__).resolve().parents[1]
-LESSONS = json.loads((ROOT / "ILearn/Content/csharp-v2.json").read_text(encoding="utf-8"))
+LESSONS = json.loads((LEGACY_CONTENT / "csharp-v2.json").read_text(encoding="utf-8"))
 DOTNET = shutil.which("dotnet")
 assert DOTNET
 sdk_line = next(line for line in reversed(subprocess.check_output([DOTNET, "--list-sdks"], text=True).splitlines()) if line.startswith("10."))

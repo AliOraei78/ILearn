@@ -1,0 +1,32 @@
+@foreach (var item in Questions.Select((question, index) => (question, index)))
+{
+ <fieldset class="study-question" disabled="@Disabled">
+  <legend>@item.question.Skill</legend>
+  <LearningText Text="@item.question.Prompt" />
+  @if (item.question.Options is { } options)
+  {
+   <div class="study-choices">
+    @foreach (var i in item.question.OptionOrder(PlayerId))
+    {
+     var value = i.ToString(System.Globalization.CultureInfo.InvariantCulture);
+     <label class="study-choice">
+      <input type="radio" name="@($"study-answer-{item.index}")" value="@value"
+             checked="@(Answers[item.index] == value)" @onchange="() => Answers[item.index] = value" />
+      <LearningText Text="@options[i]" Inline="true" />
+     </label>
+    }
+   </div>
+  }
+  else
+  {
+   <label class="study-answer"><span>پاسخ</span><input dir="ltr" maxlength="100" autocomplete="off" @bind="Answers[item.index]" @bind:event="oninput" /></label>
+  }
+ </fieldset>
+}
+
+@code {
+    [Parameter, EditorRequired] public IReadOnlyList<StudyQuestion> Questions { get; set; } = [];
+    [Parameter, EditorRequired] public string[] Answers { get; set; } = [];
+    [Parameter] public Guid PlayerId { get; set; }
+    [Parameter] public bool Disabled { get; set; }
+}

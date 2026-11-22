@@ -7,8 +7,8 @@
 @inject NavigationManager Navigation
 <PageTitle>پروفایل آفلاین | ILearn</PageTitle>
 <GameShell Player="@(isNew?null:player)" Xp="xp">
- <header><h1>@(isNew?"ساخت پروفایل محلی":"پروفایل من")</h1>@if(!isNew){<a class="button-link" href="/lobby">بازگشت به آموزشگاه</a>}</header>
- <main class="offline-profile">
+ <header><h1>@(isNew?"ساخت پروفایل محلی":"پروفایل من")</h1>@if(!isNew){<a class="button-link" href="@LobbyUrl">بازگشت به آموزشگاه</a>}</header>
+ <main class="offline-profile profile-main">
   @if(error is not null){<p class="feedback error" role="alert">@error</p>}
   @if(status.Length>0){<p class="feedback" role="status">@status</p>}
   @if(player is not null){
@@ -22,8 +22,8 @@
    </section>
   }
   @if(!isNew){<section class="work" id="ai-settings"><h2>هوش مصنوعی</h2>
-   <p>بررسی پاسخ و توضیح درس به اینترنت و کلید شخصی OpenRouter نیاز دارند. درس‌ها و ذخیرهٔ پیشرفت آفلاین‌اند.</p>
-   <p class="muted">فقط با انتخاب دکمهٔ بررسی، متن تمرین و پاسخ تو برای OpenRouter ارسال می‌شود. مدل ثابت: <bdi>nvidia/nemotron-3.5-super-vl:free</bdi>؛ درخواست به مدل پولی یا جایگزین فرستاده نمی‌شود.</p>
+   <p>بررسی پاسخ، توضیح درس و گفت‌وگو با مربی به اینترنت و کلید شخصی OpenRouter نیاز دارند. درس‌ها، پیشرفت و تاریخچهٔ گفت‌وگو روی دستگاه در دسترس‌اند.</p>
+   <p class="muted">هنگام ارسال سؤال به مربی، موضوع مرحله و چند پیام اخیر هم برای OpenRouter فرستاده می‌شوند. مدل ثابت <bdi>nvidia/nemotron-3.5-super-vl:free</bdi> است.</p>
    <p role="status">@(hasApiKey?"کلید روی این دستگاه تنظیم شده است.":"هنوز کلیدی تنظیم نشده است؛ ثبت شخصی و پاسخ مرجع آماده‌اند.")</p>
    <form @onsubmit="SaveKey" @onsubmit:preventDefault>
     <label for="api-key">کلید OpenRouter</label><input id="api-key" type="password" dir="ltr" @bind="apiKeyDraft" autocomplete="off" spellcheck="false" maxlength="256" required aria-describedby="key-help" />
@@ -43,6 +43,8 @@
  <footer>درس و سیو آفلاین · بررسی هوش مصنوعی با اینترنت</footer>
 </GameShell>
 @code {
+ [SupplyParameterFromQuery(Name = "resume")] public string? Resume { get; set; }
+ string LobbyUrl => string.IsNullOrEmpty(Resume) ? "/study" : "/lobby?" + Resume;
  Player? player;
  string name="", status="", apiKeyDraft="";
  bool isNew, hasApiKey;
@@ -50,12 +52,23 @@
  int xp;
  protected override async Task OnInitializedAsync()
  {
-  try { isNew=await JS.InvokeAsync<string?>("ilearnOffline.read","profile") is null; player=await Store.Profile(); name=isNew?"":player.Name; hasApiKey=await JS.InvokeAsync<bool>("ilearnOffline.hasApiKey"); xp=LearningService.Xp(Content.Lessons,await Store.Load(),Content.CodeExercises); }
+  try { isNew=await JS.InvokeAsync<string?>("ilearnOffline.read","profile") is null; player=await Store.Profile(); name=isNew?"":player.Name; hasApiKey=await JS.InvokeAsync<bool>("ilearnOffline.hasApiKey"); xp=LearningService.Xp(Content, await Store.Load()); }
   catch { error="پروفایل یا سیو محلی باز نشد؛ می‌توانی از فایل پشتیبان بازیابی کنی."; }
  }
  async Task SaveName()
  {
-  try { await Repository.SaveProfile(player! with {Name=name}); player=await Store.Profile(); error=null; status="نام ذخیره شد."; if(isNew)Navigation.NavigateTo("/lobby"); }
+  try
+  {
+   await Repository.SaveProfile(player! with { Name = name });
+   player = await Store.Profile();
+   error = null;
+   status = "نام ذخیره شد.";
+   if (isNew)
+   {
+    isNew = false;
+    Navigation.NavigateTo(LobbyUrl);
+   }
+  }
   catch(Exception ex) { error=ex.Message; }
  }
  async Task Choose(string id)

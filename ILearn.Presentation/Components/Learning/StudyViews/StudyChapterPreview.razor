@@ -1,0 +1,29 @@
+@using ILearn.Components.Learning
+
+<section class="work study-reader" aria-labelledby="chapter-preview-title">
+    <div class="study-day-heading">
+        <h2 id="chapter-preview-title"><LearningText Text="@Lesson.Title" Inline="true" /></h2>
+        <bdi class="study-lesson-id">@Lesson.Id</bdi>
+    </div>
+    <div class="study-lesson-layout">
+        <nav class="study-lesson-nav" aria-label="بخش‌های درس">
+            @for (var index = 0; index < Lesson.Sessions.Length; index++)
+            {
+                <a class="button-link" href="@Chapter(Lesson.Id, Lesson.GetSessionResumeIndex(index))"
+                   aria-current="@(index == Position ? "page" : null)">
+                    <bdi class="study-lesson-id">@((index + 1).ToString("00"))</bdi>
+                    <LearningText Text="@Lesson.Sessions[index].Title" Inline="true" />
+                </a>
+            }
+        </nav>
+        <div class="study-lesson-content">
+            <StudyLessonPart @key="(Lesson.Id, Position)" Lesson="Lesson" Position="Position" />
+            <a class="button-link" href="@($"/study?section=paths&unit={Uri.EscapeDataString(Lesson.Id)}")">برنامه و مراحل یادگیری این فصل</a>
+        </div>
+    </div>
+</section>
+
+@code {
+    [Parameter, EditorRequired] public Lesson Lesson { get; set; } = null!;
+    [Parameter] public int Position { get; set; }
+}

@@ -15,8 +15,5 @@
     <ProjectReference Include="../ILearn.Application/ILearn.Application.csproj" />
     <ProjectReference Include="../ILearn.Infrastructure/ILearn.Infrastructure.csproj" />
     <ProjectReference Include="../ILearn.Presentation/ILearn.Presentation.csproj" />
-    <Content Include="../ILearn/wwwroot/app.css;../ILearn/wwwroot/interaction.css;../ILearn/wwwroot/brand.svg;../ILearn/wwwroot/avatars.js;../ILearn/wwwroot/textarea.js" Link="wwwroot/%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
-    <Content Include="../ILearn/wwwroot/fonts/*.woff2" Link="wwwroot/fonts/%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
-    <EmbeddedResource Include="../ILearn/Content/*.json;../ILearn/Content/catalog.txt" LogicalName="Content.%(Filename)%(Extension)" />
   </ItemGroup>
 </Project>

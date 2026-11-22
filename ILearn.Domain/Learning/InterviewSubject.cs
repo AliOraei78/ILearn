@@ -15,9 +15,12 @@ public sealed class InterviewQuestion
     public string Category { get; set; } = "";
     public string Level { get; set; } = "";
     public string[] SourceIds { get; set; } = [];
+    public InterviewLesson? Preparation { get; set; }
     public Activity Activity { get; set; } = new();
     public string Key(string subject) => $"interview/{subject}/{Activity.Id}";
 }
+
+public sealed record InterviewLesson(string ChapterId, int ResumeIndex);
 
 public sealed class InterviewSource
 {

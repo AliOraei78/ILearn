@@ -3,6 +3,7 @@
 from concurrent.futures import ThreadPoolExecutor
 import json
 from pathlib import Path
+from legacy_content import LEGACY_CONTENT
 import runpy
 import shlex
 import subprocess
@@ -10,7 +11,7 @@ from xml.etree import ElementTree
 
 
 HERE = Path(__file__).resolve().parent
-CONTENT = HERE.parent / "ILearn/Content"
+CONTENT = LEGACY_CONTENT
 ARTIFACTS = HERE.parent / "artifacts/teaching-audit"
 STARTER = "/* پاسخ این مرحله */"
 FRAGMENTS = {"code-room/R008/complete-even-condition": "/* شرط */"}

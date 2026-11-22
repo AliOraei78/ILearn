@@ -1,4 +1,5 @@
 // Published WebAssembly only. All AI responses are intercepted locally; no provider request is sent.
+const { legacyFile } = require('./curriculum-fixture.cjs');
 const fs = require('node:fs');
 const path = require('node:path');
 const assert = require('node:assert/strict');
@@ -6,7 +7,7 @@ const { chromium, expect } = require(process.env.PLAYWRIGHT_MODULE || 'E:/Produc
 const { measure } = require('./layout-checks.cjs');
 const openChallenges = require('./teaching-navigation.cjs');
 const base = process.env.ILEARN_OFFLINE_URL || 'http://127.0.0.1:5087';
-const read = name => JSON.parse(fs.readFileSync(path.join(__dirname, '../ILearn/Content/', name), 'utf8'));
+const read = name => JSON.parse(fs.readFileSync(legacyFile(name), 'utf8'));
 const lessons = [...read('csharp-v2.json'), ...read('lessons.json')];
 const samples = read('code-room.json');
 const exercises = [...samples, ...lessons.filter(l => l.Id.startsWith('R')).flatMap(l => l.Activities.filter(a => a.Kind === 'workshop').map(a => ({ Subject: 'csharp', Technology: 'C#', LessonId: l.Id, Template: 'implement', Activity: a })))];
@@ -60,6 +61,8 @@ const record = name => { checks.push(name); console.log('PASS ' + name); };
         await page.locator('#profile-name').fill('آزمون آفلاین');
         await page.locator('#profile-avatar').selectOption('avatar-07');
         await click('ساخت پروفایل و شروع');
+        await expect(page).toHaveURL(/\/study$/);
+        await page.goto(base + '/lobby');
         await expect(page.getByRole('heading', {name:'آموزشگاه و کارگاه', exact:true})).toBeVisible();
         await expect(page.locator('.player-bar-identity strong')).toHaveText('آزمون آفلاین');
         await expect(page.locator('form[action^="/auth"]')).toHaveCount(0);
@@ -87,14 +90,40 @@ const record = name => { checks.push(name); console.log('PASS ' + name); };
                 if (index) await page.locator('#activity-picker').selectOption(String(index));
                 await expect(page.locator('#activity-title')).toHaveText(activity.Title);
                 await click('پاسخ کامل');
-                await expect(page.locator('#reference-answer > p').first()).not.toBeEmpty();
+                await expect(page.locator('#reference-answer > p, #reference-answer > .learning-text').first()).not.toBeEmpty();
                 if (activity.SolutionCode) await expect(page.locator('#reference-code')).toHaveText(activity.SolutionCode);
                 await expect(page.locator('[data-reference-file]')).toHaveCount(Object.keys(activity.ReferenceFiles || {}).length);
                 await click('بستن پاسخ کامل');
                 if (!kinds.has(activity.Kind)) {
                     await layout('activity ' + activity.Kind, false);
-                    await solve(activity);
                     const key = `csharp/${lesson.Id}/${activity.Id}`;
+                    if (activity.Kind === 'repair') {
+                        const puzzle = activity.Puzzle;
+                        const good = puzzle.Cases.find(c => c.Passed.every(Boolean) &&
+                            c.Input.filter((value, i) => value !== puzzle.Initial[i]).length <= puzzle.Limit);
+                        const bad = puzzle.Cases.find(c => c.Passed.some(passed => !passed));
+                        const select = async values => {
+                            for (const [i, value] of values.entries())
+                                await page.locator('#slot-' + i).selectOption(String(value));
+                        };
+                        const feedback = page.locator('.work > div.feedback');
+                        const xp = await page.locator('.player-bar-progress label').innerText();
+                        await select(good.Input);
+                        await click('ثبت جواب');
+                        await expect(feedback).toContainText('همین نسخه');
+                        await expect.poll(async () => (await stored()).Entries[key]?.Complete).toBe(false);
+                        assert.equal((await stored()).Entries[key].NeedsReview, false);
+                        await expect(page.locator('.player-bar-progress label')).toHaveText(xp);
+
+                        await select(bad.Input);
+                        await click('آزمایش تعمیر');
+                        await click('ثبت جواب');
+                        await expect(feedback).toContainText('تست‌های ردشده');
+                        await select(good.Input);
+                        await expect(page.locator('.test-results li')).toHaveText(puzzle.Tests.map(test => test + ': آزمایش نشده'));
+                        record('repair requires evidence for the current version and gives actionable feedback');
+                    }
+                    await solve(activity);
                     await expect.poll(async () => (await stored()).Entries[key]?.Complete).toBe(true);
                     kinds.add(activity.Kind);
                 }

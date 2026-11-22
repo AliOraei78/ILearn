@@ -8,7 +8,14 @@
 <main class="work account-panel">
 @if(email is null){<p>اول اطلاعات حساب رو وارد کن.</p><a class="button-link" href="/register" data-enhance-nav="false">ساخت حساب کاربری</a>}
 else{
- <p>کد شش‌رقمی رو در ایمیلت پیدا کن و اینجا بنویس. پوشهٔ هرزنامه رو هم نگاه کن. کد دو دقیقه معتبره.</p>
+ @if(Wait > 0)
+ {
+  <p role="status">کد تازه ارسال نشد. اگر کد قبلی هنوز معتبر است، همان را وارد کن. برای کد تازه، منتظر فعال‌شدن دکمهٔ ارسال دوباره بمان.</p>
+ }
+ else
+ {
+  <p>کد شش‌رقمی رو در ایمیلت پیدا کن و اینجا بنویس. پوشهٔ هرزنامه رو هم نگاه کن. کد دو دقیقه معتبره.</p>
+ }
  <p><bdi>@email</bdi></p>
  @if(message is not null){<p role="alert" class="feedback error">@message</p>}
  <form method="post" action="/auth/verify" data-enhance="false"><AntiforgeryToken />

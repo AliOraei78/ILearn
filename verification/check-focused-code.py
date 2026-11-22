@@ -3,6 +3,7 @@ import concurrent.futures
 import json
 import os
 from pathlib import Path
+from legacy_content import LEGACY_CONTENT
 import subprocess
 import sys
 
@@ -47,7 +48,7 @@ def check(item):
 
 items = []
 for filename in ['csharp-v2.json', 'lessons.json']:
-    for lesson in json.loads((root / 'ILearn/Content' / filename).read_text(encoding='utf-8')):
+    for lesson in json.loads((LEGACY_CONTENT / filename).read_text(encoding='utf-8')):
         for a in lesson['Activities']:
             code = a.get('SolutionCode', '')
             if code and a['Kind'] == 'workshop' and not code.startswith(('<Project', 'dotnet ')):

@@ -1,4 +1,5 @@
 // Opt-in live check: only generated public questions reach the fixed free provider.
+const { legacyFile } = require('./curriculum-fixture.cjs');
 // Never print the configured key or the original exercise payload.
 const fs = require('node:fs');
 const path = require('node:path');
@@ -96,7 +97,7 @@ async function grade(selector) {
     const start = page.getByRole('button', { name: /^(شروع|ادامه) چالش‌ها$/ }); if (await start.count()) await start.click();
     await grade('.work > .feedback'); record('live academy grading parses and displays the provider response');
     }
-    const roadmap = JSON.parse(fs.readFileSync(path.join(__dirname, '../ILearn/Content/csharp-v2.json'), 'utf8'));
+    const roadmap = JSON.parse(fs.readFileSync(legacyFile('csharp-v2.json'), 'utf8'));
     const progress = await page.evaluate(async () => JSON.parse(await ilearnOffline.read('progress')));
     const chapter = roadmap.find(item => item.Activities.some(activity => activity.Kind === 'workshop' && !progress?.Entries?.[`csharp/${item.Id}/${activity.Id}`]?.FullAnswer));
     if (!chapter) throw new Error('Use a fresh QA installation after all workshop explanations have been cached.');

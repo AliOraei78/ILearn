@@ -1,3 +1,4 @@
+const { legacyFile } = require('./curriculum-fixture.cjs');
 const fs = require('node:fs');
 const path = require('node:path');
 const http = require('node:http');
@@ -6,7 +7,7 @@ const { spawn } = require('node:child_process');
 const { chromium, expect } = require(process.env.PLAYWRIGHT_MODULE || 'E:/Products/RightPixel/src/rightpixel-web/node_modules/@playwright/test');
 const { measure, enlarged, core } = require('./layout-checks.cjs');
 const base = 'http://127.0.0.1:5088', modelPort = 11440;
-const bank = JSON.parse(fs.readFileSync('ILearn/Content/interviews.json', 'utf8'))[0];
+const bank = JSON.parse(fs.readFileSync(legacyFile('interviews.json'), 'utf8'))[0];
 const account = JSON.parse(fs.readFileSync('ILearn/App_Data/test-account.json', 'utf8'));
 assert.match(account.email, /@example\.test$/);
 const settings = Object.fromEntries(fs.readFileSync('.env', 'utf8').split(/\r?\n/).map(line => line.match(/^([A-Z_]+)=(.*)$/)).filter(Boolean).map(match => [match[1], match[2].replace(/^"|"$/g, '')]));

@@ -45,7 +45,7 @@ public final class MainActivity extends Activity {
         super.onCreate(state);
         web = new WebView(this);
         WebView.setWebContentsDebuggingEnabled((getApplicationInfo().flags & android.content.pm.ApplicationInfo.FLAG_DEBUGGABLE) != 0);
-        web.setBackgroundColor(Color.rgb(20, 27, 25));
+        web.setBackgroundColor(Color.rgb(21, 25, 22));
         setContentView(web);
         WebSettings settings = web.getSettings();
         settings.setJavaScriptEnabled(true);
@@ -106,13 +106,15 @@ public final class MainActivity extends Activity {
         String path = uri.getPath();
         if (path == null || path.contains("..") || path.contains("\\")) return response(403, "Forbidden", "text/plain", new ByteArrayInputStream(new byte[0]));
         path = path.substring(1);
-        if (path.isEmpty() || path.equals("lobby") || path.equals("code-room") || path.equals("interview") || path.equals("profile")) path = "index.html";
+        if (path.isEmpty() || path.equals("study") || path.equals("lobby") || path.equals("code-room") || path.equals("interview") || path.equals("profile")) path = "index.html";
         if (!mainFrame && path.endsWith(".html")) return response(403, "Forbidden", "text/plain", new ByteArrayInputStream(new byte[0]));
         try { return response(200, "OK", mime(path), getAssets().open(path)); }
         catch (IOException ex) { return response(404, "Not Found", "text/plain", new ByteArrayInputStream(new byte[0])); }
     }
 
     private static String mime(String path) {
+        if (path.endsWith(".pack")) return "application/gzip";
+        if (path.endsWith(".version")) return "text/plain";
         if (path.endsWith(".wasm")) return "application/wasm";
         if (path.endsWith(".js") || path.endsWith(".mjs")) return "text/javascript";
         if (path.endsWith(".json")) return "application/json";

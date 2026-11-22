@@ -8,7 +8,7 @@ namespace ILearn.Accounts;
 
 public static class AccountEndpoints
 {
-    public static string ReturnDestination(string? value) => value is not null && value.Split('?', '#')[0] is "/lobby" or "/profile" or "/code-room" or "/interview" && !value.Contains('\\') && !value.Any(char.IsControl) ? value : "/lobby";
+    public static string ReturnDestination(string? value) => value is not null && value.Split('?', '#')[0] is "/study" or "/lobby" or "/profile" or "/code-room" or "/interview" && !value.Contains('\\') && !value.Any(char.IsControl) ? value : "/study";
     public static string LoginEmail(HttpContext context, IDataProtectionProvider protection) { try { return context.Request.Cookies["ILearn.LoginEmail"] is string value ? protection.CreateProtector("ILearn.LoginEmail").Unprotect(value) : ""; } catch (CryptographicException) { return ""; } }
     public static string? Pending(HttpContext context, IDataProtectionProvider protection) { try { return context.Request.Cookies["ILearn.Pending"] is string value ? protection.CreateProtector("ILearn.PendingEmail").Unprotect(value) : null; } catch (CryptographicException) { return null; } }
     static void SetPending(HttpContext context, IDataProtectionProvider protection, string email) => context.Response.Cookies.Append("ILearn.Pending", protection.CreateProtector("ILearn.PendingEmail").Protect(email), new CookieOptions { HttpOnly = true, Secure = context.Request.IsHttps, SameSite = SameSiteMode.Strict, Path = "/", MaxAge = TimeSpan.FromMinutes(15) });
@@ -24,7 +24,7 @@ public static class AccountEndpoints
             catch (BadHttpRequestException ex) { return Results.StatusCode(ex.StatusCode); }
             catch (InvalidDataException) { return Results.BadRequest(); }
             if (context.User.Identity?.IsAuthenticated != true && action is "profile" or "logout") return Results.LocalRedirect(action == "profile" ? "/login?returnUrl=/profile" : "/login");
-            if (context.User.Identity?.IsAuthenticated == true && action is "login" or "register") return Results.LocalRedirect("/lobby");
+            if (context.User.Identity?.IsAuthenticated == true && action is "login" or "register") return Results.LocalRedirect("/study");
             if (action == "logout") { await database.RevokeSession(context.User.Session()); await context.SignOutAsync(); return Results.LocalRedirect("/login"); }
             var destination = action switch { "register" => "/register", "verify" or "resend" => "/verify", "forgot" => "/forgot-password", "password" => "/set-password", "profile" => "/profile", _ => "/login" };
             IResult Failure(string query) => Results.LocalRedirect(destination + "?" + query + (action == "login" ? "&returnUrl=" + Uri.EscapeDataString(ReturnDestination(form["returnUrl"])) : ""));
@@ -44,7 +44,7 @@ public static class AccountEndpoints
                 if (action == "password")
                 {
                     if (form["password"] != form["confirmation"]) throw new ArgumentException("تکرار رمز یکسان نیست."); var token = context.Request.Cookies["ILearn.PasswordGrant"] ?? ""; var result = await verification.SetPassword(token, form["password"].ToString()); if (result is null) return Results.LocalRedirect("/set-password?error=expired");
-                    context.Response.Cookies.Delete("ILearn.PasswordGrant"); await context.SignOutAsync(); if (result.Value.Initial) { await SignIn(context, database, result.Value.Player); return Results.LocalRedirect("/lobby"); }
+                    context.Response.Cookies.Delete("ILearn.PasswordGrant"); await context.SignOutAsync(); if (result.Value.Initial) { await SignIn(context, database, result.Value.Player); return Results.LocalRedirect("/study"); }
                     return Results.LocalRedirect("/login?reset=true");
                 }
                 if (action == "profile")

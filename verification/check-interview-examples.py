@@ -4,9 +4,10 @@ import subprocess
 import tempfile
 import shutil
 from pathlib import Path
+from legacy_content import LEGACY_CONTENT
 
 root = Path(__file__).resolve().parents[1]
-bank = json.loads((root / 'ILearn/Content/interviews.json').read_text(encoding='utf-8'))[0]
+bank = json.loads((LEGACY_CONTENT / "interviews.json").read_text(encoding='utf-8'))[0]
 expected = {'C003': 'Mina', 'C017': '2', 'C023': 'B\nA', 'C033': 'ArrayTypeMismatchException', 'C042': '2,3,4', 'C053': '3\n3\n3'}
 samples = [question['Activity'] for question in bank['Questions'] if question['Activity']['Code']]
 assert {sample['Id'] for sample in samples} == set(expected)

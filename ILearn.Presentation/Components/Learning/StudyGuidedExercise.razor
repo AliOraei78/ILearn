@@ -1,0 +1,123 @@
+<details class="study-question">
+    <summary><LearningText Text="@Activity.Title" Inline="true" /></summary>
+    <LearningText Text="@Activity.Prompt" />
+    @if (!string.IsNullOrWhiteSpace(Activity.Code))
+    {
+        <pre tabindex="0" dir="ltr"><code>@Activity.Code</code></pre>
+    }
+    @if (Activity.Options.Length > 0)
+    {
+        <fieldset disabled="@Disabled">
+            <legend>گزینه‌ها</legend>
+            <div class="study-choices">
+            @foreach (var (option, index) in Activity.Options.Select((value, index) => (value, index)))
+            {
+                var key = index.ToString(System.Globalization.CultureInfo.InvariantCulture);
+                <label class="study-choice">
+                    <input type="@(Activity.Multiple ? "checkbox" : "radio")" name="@($"guided-{Activity.Id}")"
+                        checked="@selected.Contains(key)" @onchange="() => Select(key)" />
+                    <LearningText Text="@option" Inline="true" />
+                </label>
+            }
+            </div>
+        </fieldset>
+    }
+    else
+    {
+        <label>
+            <span>@(CodeAnswer ? "کد راه‌حل" : "پاسخ تو")</span>
+            <textarea rows="5" maxlength="16000" dir="@(CodeAnswer ? "ltr" : "auto")"
+                disabled="@Disabled" @bind="draft" @bind:event="oninput" @bind:after="Edited"></textarea>
+        </label>
+    }
+    @if (!string.IsNullOrWhiteSpace(Activity.Hint))
+    {
+        <details><summary>راهنما</summary><LearningText Text="@Activity.Hint" /></details>
+    }
+    <div class="toolbar">
+        @if (Save is not null && Activity.Options.Length == 0)
+        {
+            <button type="button" disabled="@(Disabled || !HasAnswer || !edited)" @onclick="() => Submit(false)">ذخیرهٔ پیش‌نویس</button>
+        }
+        <button type="button" disabled="@(Disabled || !HasAnswer)" @onclick="() => Submit(true)">@(Activity.Options.Length > 0 ? "بررسی انتخاب" : Save is null ? "مقایسه با پاسخ مرجع" : "ذخیره و دیدن پاسخ مرجع")</button>
+    </div>
+    @if (reviewed)
+    {
+        var correct = Activity.Options.Length == 0 || Activity.Check(selected);
+        if (Activity.Options.Length > 0)
+        {
+            <p class="@(correct ? "feedback" : "feedback error")" role="status">
+                @(correct ? "درست بود." : "دوباره امتحان کن یا پاسخ را با معیار مقایسه کن.")
+                @if (!correct && selected.Count == 1 && int.TryParse(selected.Single(), out var option) &&
+                    option >= 0 && option < Activity.OptionHints.Length)
+                {
+                    @(" ")
+                    <LearningText Text="@Activity.OptionHints[option]" Inline="true" />
+                }
+            </p>
+        }
+        <details open="@correct">
+            <summary>پاسخ و معیار بررسی</summary>
+            @if (Activity.Options.Length > 0)
+            {
+                <ul>@foreach (var answer in Activity.Answers) { <li><LearningText Text="@Activity.Options[int.Parse(answer)]" Inline="true" /></li> }</ul>
+            }
+            <LearningText Text="@Activity.Solution" />
+            @if (!string.IsNullOrWhiteSpace(Activity.Explanation) && Activity.Explanation != Activity.Solution)
+            {
+                <LearningText Text="@Activity.Explanation" />
+            }
+            @if (!string.IsNullOrWhiteSpace(Activity.SolutionCode))
+            {
+                <pre tabindex="0" dir="ltr"><code>@Activity.SolutionCode</code></pre>
+            }
+            @foreach (var file in Activity.ReferenceFiles)
+            {
+                <h5><bdi>@file.Key</bdi></h5><pre tabindex="0" dir="ltr"><code>@file.Value</code></pre>
+            }
+        </details>
+    }
+</details>
+
+@code {
+    [Parameter, EditorRequired] public Activity Activity { get; set; } = null!;
+    [Parameter] public StudyGuidedResponse? Saved { get; set; }
+    [Parameter] public Func<StudyGuidedResponse, Task<bool>>? Save { get; set; }
+    [Parameter] public Action<StudyGuidedResponse>? Changed { get; set; }
+    [Parameter] public bool Disabled { get; set; }
+
+    string draft = "";
+    readonly HashSet<string> selected = new(StringComparer.Ordinal);
+    bool reviewed, edited;
+    bool CodeAnswer => Activity.AnswerFormat == "code" || Activity.Kind == "workshop";
+    bool HasAnswer => Activity.Options.Length == 0 ? !string.IsNullOrWhiteSpace(draft) : selected.Count != 0;
+
+    protected override void OnInitialized()
+    {
+        if (Saved is not { } response || response.ContentVersion != Activity.ContentVersion) return;
+        draft = response.Draft;
+        selected.UnionWith(response.Choices);
+        reviewed = response.Checked;
+    }
+
+    void Select(string key)
+    {
+        if (!Activity.Multiple) selected.Clear();
+        if (!selected.Add(key)) selected.Remove(key);
+        Edited();
+    }
+
+    void Edited()
+    {
+        edited = true;
+        reviewed = false;
+        Changed?.Invoke(new(draft, [.. selected], false));
+    }
+
+    async Task Submit(bool check)
+    {
+        if (!HasAnswer || Disabled || Save is not null && !await Save(new(draft, [.. selected], check))) return;
+        reviewed = check;
+        edited = false;
+    }
+}

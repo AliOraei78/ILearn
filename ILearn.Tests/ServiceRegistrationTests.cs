@@ -34,8 +34,12 @@ public sealed class ServiceRegistrationTests
         Assert.IsType<PostgresAccounts>(services.GetRequiredService<IAccounts>());
         Assert.IsType<PlayerRepository>(services.GetRequiredService<IPlayerRepository>());
         Assert.IsType<WebReviewer>(services.GetRequiredService<IReviewer>());
+        Assert.Same(services.GetRequiredService<IReviewer>(), services.GetRequiredService<ITutorModel>());
+        Assert.IsType<TutorChatStore>(services.GetRequiredService<ITutorChatStore>());
+        Assert.NotNull(services.GetRequiredService<TutorChat>());
         Assert.NotNull(services.GetRequiredService<PlayerStore>());
         Assert.False(services.GetRequiredService<LearningUiOptions>().LocalProfile);
-        Assert.NotEmpty(services.GetRequiredService<ICurriculum>().Lessons);
+        Assert.NotNull(services.GetRequiredService<ILearn.Infrastructure.Learning.PostgresCurriculum>());
+        Assert.Equal(ServiceLifetime.Scoped, Assert.Single(builder.Services, descriptor => descriptor.ServiceType == typeof(ICurriculum)).Lifetime);
     }
 }

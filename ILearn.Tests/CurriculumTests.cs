@@ -1,33 +1,28 @@
-using Microsoft.Extensions.FileProviders;
-using Microsoft.AspNetCore.Hosting;
 using ILearn.Application.Learning;
 using System.Text.Json;
 namespace ILearn.Tests;
 
 public class CurriculumTests
 {
-    static string ContentRoot => Path.GetFullPath(Path.Combine(AppContext.BaseDirectory, "../../../../ILearn"));
-
     static (IReadOnlyList<Lesson> Lessons, IReadOnlyList<string> Catalog) Load()
     {
-        var curriculum = new Curriculum(new Environment { ContentRootPath = ContentRoot });
+        var curriculum = CurriculumFixture.Load();
         return (curriculum.Lessons.Where(lesson => lesson.Legacy).ToList(), curriculum.Catalog);
     }
 
     [Fact]
     public void AChapterWithoutTeachingIsRejected()
     {
-        string Read(string name) => File.ReadAllText(Path.Combine(ContentRoot, "Content", name));
-        var teaching = JsonSerializer.Deserialize<Dictionary<string, LessonSession[]>>(Read("teaching.json"))!;
+        var teaching = JsonSerializer.Deserialize<Dictionary<string, LessonSession[]>>(CurriculumFixture.Read("teaching.json"))!;
         Assert.True(teaching.Remove("S10"));
         Assert.Throws<InvalidDataException>(() =>
-            new CurriculumData(name => name == "teaching.json" ? JsonSerializer.Serialize(teaching) : Read(name)));
+            ILearn.ContentTool.LegacyCurriculum.Load(name => name == "teaching.json" ? JsonSerializer.Serialize(teaching) : CurriculumFixture.Read(name)));
     }
 
     [Fact]
     public void ExpandedTeachingRestoresPreviouslySavedSessions()
     {
-        var curriculum = new Curriculum(new Environment { ContentRootPath = ContentRoot });
+        var curriculum = CurriculumFixture.Load();
         var asyncProject = curriculum.Lessons.Single(lesson => lesson.Id == "R094");
         var finalProject = curriculum.Lessons.Single(lesson => lesson.Id == "R123");
 
@@ -183,9 +178,5 @@ public class CurriculumTests
             if (tail is not null) return [i, .. tail];
         }
         return null;
-    }
-    sealed class Environment : IWebHostEnvironment
-    {
-        public string ApplicationName { get; set; } = "ILearn"; public string EnvironmentName { get; set; } = "Testing"; public string ContentRootPath { get; set; } = ""; public string WebRootPath { get; set; } = ""; public IFileProvider ContentRootFileProvider { get; set; } = new NullFileProvider(); public IFileProvider WebRootFileProvider { get; set; } = new NullFileProvider();
     }
 }

@@ -7,9 +7,10 @@ import re
 import shutil
 import subprocess
 from pathlib import Path
+from legacy_content import LEGACY_CONTENT
 
 root = Path(__file__).resolve().parents[1]
-content = root / "ILearn/Content"
+content = LEGACY_CONTENT
 lessons = json.loads((content / "lessons.json").read_text(encoding="utf-8"))
 revisions = json.loads((content / "revisions.json").read_text(encoding="utf-8"))
 activities = {}
@@ -67,19 +68,21 @@ def check(name, source, expected=None, error=None):
 
 
 expected_references = {
-    "S01/workshop": ["Ready"], "S02/workshop": ["5", "2"],
+    "S01/workshop": ["Ready"], "S02/workshop": ["-1"], "S02/workshop-02": ["8,6", "3,1"],
     "S03/workshop": ["True", "12", "False", "0"],
     "S04/invariant": ["6"], "S04/boundary": ["4", "7", "9"], "S04/workshop": ["2", "0"],
     "S05/keys": [], "S05/explain2": ["8", "4", "Key"], "S06/explain2": ["A"],
     "S07/explain2": ["Base+Vip"], "S08/assessment": ["7"],
-    "S09/ref-key": ["5"], "S09/workshop": ["2,3", "6,2"],
-    "S10/with-key": ["10", "20"], "S10/workshop": ["10", "20", "True", "True"],
+    "S09/ref-key": ["5"], "S10/with-key": ["10", "20"],
+    "S10/workshop": ["10"], "S10/workshop-02": ["True", "True"],
 }
 for key, activity in activities.items():
     source = activity.get("SolutionCode", "")
     if not source:
         continue
     expected = expected_references.get(key)
+    if "/* پاسخ این مرحله */" in activity.get("Code", ""):
+        source = activity["Code"].replace("/* پاسخ این مرحله */", source, 1)
     if key == "S06/surgery":
         source = "public class Example { " + source + " }"
     if key == "S05/workshop":
@@ -103,18 +106,19 @@ try { order.AddItem(1m, 0); } catch (ArgumentOutOfRangeException) { Console.Writ
 try { _ = new Order(""); } catch (ArgumentException) { Console.WriteLine("empty"); }
 """)
         expected = ["20", "negative", "zero", "empty"]
-    if key == "S07/workshop":
-        source = add_statements(source, """
-DiscountPolicy regular = new RegularDiscount(), vip = new VipDiscount();
-Console.WriteLine(regular.Apply(100m).ToString("G29"));
-Console.WriteLine(vip.Apply(100m).ToString("G29"));
-Console.WriteLine(vip.Apply(0m).ToString("G29"));
-try { vip.Apply(-1m); } catch (ArgumentOutOfRangeException) { Console.WriteLine("negative"); }
-""")
-        expected = ["100", "90", "0", "negative"]
-    if key == "S08/workshop":
-        source = add_statements(source, "Console.WriteLine(Reports.Example());")
+    if key == "S07/workshop-02":
+        source = add_statements(source, "Console.WriteLine(new FragileDelivery().Cost(3));")
+        expected = ["9"]
+    if key == "S07/workshop-03":
+        source = add_statements(source, "Console.WriteLine(new CutoffRule().ExtraPoints(60)); Console.WriteLine(new CutoffRule().ExtraPoints(62));")
+        expected = ["0", "2"]
+    if key == "S08/workshop-03":
+        source = add_statements(source, "Console.WriteLine(ReadReport(new SampleReader()));")
+        source += '\nsealed class SampleReader : IReader { public string Read() => "report"; }'
         expected = ["report"]
+    if key == "S09/workshop-02":
+        source = add_statements(source, "Console.WriteLine(Overlaps(new(2, 4), new(4, 7))); Console.WriteLine(Overlaps(new(2, 4), new(3, 5)));")
+        expected = ["False", "True"]
     check(key + " reference", source, expected)
 
 for key, expected in {
@@ -136,9 +140,8 @@ for key, expected in {
 for key, expected, statements in [
     ("S04/switch", ["Invalid", "End", "Danger", "Play"], "Console.WriteLine(Stage(-1)); Console.WriteLine(Stage(0)); Console.WriteLine(Stage(2)); Console.WriteLine(Stage(3));"),
     ("S04/loop", ["8"], "Console.WriteLine(sum);"),
-    ("S04/explain2", ["Small", "Big"], "Console.WriteLine(Gate(3)); Console.WriteLine(Gate(8));"),
-    ("S05/predict", ["7"], ""), ("S02/alias", ["1"], ""), ("S02/explain2", ["Hi"], ""),
-    ("S09/explain1", ["9"], ""), ("S10/shallow", ["Map"], ""), ("S10/array-equality", ["False"], ""),
+    ("S05/predict", ["7"], ""), ("S02/alias", ["1"], ""),
+    ("S10/shallow", ["Map"], ""), ("S10/array-equality", ["False"], ""),
 ]:
     check(key + " authored code", add_statements(activities[key]["Code"], statements), expected)
 

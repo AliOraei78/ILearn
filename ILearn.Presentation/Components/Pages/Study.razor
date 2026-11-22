@@ -1,0 +1,297 @@
+@page "/study"
+@attribute [Microsoft.AspNetCore.Authorization.Authorize]
+@using ILearn.Components.Learning
+@using ILearn.Components.Learning.StudyViews
+@using static ILearn.Components.Learning.StudyViews.StudyLinks
+@using static ILearn.Components.Learning.StudyViews.StudyDates
+<PageTitle>آموزشگاه و کارگاه | ILearn</PageTitle>
+<GameShell AcademyView="@view" Player="player" CompactPlayer="true">
+ <NavigationLock OnBeforeInternalNavigation="BeforeNavigation" ConfirmExternalNavigation="@(Current?.ActiveSince is not null)" />
+ <main class="study-main" aria-busy="@(busy ? "true" : "false")">
+  <header>
+   <h1>آموزشگاه و کارگاه</h1>
+   <AcademyNavigation Active="@view" ReturnToToday="@(view == "session" ? EventCallback.Factory.Create(this, () => Show("today")) : default)" />
+  </header>
+  @if (error is not null) { <p class="feedback error" role="alert">@error</p> }
+  @if (notice is not null) { <p class="feedback" role="status">@notice</p> }
+  @if (lastReview is { } resultReview)
+  {
+   <section class="work" aria-labelledby="study-review-title">
+    <h2 id="study-review-title">بازخورد پاسخ‌ها</h2>
+    @for (var index = 0; index < resultReview.Questions.Length; index++)
+    {
+     var question = resultReview.Questions[index];
+     var given = resultReview.Attempt.Answers[index];
+     var response = question.Options is { } options && int.TryParse(given, out var key) && key >= 0 && key < options.Length
+        ? options[key] : given;
+     var correct = !resultReview.Attempt.WeakSkills.Contains(question.Skill);
+     <details open="@(!correct)" class="study-question">
+      <summary>@question.Skill · @(correct ? "درست" : "نیاز به مرور")</summary>
+      <LearningText Text="@question.Prompt" />
+      <p>پاسخ تو <LearningText Text="@response" Inline="true" /></p>
+      <p>پاسخ مرجع <LearningText Text="@StudySessionEngine.ReferenceAnswer(question)" Inline="true" /></p>
+      <LearningText Text="@question.Feedback" />
+     </details>
+    }
+   </section>
+  }
+  @if (Data is null)
+  {
+   if (error is null) { <p role="status">برنامه در حال بارگذاری است…</p> }
+   else { <button disabled="@busy" @onclick="Load">تلاش دوباره</button> }
+  }
+  else if (view == "settings" || Data.Settings is null && view == "today")
+  {
+   <StudySettingsForm Saved="Data.Settings" Paths="PathOptions" Busy="busy" OnSave="SaveSettings" />
+  }
+  else if (Data.Settings is null && view is ("calendar" or "progress"))
+  {
+   <section class="work">
+    <h2>@(view == "calendar" ? "تقویم" : "پیشرفت و مرور")</h2>
+    <p>با ساخت برنامهٔ یادگیری، بودجهٔ روزانه و پیشرفتت اینجا نمایش داده می‌شود.</p>
+    <a class="button-link primary" href="/study?section=settings">ساخت برنامهٔ یادگیری</a>
+   </section>
+  }
+  else if (view == "calendar")
+  {
+   <StudyCalendar Data="Data" Catalog="Planner.Catalog" Today="today" Busy="busy" @bind-WeekOffset="calendarOffset"
+                  @bind-TodayMinutes="todayDraft" OnSaveOverride="SaveOverride" OnSettings='() => Show("settings")' />
+  }
+  else if (view == "lesson" && FeaturedTopic?.Source is { } preview)
+  {
+   var position = preview.GetSessionPosition(int.TryParse(PreviewSession, out var resumeIndex) ? resumeIndex : 0);
+   <StudyChapterPreview Lesson="preview" Position="position" />
+  }
+  else if (view == "paths")
+  {
+   <section class="work">
+    <h2>مسیرهای یادگیری</h2>
+    @if (FeaturedTopic is not null)
+    {
+     <p><a href="/study?section=paths">همهٔ مسیرها</a></p>
+    }
+    else
+    {
+     <div class="study-path-filters">
+      <label>موضوع
+       <select id="study-path-filter" value="@browsePath" @onchange="BrowsePath">
+        @foreach (var path in PathOptions)
+        {
+         <option value="@path">@Content.CourseTitle(path)</option>
+        }
+       </select>
+      </label>
+      <label>بخش مسیر
+       <select id="study-phase-filter" @bind="browsePhase">
+        <option value="-1">همهٔ بخش‌ها</option>
+        @foreach (var phase in Phases)
+        {
+         <option value="@phase">@PhaseName(phase)</option>
+        }
+       </select>
+      </label>
+      <label>عنوان یا شناسهٔ درس <input id="study-topic-search" @bind="topicSearch" @bind:event="oninput" type="search" /></label>
+     </div>
+    }
+    @if (!BrowseTopics.Any())
+    {
+     <p>درسی با این فیلتر پیدا نشد.</p>
+    }
+    <ul class="study-list">
+     @foreach (var topic in BrowseTopics)
+     {
+      var state = Data.Topics.GetValueOrDefault(topic.Id);
+      var lesson = topic.Source!;
+      <li @key="topic.Id" data-study-unit="@topic.Id">
+       <strong><bdi class="study-lesson-id">@lesson.Id</bdi> · @topic.Title</strong>
+       <span><LearningText Text="@topic.Goal" Inline="true" /></span>
+       <div><a href="@Chapter(lesson.Id)">متن درس، تمرین‌ها و کارگاه</a></div>
+       @if (!Planner.Unlocked(topic, Data))
+       {
+        <span class="study-prerequisites">پیش‌نیاز:
+         @foreach (var prerequisite in Planner.Catalog.Where(item => topic.Prerequisites.Contains(item.Id)))
+         {
+          <a href="@($"/study?section=paths&unit={prerequisite.Id}")">@prerequisite.Title</a>
+         }
+        </span>
+       }
+       else if (state?.Mastered == true)
+       {
+        <span>✓ تسلط تأیید شده</span>
+       }
+       else if (Data.Settings?.Paths.Contains(topic.Path) != true)
+       {
+        <a href="/study?section=settings">افزودن به برنامهٔ یادگیری</a>
+       }
+       else if (Planner.Next(topic, Data, today) is not { } task)
+       {
+        <span>نمونه‌های مستقل موجود برای این درس استفاده شده‌اند.</span>
+       }
+       else if (task.Stage == StudyStage.Lesson && state is not { Open: true } && task.LessonPosition == 0)
+       {
+        <div class="toolbar">
+         <button disabled="@busy" @onclick="() => Start(topic)">شروع درس</button>
+         @if (state is null)
+         {
+          <button disabled="@busy" @onclick="() => Start(topic, true)">تعیین سطح بدون راهنما</button>
+         }
+        </div>
+       }
+       else
+       {
+        <button disabled="@busy" @onclick="() => Start(topic)">ادامهٔ @StageLabel(task.Stage)</button>
+       }
+      </li>
+     }
+    </ul>
+   </section>
+  }
+  else if (view == "progress")
+  {
+   var week = StudyTime.Week(Data, today.AddDays(-6), today.AddDays(1));
+   <section class="work">
+    <h2>پیشرفت و مرور</h2>
+    <dl class="study-stats">
+     <div><dt>تسلط در مسیرهای فعال</dt><dd>@Planner.Catalog.Count(t => Data.Settings!.Paths.Contains(t.Path) && Planner.Unlocked(t, Data) && Data.Topics.GetValueOrDefault(t.Id)?.Mastered == true) درس</dd></div>
+     <div><dt>استمرار در ۷ روز اخیر</dt><dd>@week.StudyDays روز با فعالیت کامل</dd></div>
+     <div><dt>احساس تو دربارهٔ برنامه</dt><dd>@(week.ComfortableDays + week.HardDays == 0 ? "هنوز ثبت نشده" : $"{week.ComfortableDays} روز آسان یا مناسب از {week.ComfortableDays + week.HardDays} بازخورد")</dd></div>
+    </dl>
+    @foreach (var topic in Planner.Catalog.Where(t => Data.Topics.ContainsKey(t.Id)))
+    {
+     var state = Data.Topics[topic.Id];
+     <details>
+      <summary>@topic.Title @(state.Mastered ? "✓" : "")</summary>
+      @if (state.ReviewOn is { } review) { <p>مرور بعدی <bdi>@DateLabel(review)</bdi></p> }
+      @if (state.WeakSkills.Length > 0) { <p>نیاز به تمرین: @string.Join("، ", state.WeakSkills)</p> }
+      @foreach (var entry in state.Attempts.Select((attempt, index) => (attempt, index)).Reverse())
+      {
+       <div class="study-attempt">
+        <p>@StageLabel(entry.attempt.Stage) · <bdi>@DateLabel(entry.attempt.Date)</bdi> · @entry.attempt.Score از ۱۰۰</p>
+        @if (entry.attempt.Rubric is { } rubric)
+        {
+         <details>
+          <summary>مرور پاسخ‌نامه</summary>
+          @foreach (var item in rubric)
+          {
+           <h4>@item.Skill</h4>
+           @if (item.Reference is { } reference)
+           {
+            <p>پاسخ مرجع <LearningText Text="@reference" Inline="true" /></p>
+           }
+           <LearningText Text="@item.Feedback" />
+          }
+         </details>
+        }
+        @if (entry.attempt.AppealResult is { } result)
+        {
+         <p>دلیل بازبینی: @entry.attempt.Appeal</p>
+         <p>نتیجهٔ بررسی دوباره: @result</p>
+        }
+        else if (appealTarget == (topic.Id, entry.index))
+        {
+         <label>دلیل درخواست <textarea @bind="appealReason" maxlength="500"></textarea></label>
+         <button disabled="@busy" @onclick="() => Appeal(topic, entry.index)">ثبت درخواست</button>
+        }
+        else
+        {
+         <button disabled="@busy" @onclick="() => OpenAppeal(topic.Id, entry.index)">درخواست بررسی دوباره</button>
+        }
+       </div>
+      }
+     </details>
+    }
+   </section>
+  }
+  else if (view == "session" && activeTopic is { Source: { } chapter } topic && Current is { } current)
+  {
+   var task = Planner.Task(topic, current.Stage, current.LessonPosition);
+   var hints = StudySessionEngine.Hints(topic, current);
+   var hasNextPart = current.LessonPosition + 1 < chapter.Sessions.Length;
+   <section class="work study-session" aria-labelledby="study-session-title">
+    <h2 id="study-session-title" tabindex="-1" @ref="sessionHeading">@StageLabel(current.Stage) · @topic.Title</h2>
+    <p>@topic.Goal</p>
+    <p class="muted">زمان پیشنهادی @task.Minutes دقیقه · @(topic.Prerequisites.Length == 0 ? "سطح پایه" : $"پیش‌نیاز: {Prerequisites(topic)}")</p>
+    <p class="muted">اگر بعد از حدود @task.SuggestedMaximum دقیقه هنوز گیر کردی، می‌توانی کار را ذخیره کنی و بعداً برگردی.</p>
+    @if (current.Stage == StudyStage.Lesson)
+    {
+     var position = Math.Clamp(current.LessonPosition, 0, chapter.Sessions.Length - 1);
+     <StudyLessonPart @key="(chapter.Id, position)" Lesson="chapter" Position="position"
+         Responses="current.GuidedResponses" Save="SaveGuidedResponse" Changed="ChangeGuidedResponse" Busy="busy" />
+    }
+    else
+    {
+     if (!StudySessionEngine.AllowsHelp(current.Stage))
+     {
+      <p>برای قبولی باید هر دو مهارت را مستقل نشان بدهی. راهنمایی در این مرحله بسته است.</p>
+     }
+     if (current.Stage == StudyStage.Recovery)
+     {
+      <p>این تمرین روی @string.Join(" و ", current.WeakSkills) متمرکز است. پس از آن یک آزمون تازه داری.</p>
+     }
+     <StudyAssessmentQuestions Questions="Questions" Answers="answers" PlayerId="player!.Id" Disabled="busy" />
+     if (StudySessionEngine.AllowsHelp(current.Stage))
+     {
+      if (current.PracticeTries >= 2 || current.HintLevel == 4)
+      {
+       <details open="@(current.HintLevel == 4)">
+        <summary>مرور توضیح و مثال حل‌شده</summary>
+        <ul>
+         @for (var index = 0; index < chapter.Sessions.Length; index++)
+         {
+          <li><a href="@Chapter(chapter.Id, chapter.GetSessionResumeIndex(index))"><LearningText Text="@chapter.Sessions[index].Title" Inline="true" /></a></li>
+         }
+        </ul>
+       </details>
+      }
+      <div class="toolbar">
+       <button disabled="@(busy || current.HintLevel >= hints.Length)" @onclick="Hint">راهنمای بعدی</button>
+       <button disabled="@busy" @onclick="AskCoach">راهنمای مفهومی با AI</button>
+      </div>
+      @if (current.HintLevel > 0 && current.HintLevel <= hints.Length)
+      {
+       <p class="feedback" role="status"><LearningText Text="@hints[current.HintLevel - 1]" Inline="true" /></p>
+      }
+      @if (coach is not null) { <LearningText Text="@coach" /> }
+     }
+    }
+    <div class="toolbar">
+     <button type="button" class="primary" disabled="@busy" @onclick="Submit">@(current.Stage != StudyStage.Lesson ? "ثبت پاسخ" : hasNextPart ? "پایان این بخش" : "پایان آموزش")</button>
+     <button type="button" disabled="@busy" @onclick='() => Show("today")'>ذخیره و ادامه در زمان دیگر</button>
+    </div>
+   </section>
+  }
+  else
+  {
+   var plan = Plan;
+   <StudyToday Plan="plan" Progress="Data" PathChapters="@ChaptersNear(plan.FirstOrDefault()?.Topic)"
+               DateLabel="@($"{DayName(today.DayOfWeek)}، {DateLabel(today)}")" Budget="@StudyPlanner.Budget(Data, today)"
+               RemainingMinutes="@RemainingMinutes" Goal="@Data.Settings!.Goal" Busy="@busy"
+               Begin="@(topic => Start(topic))" OpenCalendar='() => Show("calendar")' Lighten="TooHeavy" />
+   @if ((lighten ? StudyTime.LightenToday(Data, today, DateTimeOffset.UtcNow) : Time.Suggest(Data, today)) is { } suggestion)
+   {
+    <section class="work">
+     <h3>پیشنهاد بودجه</h3>
+     <p>@(suggestion.TodayOnly ? "بودجهٔ امروز را سبک‌تر کن." : "با توجه به عملکرد و بازخورد اخیر، بودجهٔ عادی را تغییر بده.") پیشنهاد @suggestion.Minutes دقیقه است.</p>
+     <div class="toolbar">
+      <button disabled="@busy" @onclick="() => AcceptSuggestion(suggestion)">اعمال @suggestion.Minutes دقیقه</button>
+      <button disabled="@busy" @onclick="KeepBudget">حفظ زمان فعلی</button>
+      @if (!suggestion.TodayOnly)
+      {
+       <button disabled="@busy" @onclick="() => Decide(StudyTimeDecision.RemindLater)">بعداً</button>
+       <button disabled="@busy" @onclick="() => Decide(StudyTimeDecision.Disable)">توقف پیشنهادها</button>
+      }
+     </div>
+    </section>
+   }
+   <section class="work">
+    <h3>برنامه امروز چطور بود؟</h3>
+    <div class="toolbar">
+     @foreach (var feeling in Enum.GetValues<StudyFeeling>())
+     {
+      <button disabled="@busy" aria-pressed="@(Data.Days.GetValueOrDefault(today)?.Feeling == feeling ? "true" : "false")" @onclick="() => Feel(feeling)">@FeelingLabel(feeling)</button>
+     }
+    </div>
+   </section>
+  }
+ </main>
+</GameShell>

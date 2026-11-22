@@ -1,0 +1,105 @@
+@using ILearn.Components.Learning
+
+<section class="study-today" aria-labelledby="study-today-title">
+    <div class="study-day-heading">
+        <div>
+            <p class="muted"><bdi>@DateLabel</bdi></p>
+            <h2 id="study-today-title">امروز در کارگاه</h2>
+        </div>
+        <button disabled="@Busy" @onclick="OpenCalendar">برنامهٔ هفته</button>
+    </div>
+    @if (Plan.FirstOrDefault() is { } next)
+    {
+        <div class="study-next">
+            <div class="study-next-content">
+                <p class="study-next-stage">@StageLabel(next.Stage) · @(IsOpen(next) ? "در حال مطالعه" : "فعالیت بعدی")</p>
+                <h3><LearningText Text="@next.Topic.Title" Inline="true" /></h3>
+                <div class="toolbar">
+                    <button class="primary" disabled="@Busy" @onclick="() => Begin.InvokeAsync(next.Topic)">@(IsOpen(next) ? "ادامه" : "شروع")</button>
+                    <span class="muted">@next.Minutes دقیقه · @TaskReason(next)</span>
+                </div>
+            </div>
+            <StudyFolio Task="next" />
+        </div>
+    }
+    else
+    {
+        <p class="work">فعلاً فعالیت دیگری در بودجهٔ امروز جا نمی‌گیرد یا همهٔ درس‌های آماده را انجام داده‌ای.</p>
+    }
+
+    <div class="study-day-panels">
+        <section class="work" aria-labelledby="study-budget-title">
+            <div class="study-day-heading">
+                <h3 id="study-budget-title">برنامهٔ امروز</h3>
+                <button disabled="@Busy" @onclick="OpenCalendar">تغییر زمان امروز</button>
+            </div>
+            <p class="study-budget-stat"><strong>@RemainingMinutes</strong> دقیقه باقی‌مانده از @Budget</p>
+            <progress class="study-budget-meter" value="@Math.Max(0, Budget - RemainingMinutes)" max="@Math.Max(1, Budget)"
+                      aria-label="@($"{RemainingMinutes} دقیقه از بودجهٔ {Budget} دقیقه‌ای باقی مانده")"></progress>
+            <p class="muted">مجموع برنامهٔ پیشنهادی @Plan.Sum(task => task.Minutes) دقیقه</p>
+            @if (Plan.Count > 1)
+            {
+                <ul class="study-list">
+                    @foreach (var task in Plan.Skip(1))
+                    {
+                        <li>
+                            <strong>@StageLabel(task.Stage) · <LearningText Text="@task.Topic.Title" Inline="true" /></strong>
+                            <span class="muted">@task.Minutes دقیقه · @TaskReason(task)</span>
+                            <button disabled="@Busy" @onclick="() => Begin.InvokeAsync(task.Topic)">@(IsOpen(task) ? "ادامه" : "شروع")</button>
+                        </li>
+                    }
+                </ul>
+            }
+            @if (!string.IsNullOrWhiteSpace(Goal)) { <p>هدف تو: @Goal</p> }
+            <button disabled="@Busy" @onclick="Lighten">این برنامه برایم سنگین است</button>
+        </section>
+
+        @if (PathChapters.Count > 0)
+        {
+            <section class="work" aria-labelledby="study-current-path">
+                <div class="study-day-heading">
+                    <h3 id="study-current-path">مسیر فعلی</h3>
+                    <a class="button-link" href="/study?section=paths">فهرست فصل‌ها</a>
+                </div>
+                <ol class="study-path-line">
+                    @foreach (var topic in PathChapters)
+                    {
+                        var current = Plan.FirstOrDefault()?.Topic.Id == topic.Id;
+                        var state = Progress.Topics.GetValueOrDefault(topic.Id);
+                        <li aria-current="@(current ? "step" : null)">
+                            <div>
+                                <a href="@StudyLinks.Chapter(topic.Id)"><LearningText Text="@topic.Title" Inline="true" /></a>
+                                <span class="muted">@(current ? "فعالیت بعدی" : state?.Mastered == true ? "تسلط تأیید شد" : state?.Open == true ? "در حال مطالعه" : "درس مسیر")</span>
+                            </div>
+                            <bdi class="study-lesson-id">@topic.Id</bdi>
+                        </li>
+                    }
+                </ol>
+            </section>
+        }
+    </div>
+</section>
+
+@code {
+    [Parameter, EditorRequired] public IReadOnlyList<StudyTask> Plan { get; set; } = [];
+    [Parameter, EditorRequired] public IReadOnlyList<StudyTopic> PathChapters { get; set; } = [];
+    [Parameter, EditorRequired] public StudyProgress Progress { get; set; } = null!;
+    [Parameter, EditorRequired] public string DateLabel { get; set; } = "";
+    [Parameter] public int Budget { get; set; }
+    [Parameter] public int RemainingMinutes { get; set; }
+    [Parameter] public string Goal { get; set; } = "";
+    [Parameter] public bool Busy { get; set; }
+    [Parameter, EditorRequired] public EventCallback<StudyTopic> Begin { get; set; }
+    [Parameter, EditorRequired] public EventCallback OpenCalendar { get; set; }
+    [Parameter, EditorRequired] public EventCallback Lighten { get; set; }
+
+    bool IsOpen(StudyTask task) => Progress.Topics.GetValueOrDefault(task.Topic.Id)?.Open == true;
+
+    static string TaskReason(StudyTask task) => task.Stage switch
+    {
+        StudyStage.Review => "زمان مرور رسیده است",
+        StudyStage.Recovery => "تمرین مهارت نیازمند تقویت",
+        StudyStage.Lesson => "درس آماده در مسیر انتخابی",
+        _ => "قدم بعد برای تکمیل هدف"
+    };
+}

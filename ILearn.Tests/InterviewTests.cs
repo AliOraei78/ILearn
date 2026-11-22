@@ -2,15 +2,13 @@ using System.Net;
 using System.Text;
 using System.Text.Json;
 using ILearn.Application.Learning;
-using Microsoft.AspNetCore.Hosting;
 using Microsoft.Extensions.Configuration;
-using Microsoft.Extensions.FileProviders;
 
 namespace ILearn.Tests;
 
 public sealed class InterviewTests
 {
-    static Curriculum Load() => new(new TestEnvironment());
+    static CurriculumSnapshot Load() => CurriculumFixture.Load();
 
     [Fact]
     public void CSharpPreservesAllTopicsAsFocusedQuestionsWithSelectionAndTechnicalSources()
@@ -99,14 +97,5 @@ public sealed class InterviewTests
             Calls++; Body = await request.Content!.ReadAsStringAsync(ct);
             return new(HttpStatusCode.OK) { Content = new StringContent(JsonSerializer.Serialize(new { choices = new[] { new { message = new { content = JsonSerializer.Serialize(new Review(100, "پاسخ با معیار سازگار است.", [], "ادامه بده.")) } } } }), Encoding.UTF8, "application/json") };
         }
-    }
-    sealed class TestEnvironment : IWebHostEnvironment
-    {
-        public string ApplicationName { get; set; } = "Tests";
-        public string EnvironmentName { get; set; } = "Testing";
-        public string ContentRootPath { get; set; } = Path.GetFullPath(Path.Combine(AppContext.BaseDirectory, "../../../../ILearn"));
-        public string WebRootPath { get; set; } = "";
-        public IFileProvider ContentRootFileProvider { get; set; } = new NullFileProvider();
-        public IFileProvider WebRootFileProvider { get; set; } = new NullFileProvider();
     }
 }

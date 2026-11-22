@@ -22,6 +22,11 @@ public sealed class SchemaInitializer(NpgsqlDataSource source)
             CREATE TABLE IF NOT EXISTS progress (
               profile_id uuid PRIMARY KEY REFERENCES profiles(id), data jsonb NOT NULL,
               revision bigint NOT NULL DEFAULT 0);
+            CREATE TABLE IF NOT EXISTS tutor_chat_turns (
+              id bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+              profile_id uuid NOT NULL REFERENCES profiles(id) ON DELETE CASCADE,
+              topic text NOT NULL, question text NOT NULL, answer text NOT NULL);
+            CREATE INDEX IF NOT EXISTS tutor_chat_turns_profile_id ON tutor_chat_turns(profile_id,id);
             ALTER TABLE profiles ADD COLUMN IF NOT EXISTS email text;
             ALTER TABLE profiles ADD COLUMN IF NOT EXISTS security_stamp text NOT NULL DEFAULT '';
             CREATE UNIQUE INDEX IF NOT EXISTS profiles_email ON profiles(email);

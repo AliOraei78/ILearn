@@ -7,4 +7,5 @@
   <Project Path="ILearn/ILearn.csproj" />
   <Project Path="ILearn.Offline/ILearn.Offline.csproj" />
   <Project Path="ILearn.Tests/ILearn.Tests.csproj" />
+  <Project Path="deployment/ILearn.ContentTool/ILearn.ContentTool.csproj" />
 </Solution>

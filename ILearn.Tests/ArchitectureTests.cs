@@ -21,11 +21,12 @@ public class ArchitectureTests
         { "ILearn.Infrastructure.Server", ["ILearn.Application", "ILearn.Infrastructure"] },
         { "ILearn.Presentation", ["ILearn.Application"] },
         { "ILearn", ["ILearn.Application", "ILearn.Infrastructure", "ILearn.Infrastructure.Server", "ILearn.Presentation"] },
-        { "ILearn.Offline", ["ILearn.Application", "ILearn.Infrastructure", "ILearn.Presentation"] }
+        { "ILearn.Offline", ["ILearn.Application", "ILearn.Infrastructure", "ILearn.Presentation"] },
+        { "deployment/ILearn.ContentTool", ["ILearn.Infrastructure.Server"] }
     };
 
     static XDocument Project(string name) => XDocument.Load(Path.GetFullPath(
-        Path.Combine(AppContext.BaseDirectory, "../../../../", name, name + ".csproj")));
+        Path.Combine(AppContext.BaseDirectory, "../../../../", name, Path.GetFileName(name) + ".csproj")));
 
     [Theory]
     [MemberData(nameof(ProjectDependencies))]
@@ -38,10 +39,10 @@ public class ArchitectureTests
 
     [Theory]
     [MemberData(nameof(ProjectDependencies))]
-    public void ProjectsShareAssembliesInsteadOfCompilingOtherProjectsSource(string name, string[] _)
+    public void ProjectsShareReferencesForSourceAndAssets(string name, string[] _)
     {
         var sourceLinks = Project(name).Descendants()
-            .Where(element => element.Name.LocalName is "Compile" or "RazorComponent")
+            .Where(element => element.Name.LocalName is "Compile" or "RazorComponent" or "Content")
             .SelectMany(element => (element.Attribute("Include")?.Value ?? "").Split(';'));
         Assert.DoesNotContain(sourceLinks, path => Path.IsPathRooted(path) || path.Replace('\\', '/').StartsWith("../", StringComparison.Ordinal));
     }

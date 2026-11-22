@@ -3,6 +3,7 @@ import importlib
 import json
 import re
 from pathlib import Path
+from legacy_content import LEGACY_CONTENT, use_legacy_authoring
 
 ROOT = Path(__file__).resolve().parents[1]
 UNITS = {}
@@ -61,9 +62,11 @@ def groups(title, prompt, labels, members):
                     Puzzle=dict(Groups=[[cards.index(c) for c in g] for g in members], Labels=labels, Limit=4))
 
 
-def questions(title, prompt, candidates, features, traits, target, limit=3):
-    return activity("questions", title, prompt, candidates,
-                    Puzzle=dict(Questions=features, Traits=traits, Target=target, Limit=limit))
+def questions(title, prompt, candidates, features, traits, target, limit=3, *, alternatives=None):
+    puzzle = dict(Questions=features, Traits=traits, Target=target, Limit=limit)
+    if alternatives:
+        puzzle["QuestionAlternatives"] = alternatives
+    return activity("questions", title, prompt, candidates, Puzzle=puzzle)
 
 
 def conflict(title, prompt, cards, cases):
@@ -71,9 +74,11 @@ def conflict(title, prompt, cards, cases):
                     Puzzle=dict(Cases=[dict(Input=i, Removals=r, Reason=why) for i, r, why in cases]))
 
 
-def argument(title, prompt, cards, combinations, rows=("ادعا", "شاهد", "دلیل")):
+def argument(title, prompt, cards, combinations, rows=("ادعا", "شاهد", "دلیل"), *, wrong=()):
+    cases = [dict(Input=combination, Success=True) for combination in combinations]
+    cases.extend(dict(Input=combination, Success=False, Reason=reason) for combination, reason in wrong)
     return activity("argument", title, prompt, cards, Rows=list(rows),
-                    Puzzle=dict(Cases=[dict(Input=c, Success=True) for c in combinations]))
+                    Puzzle=dict(Cases=cases))
 
 
 def analogy(title, prompt, cards, combinations):
@@ -104,8 +109,14 @@ def slots(title, prompt, rows, options, mapping):
     return activity("slots", title, prompt, options, [f"{r}:{c}" for r, c in enumerate(mapping)], Rows=rows)
 
 
-def experiment(title, prompt, results, rules, answer, limit=3):
-    return activity("experiment", title, prompt, rules, [str(answer)], Game=dict(Results=results, Limit=min(limit, len(results))))
+def experiment(title, prompt, results, rules, answer, limit=3, minimum_observations=2, *, inputs=(), rules_ruled_out=()):
+    limit = min(limit, len(results))
+    game = dict(Results=results, Limit=limit, MinimumObservations=min(minimum_observations, limit))
+    if inputs:
+        game["ExperimentInputs"] = list(inputs)
+    if rules_ruled_out:
+        game["RulesRuledOut"] = list(rules_ruled_out)
+    return activity("experiment", title, prompt, rules, [str(answer)], Game=game)
 
 
 def concept(title, prompt, candidates, features, traits, target, limit=4):
@@ -127,18 +138,23 @@ def mission(title, prompt, steps):
         choices=[good,bad];destinations=[i+1,len(steps)+1]
         if i%2==1:choices.reverse();destinations.reverse()
         nodes.append(dict(Text=text, Choices=choices, Next=destinations))
-    nodes.extend([dict(Text="مسیر با قرارداد مسئله سازگار است.", Success=True), dict(Text="این تصمیم قرارداد را نقض کرد؛ علت را بررسی کن و دوباره شروع کن.")])
+    nodes.extend([dict(Text="مسیر با قرارداد مسئله سازگار است.", Success=True), dict(Text="این تصمیم با شرط‌های مأموریت سازگار نیست.")])
     return activity("mission", title, prompt, [], Game=dict(Nodes=nodes, Limit=len(steps)))
 
 
-def unit(number, summary, example, output, quiz, game, workshop, reference, rubric, *, extra=()):
+def unit(number, summary, example, output, quiz, game, workshop, reference, rubric, *, extra=(), wrong_hints=()):
     assert number not in UNITS
     UNITS[number] = dict(summary=summary, example=example, output=output, quiz=quiz, game=game,
-                         workshop=workshop, reference=reference, rubric=rubric, extra=extra)
+                         workshop=workshop, reference=reference, rubric=rubric, extra=extra, wrong_hints=wrong_hints)
 
 
 def finish():
     roadmap = (ROOT / "csharp-mastery-roadmap.md").read_text(encoding="utf-8")
+    LEGACY_CONTENT.mkdir(parents=True, exist_ok=True)
+    content = LEGACY_CONTENT
+    current = json.loads((content / "csharp-v2.json").read_text(encoding="utf-8"))
+    live_decisions = {lesson["Id"]: next(a for a in lesson["Activities"] if a["Id"] == "decide") for lesson in current}
+    live_observations = {lesson["Id"]: next(a for a in lesson["Activities"] if a["Id"] == "observe") for lesson in current}
     lessons = []
     phase = 0
     for line in roadmap.splitlines():
@@ -157,35 +173,37 @@ def finish():
         shift = number % 3
         options = options[shift:] + options[:shift]
         decision = activity("choice", "تصمیم در موقعیت تازه", question, options, [str(options.index(correct))],
-                            Explanation=reason, Hint="به قرارداد مثال و تفاوت گزینه‌ها توجه کن.", Solution=reason)
+                            Explanation=reason, Hint=live_decisions[f"R{number:03}"]["Hint"], Solution=reason)
+        if data["wrong_hints"]:
+            # Feedback is written for the released choices, some of which differ from the draft quiz.
+            decision = dict(live_decisions[f"R{number:03}"])
+            assert decision["Answers"] == [str((-shift) % 3)]
+            first_hint, second_hint = data["wrong_hints"]
+            hints = ["", first_hint, second_hint]
+            decision["OptionHints"] = hints[shift:] + hints[:shift]
+        decision = data.get("decision_activity", decision)
         decision["Id"] = "decide"
-        output = data["output"]
-        if re.fullmatch(r"-?\d+", output):
-            distractor = str(int(output) + 1)
-        elif "True" in output or "False" in output:
-            distractor = output.replace("True", "TEMP").replace("False", "True").replace("TEMP", "False")
-        elif "\n" in output and len(set(output.splitlines())) > 1:
-            distractor = "\n".join(reversed(output.splitlines()))
-        else:
-            distractor = "هیچ خروجی‌ای چاپ نمی‌شود."
-        observe_options = [output, distractor, "خطای زمان اجرا پیش از چاپ نتیجه رخ می‌دهد."]
-        shift = (number + 1) % 3
-        observe_options = observe_options[shift:] + observe_options[:shift]
-        observe = activity("choice", "پیش‌بینی مثال", "پیش از بازکردن پاسخ، نتیجهٔ مثال زیر را پیش‌بینی کن. سپس علت را با مفهوم این واحد توضیح بده.", observe_options,
-                           [str(observe_options.index(data["output"]))], Code=data["example"], Explanation=data["summary"],
-                           Hint=reason, Solution=data["output"] + "\n" + reason)
-        observe["Id"] = "observe"
+        observe = dict(live_observations[f"R{number:03}"])
+        if "observation" in data:
+            wrong, updates = data["observation"]
+            correct = int(observe["Answers"][0])
+            options = iter(wrong)
+            output = updates.get("ExpectedOutput", observe["Options"][correct])
+            choices = [(output, "") if i == correct else next(options)
+                       for i in range(len(observe["Options"]))]
+            observe["Options"], observe["OptionHints"] = map(list, zip(*choices))
+            observe.update({field: value for field, value in updates.items() if field != "ExpectedOutput"})
         game = data["game"]
-        for challenge in [game, *data["extra"]]:
+        for challenge in [decision, game, *data["extra"]]:
             if "Solution" not in challenge:
                 challenge["Solution"] = solution(challenge)
             challenge.setdefault("Explanation", challenge["Solution"])
             challenge.setdefault("Hint", GAME_HINTS.get(challenge["Kind"], reason))
-        workshop = activity("workshop", "کارگاه مستقل: " + match[2], data["workshop"] +
+        workshop = activity("workshop", data.get("workshop_title", "کارگاه مستقل: " + match[2]), data["workshop"] +
                             "\nکد را در پروژهٔ محلی .NET 10 اجرا کن. ورودی، خروجی واقعی و نتیجهٔ بررسی حالت مرزی را همراه کد ثبت کن. " +
                             ("برای منطق تست خودکار بنویس؛ تست را با یک تغییر عمدی خراب کن و سپس اصلاح کن." if number >= 31 else "با خروجی مورد انتظار یا assert درستی را بررسی کن.") +
                             "\nبا یک مثال از خودت، دلیل انتخاب راه‌حل را توضیح بده. ثبت شخصی فقط ثبت انجام تمرین است و صحت کد را تأیید نمی‌کند.",
-                            Explanation=data["rubric"], Hint=reason, Solution=data["rubric"] + "\nاین نمونه یک پاسخ مرجع است؛ راه‌حل هم‌رفتار معتبر است.", SolutionCode=data["reference"], ReferenceFiles=data.get("files",{}))
+                            Explanation=data["rubric"], Hint=data.get("workshop_hint", reason), Solution=data["rubric"] + "\nاین نمونه یک پاسخ مرجع است؛ راه‌حل هم‌رفتار معتبر است.", SolutionCode=data["reference"], ReferenceFiles=data.get("files",{}))
         activities = [observe, game, decision, *data["extra"]]
         if number in (20,32,43,55,67,79,94,105,114,123):
             activities.append(activity("explain", "دفاع از تصمیم", "با مثال تازه از پروژهٔ خودت توضیح بده: " + question + "\nیک حالت مرزی و یک راه‌حل نامناسب را هم بررسی کن.", Explanation=data["rubric"], Hint=reason, Solution=reason + "\n" + data["summary"]))
@@ -199,8 +217,6 @@ def finish():
     draft.parent.mkdir(parents=True, exist_ok=True)
     draft.write_text(json.dumps(lessons, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
 
-    content = ROOT / "ILearn/Content"
-    current = json.loads((content / "csharp-v2.json").read_text(encoding="utf-8"))
     teaching = json.loads((content / "teaching.json").read_text(encoding="utf-8"))
     coverage = [
         "# پوشش اجرایی مسیر C#",
@@ -249,7 +265,8 @@ def solution(game):
     if kind == "contradiction":
         return "\n".join("، ".join(names[i] for i in c["Input"]) + "؛ " + c["Reason"] + " حذف مجاز: " + " / ".join(names[i] for i in c["Removals"]) for c in p["Cases"])
     if kind in ("argument", "analogy"):
-        return "\n".join("؛ ".join(row + ": " + names[i] for row, i in zip(game["Rows"], c["Input"])) for c in p["Cases"] if c["Success"])
+        return "\n\n".join("\n".join(f"{row} «{names[i]}»" for row, i in zip(game["Rows"], c["Input"]))
+                          for c in p["Cases"] if c["Success"])
     if kind == "spectrum":
         return f"بازهٔ معتبر: {p['Low']} تا {p['High']}. " + p["Criterion"]
     if kind == "constraints":
@@ -273,6 +290,7 @@ def solution(game):
 
 
 if __name__ == "__main__":
+    use_legacy_authoring()
     import sys
     sys.modules["author_csharp_v2"] = sys.modules[__name__]
     for phase in range(1, 12):

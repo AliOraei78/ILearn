@@ -9,6 +9,14 @@ namespace ILearn.Tests;
 
 public class LearningTextTests
 {
+    [Fact]
+    public void FolioUsesOnlyTheFirstThreeLinesOfTheFirstCodeExample()
+    {
+        const string text = "درس\r\n```output\r\nنتیجه\r\n```\r\n```csharp\r\nvar points = 3;\r\nvar saved = points;\r\npoints = 8;\r\nConsole.WriteLine(saved);\r\n```";
+        Assert.Equal("var points = 3;\nvar saved = points;\npoints = 8;\n…", LearningText.FirstCodeExcerpt(text));
+        Assert.Empty(LearningText.FirstCodeExcerpt("درس\n```output\n۳\n```"));
+    }
+
     static async Task<string> Render(string text)
     {
         await using var services = new ServiceCollection().AddLogging().BuildServiceProvider();
@@ -49,6 +57,22 @@ public class LearningTextTests
     [InlineData("met ? 9 : 4")]
     [InlineData("ready || ++tries > 2")]
     [InlineData("cached ??= Load()")]
+    [InlineData("0 ?? 5 = 0")]
+    [InlineData("/books/7?available=true&limit=2")]
+    [InlineData("GET /books/7?available=true&limit=2")]
+    [InlineData("GET /reports/{year:int}")]
+    [InlineData("/v2/books/{id:guid}/preview")]
+    [InlineData("/openapi/{documentName}.json")]
+    [InlineData("../Worker/Worker.csproj")]
+    [InlineData("https://localhost:5081/books/7")]
+    [InlineData("2025-03-10 00:15+03:30")]
+    [InlineData("2025-03-10T23:50:10.123-04:00")]
+    [InlineData("metadata ->> 'subtitle' IS NOT NULL")]
+    [InlineData("tags @> ARRAY['space','guide']")]
+    [InlineData("metadata #>> '{format,name}'")]
+    [InlineData("text::jsonb")]
+    [InlineData("note <> 'new'")]
+    [InlineData("int?")]
     [InlineData("player?.Name ?? \"نامشخص\"")]
     [InlineData("++")]
     [InlineData("?:")]
@@ -56,6 +80,11 @@ public class LearningTextTests
     [InlineData(@"\u0628")]
     [InlineData(@"\z")]
     [InlineData(@"\p{L}")]
+    [InlineData(@"A\tB")]
+    [InlineData(@"C:\foo")]
+    [InlineData(@"C:\labs\lesson-02\")]
+    [InlineData(@"\\lab\share\notes.txt")]
+    [InlineData(@"src\Program.cs")]
     [InlineData("'('")]
     [InlineData("[..^1]")]
     [InlineData("flags >>= 2")]
@@ -78,6 +107,26 @@ public class LearningTextTests
     {
         var html = WebUtility.HtmlDecode(await Render("درستی پاسخ: 100٪"));
         Assert.Contains("<bdi dir=\"ltr\">۱۰۰٪</bdi>", html);
+    }
+
+    [Fact]
+    public async Task ProtocolFragmentsKeepTheirDirectionAfterAnEnglishWord()
+    {
+        var html = WebUtility.HtmlDecode(await Render("برای curl GET /books/7 و curl https://localhost:5081/books/7."));
+        Assert.Contains("<bdi dir=\"ltr\">GET /books/7</bdi>", html);
+        Assert.Contains("<bdi dir=\"ltr\">https://localhost:5081/books/7</bdi>.", html);
+        html = WebUtility.HtmlDecode(await Render("گزارش را از GET /reports/{year:int}. بخوان."));
+        Assert.Contains("<bdi dir=\"ltr\">GET /reports/{year:int}</bdi>.", html);
+    }
+
+    [Fact]
+    public void NativeOptionsIsolateCodeWithoutChangingTheUnderlyingAnswer()
+    {
+        Assert.Equal("برای \u2066int?\u2069، نتیجهٔ \u2066n ?? 5 = 0\u2069 است.",
+            LearningText.Isolate("برای int?، نتیجهٔ `n ?? 5 = 0` است."));
+        Assert.Equal("مسیر \u2066GET /books/7\u2069", LearningText.Isolate("مسیر GET /books/7"));
+        Assert.Equal("مسیر \u2066GET /reports/{year:int}\u2069", LearningText.Isolate("مسیر GET /reports/{year:int}"));
+        Assert.Equal("مسیر \u2066C:\\foo\u2069", LearningText.Isolate(@"مسیر C:\foo"));
     }
 
     [Fact]

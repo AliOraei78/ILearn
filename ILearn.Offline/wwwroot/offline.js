@@ -2,19 +2,31 @@ document.getElementById('offline-reload')?.addEventListener('click', () => locat
 window.ilearnOffline = (() => {
     let database;
     const open = () => database ||= new Promise((resolve, reject) => {
-        const request = indexedDB.open('ILearnOffline', 1);
-        request.onupgradeneeded = () => request.result.createObjectStore('state');
-        request.onsuccess = () => resolve(request.result);
+        const request = indexedDB.open('ILearnOffline', 3);
+        request.onupgradeneeded = event => {
+            if (event.oldVersion === 0) request.result.createObjectStore('state');
+            if (event.oldVersion < 2) request.result.createObjectStore('tutorChat', { keyPath: 'id', autoIncrement: true });
+            if (event.oldVersion < 3) request.result.createObjectStore('curriculum');
+        };
+        request.onblocked = () => {
+            database = undefined;
+            reject(new Error('برای به‌روزرسانی فضای ذخیره، تب‌های دیگر برنامه را ببند.'));
+        };
+        request.onsuccess = () => {
+            const db = request.result;
+            db.onversionchange = () => { db.close(); database = undefined; };
+            resolve(db);
+        };
         request.onerror = () => { database = undefined; reject(new Error('فضای ذخیرهٔ دستگاه باز نشد.')); };
     });
-    async function transaction(mode, action) {
+    async function transaction(mode, action, storeName = 'state') {
         const db = await open();
         return new Promise((resolve, reject) => {
-            const tx = db.transaction('state', mode);
+            const tx = db.transaction(storeName, mode);
             let result, failure;
             tx.oncomplete = () => resolve(result);
             tx.onabort = tx.onerror = () => reject(failure || new Error('ذخیره انجام نشد؛ فضای دستگاه را بررسی کن.'));
-            action(tx.objectStore('state'), value => result = value, message => { failure = new Error(message); tx.abort(); });
+            action(tx.objectStore(storeName), value => result = value, message => { failure = new Error(message); tx.abort(); });
         });
     }
     const read = key => transaction('readonly', (store, done) => {
@@ -22,6 +34,47 @@ window.ilearnOffline = (() => {
         request.onsuccess = () => done(request.result ?? null);
     });
     const write = (key, value) => transaction('readwrite', store => store.put(value, key));
+    const readCurriculum = () => transaction('readonly', (store, done) => {
+        const request = store.get('current');
+        request.onsuccess = () => done(request.result ?? null);
+    }, 'curriculum');
+    const writeCurriculum = (version, bytes) => transaction('readwrite',
+        store => store.put({ version, bytes }, 'current'), 'curriculum');
+    async function fetchCurriculum(cachedVersion) {
+        const controller = new AbortController();
+        const timeout = setTimeout(() => controller.abort(), 10000);
+        const fetchAsset = async path => {
+            const response = await fetch(new URL(path, document.baseURI), { cache: 'no-store', signal: controller.signal });
+            if (!response.ok) throw new Error('Offline curriculum export is unavailable.');
+            return response;
+        };
+        try {
+            const version = (await (await fetchAsset('curriculum.version')).text()).trim();
+            if (!/^[0-9a-f]{64}$/.test(version)) throw new Error('Invalid offline curriculum version.');
+            if (version === cachedVersion) return null;
+            const response = await fetchAsset(`curriculum.pack?v=${version}`);
+            return { version, bytes: new Uint8Array(await response.arrayBuffer()) };
+        } finally {
+            clearTimeout(timeout);
+        }
+    }
+    const showCurriculumError = () => {
+        document.getElementById('curriculum-status').textContent = 'محتوای آموزشی باز نشد. بستهٔ آفلاین یا فضای ذخیرهٔ دستگاه را بررسی کن.';
+    };
+    const readChat = (before, count) => transaction('readonly', (store, done) => {
+        const turns = [];
+        const request = store.openCursor(before === null ? null : IDBKeyRange.upperBound(before, true), 'prev');
+        request.onsuccess = () => {
+            const cursor = request.result;
+            if (!cursor || turns.length === count) return done(turns);
+            turns.push(cursor.value);
+            cursor.continue();
+        };
+    }, 'tutorChat');
+    const appendChat = (topic, question, answer) => transaction('readwrite', (store, done) => {
+        const request = store.add({ topic, question, answer });
+        request.onsuccess = () => done(request.result);
+    }, 'tutorChat');
     const saveProgress = json => transaction('readwrite', (store, done, abort) => {
         const progress = JSON.parse(json);
         const request = store.get('progress');
@@ -61,9 +114,48 @@ window.ilearnOffline = (() => {
         if (!object(s) || s.Version !== 1 || !integer(s.Revision) || s.Revision < 0 || !text(s.Lesson, 20) ||
             !integer(s.Position) || !map(s.Positions, integer) || !text(s.CodeRoomExercise, 300) || !text(s.InterviewQuestion, 300) || !list(s.IntroductionsRead, x => text(x, 100))) invalid();
         if (s.IntroductionSessions !== undefined && !map(s.IntroductionSessions, value => integer(value) && value >= 0)) invalid();
+        if (s.Study !== undefined) {
+            const study = s.Study;
+            const range = (n, min, max) => integer(n) && n >= min && n <= max;
+            const budget = n => range(n, 0, 1440);
+            const date = d => text(d, 10) && /^\d{4}-\d{2}-\d{2}$/.test(d) &&
+                Number.isFinite(Date.parse(d)) && new Date(d).toISOString().slice(0, 10) === d;
+            const optional = (value, validate) => value == null || validate(value);
+            const flags = stage => range(stage, 0, 5);
+            const strings = (value, count, max) => list(value, x => text(x, max), count);
+            const attempt = a => object(a) && flags(a.Stage) && date(a.Date) && range(a.Score, 0, 100) &&
+                strings(a.Answers, 10, 100) && strings(a.WeakSkills, 10, 300) &&
+                optional(a.Appeal, value => text(value, 500)) && optional(a.AppealResult, value => text(value, 10000)) &&
+                optional(a.Rubric, rubric => list(rubric, item => object(item) && text(item.Skill, 300) &&
+                    text(item.Answer, 100) && text(item.Feedback, 2000), 10) && rubric.length === a.Answers.length);
+            const session = log => object(log) && flags(log.Stage) && date(log.Date) && typeof log.Completed === 'boolean' &&
+                range(log.Seconds, 0, 86400) && range(log.Help, 0, 1000000) && optional(log.LessonPosition, value => range(value, 0, 1000)) &&
+                optional(log.LessonResumeIndex, value => range(value, 0, 2147483646));
+            const guided = answer => object(answer) && text(answer.Draft, 16000) && strings(answer.Choices, 100, 10) &&
+                typeof answer.Checked === 'boolean';
+            const topic = t => object(t) && flags(t.Stage) && typeof t.Mastered === 'boolean' && typeof t.Open === 'boolean' &&
+                strings(t.Draft, 10, 100) && strings(t.WeakSkills, 10, 300) &&
+                range(t.PracticeTries, 0, 1000000) && range(t.Help, 0, 1000000) && range(t.HintLevel, 0, 5) &&
+                range(t.ReviewStep, 0, 3) && optional(t.ReviewOn, date) && optional(t.ActiveOn, date) &&
+                optional(t.LessonPosition, value => range(value, 0, 1000)) &&
+                optional(t.LessonResumeIndex, value => range(value, 0, 2147483646)) && optional(t.GuidedResponses, value => map(value, guided, 1000)) &&
+                optional(t.ActiveSince, value => text(value, 40) && Number.isFinite(Date.parse(value))) &&
+                optional(t.PracticeVariation, value => range(value, 12, 68)) &&
+                list(t.Attempts, attempt, 100000) && list(t.Sessions, session, 100000);
+            const options = cfg => object(cfg) && strings(cfg.Paths, 30, 100) && budget(cfg.DailyMinutes) &&
+                map(cfg.WeekdayMinutes, budget, 7) && optional(cfg.GrowthLimit, budget) && typeof cfg.Suggestions === 'boolean' &&
+                text(cfg.Goal, 250) && text(cfg.LongTermGoal, 250);
+            const days = (value, check) => map(value, check, 100000) && Object.keys(value).every(date);
+            if (!object(study) || !optional(study.Settings, options) || !optional(study.SuggestAfter, date) ||
+                !map(study.Topics, topic) || !days(study.Overrides, budget) || !days(study.Days, d => object(d) &&
+                    budget(d.PlannedMinutes) && strings(d.Planned, 1000, 300) && optional(d.Feeling, value => range(value, 0, 3)))) invalid();
+        }
         const game = g => object(g) && list(g.History, integer) && map(g.Marks, integer) && list(g.Trials, row => list(row, integer)) &&
+            (g.QuestionTarget === undefined || g.QuestionTarget === null || (integer(g.QuestionTarget) && g.QuestionTarget >= 0)) &&
+            (g.GroupCardOrder === undefined || list(g.GroupCardOrder, integer)) &&
             list(g.Undo, row => list(row, x => text(x, 300))) && list(g.PathUndo, row => list(row, integer)) && integer(g.Found) && integer(g.Removed);
-        if (!map(s.Entries, e => object(e) && integer(e.Step) && game(e.GameState) && text(e.Draft, 16000) && text(e.FullAnswer) && text(e.Feedback) && text(e.Source, 300) &&
+        if (!map(s.Entries, e => object(e) && (e.ContentVersion === undefined || (integer(e.ContentVersion) && e.ContentVersion >= 0)) &&
+            integer(e.Step) && game(e.GameState) && text(e.Draft, 16000) && text(e.FullAnswer) && text(e.Feedback) && text(e.Source, 300) &&
             list(e.Answers, x => text(x, 300)) && ['Complete', 'NeedsReview', 'FeedbackError'].every(key => typeof e[key] === 'boolean'))) invalid();
         return backup;
     }
@@ -95,5 +187,5 @@ window.ilearnOffline = (() => {
         } else if (value) sessionStorage.setItem('ilearn-api-key', value);
         else sessionStorage.removeItem('ilearn-api-key');
     }
-    return { read, write, saveProgress, exportBackup, restoreBackup, apiKey, setApiKey, hasApiKey: () => !!apiKey(), validateBackup: json => { validateBackup(json); } };
+    return { read, write, readCurriculum, writeCurriculum, fetchCurriculum, showCurriculumError, readChat, appendChat, saveProgress, exportBackup, restoreBackup, apiKey, setApiKey, hasApiKey: () => !!apiKey(), validateBackup: json => { validateBackup(json); } };
 })();

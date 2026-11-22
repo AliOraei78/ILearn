@@ -2,6 +2,7 @@ using System.Net;
 using System.Text.Json;
 using System.Threading.RateLimiting;
 using ILearn.Application.Accounts;
+using ILearn.Application.Reviewing;
 using ILearn.Configuration;
 using Microsoft.Extensions.Configuration;
 
@@ -96,11 +97,44 @@ public sealed class ReviewerSecurityTests
         var second = new WebReviewer(identity, new(new(handler), Config()), limiter);
         var other = new WebReviewer(new Identity(Guid.NewGuid()), new(new(handler), Config()), limiter);
         var pending = first.Answer(new(), default);
-        await Assert.ThrowsAsync<InvalidOperationException>(() => second.Answer(new(), default));
+        await Assert.ThrowsAsync<InvalidOperationException>(() => second.Reply(new("آموزشگاه"), "سؤال", [], default));
         var otherPending = other.Answer(new(), default);
         Assert.Equal(2, handler.Calls);
         release.SetResult();
         await Task.WhenAll(pending, otherPending);
         await second.Answer(new(), default);
+    }
+
+    [Fact]
+    public async Task TutorUsesTheSameModelAndKeepsTheCurrentQuestionAfterRecentTurns()
+    {
+        using var handler = new InspectRequest();
+        var reviewer = new Reviewer(new(handler), Config());
+        var result = await reviewer.Reply(new("LINQ", "صورت تمرین", new string('x', 5000)), "مثال دیگری می‌زنی؟",
+            [new(1, "آرایه‌ها", "مثال اول", "یک پاسخ")], default);
+
+        Assert.Equal("پاسخ مربی", result);
+        using var payload = JsonDocument.Parse(handler.Body);
+        var root = payload.RootElement;
+        Assert.Equal("nvidia/nemotron-3.5-super-vl:free", root.GetProperty("model").GetString());
+        Assert.False(root.GetProperty("provider").GetProperty("allow_fallbacks").GetBoolean());
+        Assert.False(root.TryGetProperty("response_format", out _));
+        var messages = root.GetProperty("messages");
+        Assert.Equal(new[] { "system", "user", "assistant", "user" }, messages.EnumerateArray().Select(m => m.GetProperty("role").GetString()));
+        Assert.Equal("یک پاسخ", messages[2].GetProperty("content").GetString());
+        using var context = JsonDocument.Parse(messages[3].GetProperty("content").GetString()!);
+        Assert.Equal("LINQ", context.RootElement.GetProperty("topic").GetString());
+        Assert.Equal("مثال دیگری می‌زنی؟", context.RootElement.GetProperty("question").GetString());
+        Assert.Equal(3000, context.RootElement.GetProperty("starterCode").GetString()!.Length);
+    }
+
+    sealed class InspectRequest : HttpMessageHandler
+    {
+        public string Body { get; private set; } = "";
+        protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken ct)
+        {
+            Body = await request.Content!.ReadAsStringAsync(ct);
+            return Response("پاسخ مربی");
+        }
     }
 }

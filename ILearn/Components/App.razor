@@ -3,12 +3,16 @@
 
 <head>
     <meta charset="utf-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, interactive-widget=resizes-content" />
     <base href="/" />
-    <link rel="icon" type="image/svg+xml" href="brand.svg" />
+    <meta name="theme-color" content="#151916" />
+    <link rel="icon" type="image/svg+xml" href="@Assets["_content/ILearn.Presentation/brand.svg"]" />
     <ResourcePreloader />
-    <link rel="stylesheet" href="@Assets["app.css"]" />
-    <link rel="stylesheet" href="@Assets["interaction.css"]" />
+    <link rel="stylesheet" href="@Assets["_content/ILearn.Presentation/styles/foundation.css"]" />
+    <link rel="stylesheet" href="@Assets["_content/ILearn.Presentation/styles/workspace.css"]" />
+    <link rel="stylesheet" href="@Assets["_content/ILearn.Presentation/styles/academy.css"]" />
+    <link rel="stylesheet" href="@Assets["_content/ILearn.Presentation/styles/practice.css"]" />
+    <link rel="stylesheet" href="@Assets["_content/ILearn.Presentation/styles/accounts.css"]" />
     <link rel="stylesheet" href="@Assets["ILearn.styles.css"]" />
     <ImportMap AdditionalAttributes="@(new Dictionary<string, object> { ["nonce"] = HttpContext.Items["CspNonce"]! })" />
     <HeadOutlet @rendermode="PageRenderMode" />
@@ -18,8 +22,8 @@
     <Routes @rendermode="PageRenderMode" />
     <ReconnectModal />
     <script src="@Assets["_framework/blazor.web.js"]"></script>
-    <script src="@Assets["textarea.js"]" defer></script>
-    <script src="@Assets["avatars.js"]" defer></script>
+    <script src="@Assets["_content/ILearn.Presentation/textarea.js"]" defer></script>
+    <script src="@Assets["_content/ILearn.Presentation/avatars.js"]" defer></script>
     <script src="@Assets["verification.js"]" defer></script>
 </body>
 

@@ -1,17 +1,19 @@
-"""Inventory repeated questions and positional answer references for review."""
+"""Check repeated curriculum prompts and examples and report near matches for review."""
 
 from collections import defaultdict
 from difflib import SequenceMatcher
 from itertools import combinations
 import json
 from pathlib import Path
+from legacy_content import LEGACY_CONTENT
 import re
 import sys
 from unicodedata import normalize
 
 
 ROOT = Path(__file__).resolve().parents[1]
-CONTENT = ROOT / "ILearn/Content"
+CONTENT = LEGACY_CONTENT
+LESSON_FILES = ("csharp-v2.json", "lessons.json", "rest-api.json", "sql-fundamentals.json", "postgresql.json")
 WORDS = re.compile(r"[\w\u200c]+")
 NUMBERS = re.compile(r"\d+(?:[.٫]\d+)?")
 POSITION = re.compile(
@@ -32,28 +34,55 @@ def words(value):
     return tuple(WORDS.findall(value.replace("\u200c", " ").replace("\u200f", "")))
 
 
-def question_records(teaching):
+def curriculum(teaching):
     revisions = read("revisions.json")
-    for filename in ("csharp-v2.json", "lessons.json"):
+    for filename in LESSON_FILES:
         for chapter in read(filename):
             lesson = chapter["Id"]
-            for index, session in enumerate(teaching[lesson], 1):
-                key = f"{lesson}/session-{index}"
-                yield lesson, key, session["Question"], ""
-                if "Practice" in session:
-                    yield lesson, key + "/practice", session["Practice"]["Prompt"], ""
+            teaching[lesson] = chapter.get("Sessions") or teaching[lesson]
             for activity in chapter["Activities"]:
                 key = f"{lesson}/{activity['Id']}"
-                prompt = revisions.get(key, activity)["Prompt"]
-                yield lesson, key, prompt, activity.get("Code", "")
+                yield lesson, key, {**activity, **revisions.get(key, {})}
     for exercise in read("code-room.json"):
         activity = exercise["Activity"]
         key = f"code-room/{exercise['LessonId']}/{activity['Id']}"
-        yield exercise["LessonId"], key, activity["Prompt"], activity.get("Code", "")
+        yield exercise["LessonId"], key, activity
     for bank in read("interviews.json"):
         for item in bank["Questions"]:
             activity = item["Activity"]
-            yield bank["Id"], f"interview/{activity['Id']}", activity["Prompt"], activity.get("Code", "")
+            yield bank["Id"], f"interview/{activity['Id']}", activity
+
+
+def question_records(teaching, activities):
+    for lesson, sessions in teaching.items():
+        for index, session in enumerate(sessions, 1):
+            key = f"{lesson}/session-{index}"
+            yield lesson, key, session["Question"], ""
+            if session.get("Practice"):
+                yield lesson, key + "/practice", session["Practice"]["Prompt"], ""
+    for lesson, key, activity in activities:
+        yield lesson, key, activity["Prompt"], activity.get("Code", "")
+
+
+def repeated_examples(teaching, activities):
+    examples = defaultdict(list)
+    questions = defaultdict(list)
+    for lesson, sessions in teaching.items():
+        for index, session in enumerate(sessions, 1):
+            for block, (tag, source) in enumerate(FENCE.findall(session["Text"]), 1):
+                # These blocks repeat the output or the framework dependency required to run the example.
+                if tag in {"output", "text"} or source.lstrip().startswith("<ItemGroup>\n  <FrameworkReference "):
+                    continue
+                fingerprint = tuple(CODE.findall(source))
+                if len(fingerprint) >= 5:
+                    examples[fingerprint].append(f"{lesson}/session-{index}/example-{block}")
+    for _, key, activity in activities:
+        for field in ("Code", "SolutionCode"):
+            fingerprint = tuple(CODE.findall(activity.get(field, "")))
+            if fingerprint in examples:
+                questions[fingerprint].append(f"{key}/{field}")
+    return [locations + questions[fingerprint] for fingerprint, locations in examples.items()
+            if len(locations) > 1 or questions.get(fingerprint)]
 
 
 def positional_references(value, path=()):
@@ -189,40 +218,44 @@ def prose_matches_with_teaching(teaching, records):
     return sorted(matches, key=lambda item: -item["score"])
 
 
-def workshop_answers_in_teaching(teaching):
-    revisions = read("revisions.json")
+def workshop_answers_in_teaching(teaching, activities):
     matches = []
-    for filename in ("csharp-v2.json", "lessons.json"):
-        for chapter in read(filename):
-            lesson = chapter["Id"]
-            samples = [
-                (index, tuple(CODE.findall(code)))
-                for index, session in enumerate(teaching[lesson], 1)
-                for tag, code in FENCE.findall(session["Text"])
-                if tag.startswith(("csharp", "cs-snippet", "file-csharp"))
-            ]
-            for activity in chapter["Activities"]:
-                if activity["Kind"] != "workshop":
-                    continue
-                key = f"{lesson}/{activity['Id']}"
-                solution = revisions.get(key, activity).get("SolutionCode", "")
-                tokens = CODE.findall(solution)
-                if len(tokens) < 12:
-                    continue
-                for index, example in samples:
-                    longest = SequenceMatcher(None, tokens, example, autojunk=False).find_longest_match().size
+    for lesson, key, activity in activities:
+        tokens = CODE.findall(activity.get("SolutionCode", ""))
+        if activity["Kind"] != "workshop" or len(tokens) < 12:
+            continue
+        for index, session in enumerate(teaching.get(lesson, []), 1):
+            for tag, code in FENCE.findall(session["Text"]):
+                if tag not in {"output", "text"}:
+                    longest = SequenceMatcher(None, tokens, CODE.findall(code), autojunk=False).find_longest_match().size
                     if longest / len(tokens) >= .75:
                         matches.append({"question": key, "example": f"{lesson}/session-{index}/example",
                                         "answer_tokens": len(tokens), "matched_tokens": longest})
     return matches
 
 
+def answers_in_other_starters(activities):
+    starters = defaultdict(list)
+    for lesson, key, activity in activities:
+        if activity.get("Code"):
+            starters[lesson].append((key, CODE.findall(activity["Code"])))
+    matches = []
+    for lesson, key, activity in activities:
+        answer = CODE.findall(activity.get("SolutionCode", ""))
+        if len(answer) >= 12:
+            for other, starter in starters[lesson]:
+                if key != other and SequenceMatcher(None, answer, starter, autojunk=False).find_longest_match().size == len(answer):
+                    matches.append({"question": key, "starter": other})
+    return matches
+
+
 def main():
     teaching = read("teaching.json")
-    records = list(question_records(teaching))
+    activities = list(curriculum(teaching))
+    records = list(question_records(teaching, activities))
     repeated, similar, across = lexical_candidates(records)
     positions = []
-    for filename in ("teaching.json", "csharp-v2.json", "lessons.json", "revisions.json", "interviews.json", "code-room.json"):
+    for filename in ("teaching.json", *LESSON_FILES, "revisions.json", "interviews.json", "code-room.json"):
         positions.extend(positional_references(read(filename), (filename,)))
     report = {
         "chapter_count": len(teaching),
@@ -230,16 +263,21 @@ def main():
         "question_count": len(records),
         "positional_references": positions,
         "repeated_prompts": repeated,
+        "repeated_examples": repeated_examples(teaching, activities),
         "similar_prompts_within_chapter": similar,
         "similar_prompts_across_chapters": across,
         "code_matches_with_teaching_examples": code_candidates(teaching, records),
         "repeated_question_code": repeated_question_code(records),
         "prose_matches_with_teaching": prose_matches_with_teaching(teaching, records),
-        "workshop_answers_in_teaching": workshop_answers_in_teaching(teaching),
+        "workshop_answers_in_teaching": workshop_answers_in_teaching(teaching, activities),
+        "answers_in_other_starters": answers_in_other_starters(activities),
     }
     sys.stdout.reconfigure(encoding="utf-8")
     print(json.dumps(report, ensure_ascii=False, indent=2))
+    return "--check" in sys.argv and any(report[key] for key in (
+        "repeated_prompts", "repeated_examples", "repeated_question_code", "answers_in_other_starters"
+    ))
 
 
 if __name__ == "__main__":
-    main()
+    raise SystemExit(main())

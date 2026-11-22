@@ -21,14 +21,19 @@ foreach ($required in @("$tools\aapt2.exe", "$tools\d8.bat", "$tools\apksigner.b
     if (!(Test-Path -LiteralPath $required)) { throw "Android SDK tool missing: $required" }
 }
 if (!$SkipPublish) {
+    if (!$env:ConnectionStrings__ILearn) { throw 'Set ConnectionStrings__ILearn to the PostgreSQL curriculum database.' }
     if (Test-Path -LiteralPath $publish) {
         $resolvedPublish = (Resolve-Path -LiteralPath $publish).Path
         if ($resolvedPublish -ne "$workspace\artifacts\offline") { throw 'Unexpected publish directory.' }
         Remove-Item -LiteralPath $resolvedPublish -Recurse -Force
     }
     Invoke-Checked 'dotnet' @('publish', "$workspace\ILearn.Offline\ILearn.Offline.csproj", '-c', 'Release', '-m:1', '-o', $publish)
+    Invoke-Checked 'dotnet' @('run', '--project', "$workspace\deployment\ILearn.ContentTool", '--', 'export-offline', "$publish\wwwroot")
 }
 if (!(Test-Path -LiteralPath "$publish\wwwroot\_framework\blazor.webassembly.js")) { throw 'Publish the offline app first.' }
+if (!(Test-Path -LiteralPath "$publish\wwwroot\curriculum.pack") -or !(Test-Path -LiteralPath "$publish\wwwroot\curriculum.version")) {
+    throw 'Export the PostgreSQL curriculum to the offline wwwroot before packaging.'
+}
 if (Test-Path -LiteralPath $build) {
     $resolved = (Resolve-Path -LiteralPath $build).Path
     if ($resolved -ne "$project\build") { throw 'Unexpected build directory.' }

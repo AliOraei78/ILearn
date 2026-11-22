@@ -22,7 +22,7 @@ const record = name => { checks.push(name); console.log('PASS ' + name); };
     try {
         await page.goto(base + '/profile');
         await page.locator('#profile-name').waitFor();
-        const headers = await page.evaluate(async () => Object.fromEntries((await fetch('/app.css')).headers.entries()));
+        const headers = await page.evaluate(async () => Object.fromEntries((await fetch('/_content/ILearn.Presentation/styles/foundation.css')).headers.entries()));
         assert.equal(headers['x-content-type-options'], 'nosniff');
         assert.equal(headers['referrer-policy'], 'no-referrer');
         assert.ok(headers['content-security-policy'].includes("frame-src 'none'"));

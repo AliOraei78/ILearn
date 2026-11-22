@@ -16,6 +16,7 @@ public sealed class Puzzle
     public string[] Questions { get; set; } = [];
     public bool[][] Traits { get; set; } = [];
     public int Target { get; set; }
+    public Dictionary<int, string> QuestionAlternatives { get; set; } = [];
     public int[][] Edges { get; set; } = [];
     public int[] Required { get; set; } = [];
     public int Min { get; set; }
@@ -57,7 +58,33 @@ public static class Puzzles
     static bool Index(int index, int length) => index >= 0 && index < length;
     static bool Set(IEnumerable<int> left, IEnumerable<int> right) => left.Order().SequenceEqual(right.Order());
     static bool Selection(Activity a, int[] values) => values.Length > 0 && values.Distinct().Count() == values.Length && values.All(i => Index(i, a.Options.Length));
+    static IEnumerable<int[]> UnmetPrerequisites(Puzzle puzzle, int[] order) =>
+        puzzle.Edges.Where(edge => Array.IndexOf(order, edge[0]) >= Array.IndexOf(order, edge[1]));
+
+    public static int[][]? OrderViolations(Activity activity, IEnumerable<string> input) =>
+        activity.Puzzle is { } puzzle && Numbers(input, out var order) &&
+        order.Length == activity.Options.Length && Selection(activity, order)
+            ? UnmetPrerequisites(puzzle, order).ToArray()
+            : null;
+
+    public static int[] NewOrder(Activity activity)
+    {
+        var order = Enumerable.Range(0, activity.Options.Length).ToArray();
+        Random.Shared.Shuffle(order);
+        var puzzle = activity.Puzzle!;
+        if (!UnmetPrerequisites(puzzle, order).Any())
+        {
+            var edge = puzzle.Edges[0];
+            var first = Array.IndexOf(order, edge[0]);
+            var second = Array.IndexOf(order, edge[1]);
+            (order[first], order[second]) = (order[second], order[first]);
+        }
+        return order;
+    }
+
     public static PuzzleCase? Configuration(Activity a, IEnumerable<string> input) => Numbers(input, out var values) ? a.Puzzle?.Cases.FirstOrDefault(c => c.Input.SequenceEqual(values)) : null;
+    public static bool WasTested(MiniGameState state, IEnumerable<string> input) =>
+        Numbers(input, out var values) && state.Trials.Any(trial => trial.SequenceEqual(values));
     public static int RepairCost(Activity a, IEnumerable<string> input) => Numbers(input, out var values) && values.Length == a.Puzzle!.Initial.Length ? values.Where((v, i) => v != a.Puzzle.Initial[i]).Count() : int.MaxValue;
 
     public static int State(Activity a, IEnumerable<int> history)
@@ -88,7 +115,7 @@ public static class Puzzles
         if (a.Puzzle is not { } p) return false;
         if (a.Kind == "questions")
         {
-            if (!Index(move, p.Questions.Length) || state.History.Count >= p.Limit || state.History.Contains(move) || state.History.Any(i => !Index(i, p.Questions.Length))) return false;
+            if (!ValidState(a, state) || !Index(move, p.Questions.Length) || state.History.Count >= p.Limit || state.History.Contains(move)) return false;
         }
         else if (a.Kind is "simulation" or "pipeline")
         {
@@ -103,8 +130,43 @@ public static class Puzzles
         return true;
     }
 
-    public static int[] SolvedGroups(Activity a, MiniGameState state) => a.Puzzle!.Groups.Select((g, i) => (g, i)).Where(x => state.Trials.Any(t => Set(t, x.g))).Select(x => x.i).ToArray();
-    public static int GroupErrors(Activity a, MiniGameState state) => state.Trials.Count(t => !a.Puzzle!.Groups.Any(g => Set(t, g)));
+    public static int GroupMatch(Puzzle puzzle, IEnumerable<int> cards) =>
+        Array.FindIndex(puzzle.Groups, group => Set(group, cards));
+
+    public static bool WasGroupTried(MiniGameState state, IEnumerable<int> cards) =>
+        state.Trials.Any(trial => Set(trial, cards));
+
+    public static int[] SolvedGroups(Activity a, MiniGameState state) =>
+        state.Trials.Select(trial => GroupMatch(a.Puzzle!, trial)).Where(index => index >= 0).Distinct().ToArray();
+
+    public static int GroupErrors(Activity a, MiniGameState state) =>
+        state.Trials.Count(trial => GroupMatch(a.Puzzle!, trial) < 0);
+
+    public static int QuestionTarget(Puzzle puzzle, MiniGameState state) => state.QuestionTarget ?? puzzle.Target;
+
+    public static int NextQuestionTarget(Puzzle puzzle, MiniGameState state)
+    {
+        var targets = puzzle.QuestionAlternatives.Keys.Order().Prepend(puzzle.Target).ToArray();
+        var current = Array.IndexOf(targets, QuestionTarget(puzzle, state));
+        return targets[(current + 1) % targets.Length];
+    }
+
+    public static int MatchingQuestionOptions(Puzzle puzzle, IReadOnlyList<int> questions, int? target = null) =>
+        Index(target ?? puzzle.Target, puzzle.Traits.Length) && questions.All(i => Index(i, puzzle.Questions.Length))
+            ? Enumerable.Range(0, puzzle.Traits.Length).Count(option => ContradictingQuestion(puzzle, questions, option, target) is null)
+            : 0;
+
+    public static int? ContradictingQuestion(Puzzle puzzle, IReadOnlyList<int> questions, int option, int? target = null)
+    {
+        var active = target ?? puzzle.Target;
+        if (!Index(option, puzzle.Traits.Length) || !Index(active, puzzle.Traits.Length)) return null;
+        foreach (var question in questions)
+        {
+            if (Index(question, puzzle.Questions.Length) && puzzle.Traits[option][question] != puzzle.Traits[active][question])
+                return question;
+        }
+        return null;
+    }
 
     public static bool Try(Activity a, MiniGameState state, IEnumerable<string> input)
     {
@@ -121,7 +183,7 @@ public static class Puzzles
         {
             var solved = SolvedGroups(a, state);
             if (!Selection(a, values) || values.Length != p.Groups[0].Length || GroupErrors(a, state) >= p.Limit ||
-                values.Any(v => solved.Any(i => p.Groups[i].Contains(v))) || state.Trials.Any(t => Set(t, values))) return false;
+                values.Any(v => solved.Any(i => p.Groups[i].Contains(v))) || WasGroupTried(state, values)) return false;
         }
         else return false;
         state.Trials.Add(values);
@@ -144,7 +206,12 @@ public static class Puzzles
         if (a.Puzzle is not { } p) return false;
         if (a.Kind is "simulation" or "pipeline") return State(a, state.History) >= 0;
         if (a.Kind == "domino") return Path(a, state.History);
-        if (a.Kind == "questions") return state.History.Count <= p.Limit && state.History.Distinct().Count() == state.History.Count && state.History.All(i => Index(i, p.Questions.Length));
+        if (a.Kind == "questions")
+        {
+            var target = QuestionTarget(p, state);
+            return (target == p.Target || p.QuestionAlternatives.ContainsKey(target)) && state.History.Count <= p.Limit &&
+                state.History.Distinct().Count() == state.History.Count && state.History.All(i => Index(i, p.Questions.Length));
+        }
         if (a.Kind == "counterexample") return state.Trials.Select(t=>string.Join(",",t)).Distinct().Count()==state.Trials.Count && state.Trials.All(t => p.Cases.Any(c => c.Input.SequenceEqual(t)));
         if (a.Kind == "repair") return state.History.Count == 0 && state.Trials.Count <= p.Cases.Length && state.Trials.Select(t=>string.Join(",",t)).Distinct().Count()==state.Trials.Count && state.Trials.All(t => p.Cases.Any(c => c.Input.SequenceEqual(t)));
         if (a.Kind == "spectrum") return state.Trials.Count <= p.Limit && state.Trials.Select(t=>string.Join(",",t)).Distinct().Count()==state.Trials.Count && state.Trials.All(t => t.Length == 1 && OnScale(p, t[0]));
@@ -155,7 +222,7 @@ public static class Puzzles
             foreach (var trial in state.Trials)
             {
                 if (errors >= p.Limit || !Selection(a, trial) || trial.Length != p.Groups[0].Length || trial.Any(used.Contains)) return false;
-                if (p.Groups.Any(g => Set(g, trial))) used.UnionWith(trial); else errors++;
+                if (GroupMatch(p, trial) >= 0) used.UnionWith(trial); else errors++;
             }
             return true;
         }
@@ -169,13 +236,17 @@ public static class Puzzles
         switch (a.Kind)
         {
             case "counterexample": return p.Cases.Any(c => c.Success && c.Input.SequenceEqual(values)) && state.Trials.Any(t => t.SequenceEqual(values));
-            case "repair": var normalized=values.Select(i=>i.ToString()).ToArray(); return RepairCost(a, normalized) <= p.Limit && Configuration(a, normalized) is { Passed.Length: > 0 } c && c.Passed.All(x => x);
+            case "repair":
+                return state.Trials.Any(trial => trial.SequenceEqual(values)) && RepairCost(a, values.Select(i => i.ToString())) <= p.Limit &&
+                    p.Cases.Any(c => c.Input.SequenceEqual(values) && c.Passed.Length > 0 && c.Passed.All(passed => passed));
             case "simulation": case "pipeline": return state.History.Count > 0 && p.Targets.Contains(State(a, state.History));
             case "groups": return SolvedGroups(a, state).Length == p.Groups.Length;
-            case "questions": return values.Length == 1 && values[0] == p.Target;
+            case "questions":
+                var target = QuestionTarget(p, state);
+                return values.Length == 1 && values[0] == target && MatchingQuestionOptions(p, state.History, target) == 1;
             case "contradiction": return Index(state.Found, p.Cases.Length) && p.Cases[state.Found].Removals.Contains(state.Removed);
             case "argument": case "analogy": return p.Cases.Any(c => c.Success && c.Input.SequenceEqual(values));
-            case "constraints": return Set(values, Enumerable.Range(0, a.Options.Length)) && p.Edges.All(e => Array.IndexOf(values, e[0]) < Array.IndexOf(values, e[1]));
+            case "constraints": return values.Length == a.Options.Length && Selection(a, values) && !UnmetPrerequisites(p, values).Any();
             case "domino": return state.History.Count > 0 && state.History[^1] == p.Target && p.Required.All(i => i == p.Start || state.History.Contains(i));
             case "spectrum": return values.Length == 1 && OnScale(p, values[0]) && values[0] >= p.Low && values[0] <= p.High && state.Trials.Any(t => t.SequenceEqual(values));
             default: return false;
@@ -188,14 +259,39 @@ public static class Puzzles
         return a.Kind switch
         {
             "repair" or "argument" or "analogy" when values.Length != a.Rows.Length || values.Any(v => v == "") => "برای تمام جایگاه‌ها یک کارت انتخاب کن.",
-            "counterexample" or "spectrum" when values.Length == 0 || !state.Trials.Any(t => Numbers(values, out var n) && t.SequenceEqual(n)) => "ابتدا نمونه یا مقدار فعلی را آزمایش کن، سپس جواب را ثبت کن.",
-            "questions" when values.Length != 1 => "پس از پرسش‌ها، نامزد نهایی را انتخاب کن.",
+            "repair" when !WasTested(state, values) => "قبل از ثبت جواب، همین نسخه را با «آزمایش تعمیر» بررسی کن.",
+            "counterexample" or "spectrum" when !WasTested(state, values) => "ابتدا نمونه یا مقدار فعلی را آزمایش کن، سپس جواب را ثبت کن.",
+            "questions" when !ValidState(a, state) => "وضعیت این دور معتبر نیست. دور را دوباره شروع کن.",
+            "questions" when a.Puzzle is { } puzzle && MatchingQuestionOptions(puzzle, state.History, QuestionTarget(puzzle, state)) != 1 =>
+                state.History.Count >= puzzle.Limit
+                    ? "هنوز چند پاسخ ممکن باقی مانده. دور تازه را با پرسش‌هایی شروع کن که جوابشان برای این گزینه‌ها فرق دارد."
+                    : "یک پرسش دیگر انتخاب کن که بتواند گزینه‌های باقی‌مانده را از هم جدا کند.",
+            "questions" when values.Length != 1 => "گزینه‌ای را انتخاب کن که با همهٔ سرنخ‌ها سازگار است.",
             "contradiction" when state.Found < 0 => "ابتدا مجموعهٔ حداقلی متناقض را پیدا کن.",
             "contradiction" when state.Removed < 0 => "حالا یک گزاره را برای بازگرداندن سازگاری حذف کن.",
             "simulation" or "pipeline" or "domino" when state.History.Count == 0 => "ابتدا مسیر را با اقدام یا کارت بساز.",
-            "groups" when SolvedGroups(a, state).Length == 0 => "ابتدا یک گروه کامل را کشف کن.",
+            "simulation" or "pipeline" => RouteIssue(a, state.History),
+            "groups" when a.Puzzle is { } puzzle && SolvedGroups(a, state).Length < puzzle.Groups.Length =>
+                GroupErrors(a, state) >= puzzle.Limit
+                    ? "سهمیهٔ خطا تمام شد. ترکیب‌های قبلی را مرور کن و دور تازه‌ای شروع کن."
+                    : "گروه‌های باقی‌مانده را پیدا کن، بعد جواب را ثبت کن.",
+            "constraints" when OrderViolations(a, values) is null => "هر قطعه را دقیقاً یک بار در ترتیب قرار بده.",
             _ => null
         };
+    }
+
+    static string? RouteIssue(Activity activity, List<int> history)
+    {
+        var puzzle = activity.Puzzle!;
+        var current = State(activity, history);
+        if (current < 0)
+            return activity.Kind == "pipeline"
+                ? "زنجیره نامعتبر است. ترتیب را اصلاح کن یا عملیات ناسازگار را حذف کن."
+                : "مسیر ذخیره‌شده معتبر نیست. دور را دوباره شروع کن.";
+        if (!puzzle.Targets.Contains(current) && history.Count < puzzle.Limit &&
+            Enumerable.Range(0, activity.Options.Length).Any(move => State(activity, history.Append(move)) >= 0))
+            return "مسیر هنوز به هدف نرسیده است. یک حرکت دیگر را امتحان کن و سپس جواب را ثبت کن.";
+        return null;
     }
 
     public static void Validate(Activity a)
@@ -220,9 +316,14 @@ public static class Puzzles
             "repair" => p.Initial.Length == a.Rows.Length && p.Initial.All(InOptions) && p.Tests.Length > 0 && p.Cases.All(c => c.Input.Length == a.Rows.Length && c.Input.All(InOptions) && c.Passed.Length == p.Tests.Length) && p.Cases.Any(c => c.Passed.All(x => x) && RepairCost(a, c.Input.Select(i => i.ToString())) <= p.Limit),
             "simulation" or "pipeline" => Index(p.Start, p.States.Length) && p.Transitions.Length == p.States.Length && p.Transitions.All(row => row.Length == a.Options.Length && row.All(v => v == -1 || Index(v, p.States.Length))) && p.Targets.Length > 0 && p.Targets.All(i => Index(i, p.States.Length)),
             "groups" => p.Groups.Length > 1 && p.Groups[0].Length > 1 && p.Groups.All(g => g.Length == p.Groups[0].Length) && Set(p.Groups.SelectMany(g => g), Enumerable.Range(0, a.Options.Length)) && p.Labels.Length == p.Groups.Length,
-            "questions" => InOptions(p.Target) && p.Questions.Length > 0 && p.Traits.Length == a.Options.Length && p.Traits.All(t => t.Length == p.Questions.Length) && Enumerable.Range(0, a.Options.Length).Where(i => i != p.Target).All(i => !p.Traits[i].SequenceEqual(p.Traits[p.Target])),
+            "questions" => InOptions(p.Target) && p.Questions.Length > 0 && p.Traits.Length == a.Options.Length && p.Traits.All(t => t.Length == p.Questions.Length) &&
+                p.QuestionAlternatives.All(pair => InOptions(pair.Key) && pair.Key != p.Target && !string.IsNullOrWhiteSpace(pair.Value)) &&
+                p.QuestionAlternatives.Keys.Append(p.Target).All(target => Enumerable.Range(0, p.Traits.Length)
+                    .All(option => option == target || !p.Traits[option].SequenceEqual(p.Traits[target]))),
             "contradiction" => p.Cases.Length > 0 && p.Cases.All(c => c.Input.Length > 1 && c.Input.All(InOptions) && c.Input.Distinct().Count() == c.Input.Length && c.Removals.Length > 0 && c.Removals.All(c.Input.Contains) && c.Reason.Length > 0) && p.Cases.All(c => c.Input.Length == p.Cases[0].Input.Length),
-            "argument" or "analogy" => a.Rows.Length > 1 && p.Cases.Any(c => c.Success) && p.Cases.All(c => c.Input.Length == a.Rows.Length && c.Input.All(InOptions)),
+            "argument" or "analogy" => a.Rows.Length > 1 && p.Cases.Any(c => c.Success) &&
+                p.Cases.All(c => c.Input.Length == a.Rows.Length && c.Input.All(InOptions)) &&
+                p.Cases.Select(c => string.Join(",", c.Input)).Distinct().Count() == p.Cases.Length,
             "constraints" => Edges() && Acyclic(),
             "domino" => Edges() && InOptions(p.Start) && InOptions(p.Target) && p.Required.All(InOptions) && p.Start != p.Target,
             "spectrum" => p.Step > 0 && p.Min < p.Max && p.Min <= p.Low && p.Low <= p.High && p.High <= p.Max && p.Criterion.Length > 0 && p.Anchors.Length > 1 && (long)p.Min+(((long)p.Low-p.Min+p.Step-1)/p.Step)*p.Step<=p.High,

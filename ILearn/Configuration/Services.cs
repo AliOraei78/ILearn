@@ -39,7 +39,11 @@ public static class Services
         builder.Services.AddScoped<ICurrentPlayer, CurrentPlayer>();
         builder.Services.AddScoped<PlayerStore>();
         builder.Services.AddSingleton(new LearningUiOptions());
-        builder.Services.AddScoped<IReviewer, WebReviewer>();
+        builder.Services.AddScoped<WebReviewer>();
+        builder.Services.AddScoped<IReviewer>(sp => sp.GetRequiredService<WebReviewer>());
+        builder.Services.AddScoped<ITutorModel>(sp => sp.GetRequiredService<WebReviewer>());
+        builder.Services.AddScoped<TutorChat>();
+        builder.Services.AddScoped<TutorContextState>();
         builder.Services.AddSingleton<System.Threading.RateLimiting.PartitionedRateLimiter<Guid>>(_ =>
             System.Threading.RateLimiting.PartitionedRateLimiter.CreateChained(
                 System.Threading.RateLimiting.PartitionedRateLimiter.Create<Guid, Guid>(id =>

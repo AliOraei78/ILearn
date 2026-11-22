@@ -4,10 +4,11 @@ import subprocess
 import sys
 import uuid
 from pathlib import Path
+from legacy_content import LEGACY_CONTENT
 
 sys.stdout.reconfigure(encoding="utf-8")
 ROOT = Path(__file__).resolve().parents[1]
-LESSONS = json.loads((ROOT / "ILearn/Content/csharp-v2.json").read_text(encoding="utf-8"))
+LESSONS = json.loads((LEGACY_CONTENT / "csharp-v2.json").read_text(encoding="utf-8"))
 OUTPUT = ROOT / "verification/obj" / ("workshop-projects-" + uuid.uuid4().hex[:10])
 OUTPUT.mkdir(parents=True, exist_ok=True)
 results = []

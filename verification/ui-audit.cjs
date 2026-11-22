@@ -1,4 +1,5 @@
 // Run against an isolated database and the local SMTP/OpenRouter fixtures on ports 2528/11435.
+const { legacyFile } = require('./curriculum-fixture.cjs');
 const fs = require('node:fs');
 const http = require('node:http');
 const assert = require('node:assert/strict');
@@ -12,7 +13,7 @@ const database = process.env.ILEARN_AUDIT_DATABASE || 'ilearn_ui_audit';
 if(!['ilearn_ui_audit','ilearn_csharp_v2'].includes(database))throw new Error('Use an isolated audit database.');
 const baseline = process.argv.includes('--baseline');
 // Retain the original four-chapter account/UI regression; curriculum-flow.cjs covers all ten chapters.
-const lessons = JSON.parse(fs.readFileSync(path.join(__dirname, '../ILearn/Content/lessons.json'), 'utf8')).filter(l => ['S05', 'S06', 'S07', 'S08'].includes(l.Id));
+const lessons = JSON.parse(fs.readFileSync(legacyFile('lessons.json'), 'utf8')).filter(l => ['S05', 'S06', 'S07', 'S08'].includes(l.Id));
 const widths = [280, 320, 360, 390, 480, 481, 600, 601, 760, 761, 768, 900, 901, 1024, 1280, 1366, 1440, 1920];
 const standardSizes = [[320,568],[360,640],[375,667],[390,844],[393,852],[412,915],[414,896],[430,932],[480,800],[640,360],[768,1024],[800,1280],[820,1180],[1024,768],[1280,720],[1366,768],[1440,900],[1536,864],[1600,900],[1920,1080],[2560,1440]];
 standardSizes.push([1280,1024],[2002,1222],[3440,1440],[3840,2160]);
@@ -161,7 +162,8 @@ smtp.on('connection', socket => socket.on('error', error => { if (error.code !==
         await click('ذخیره رمز'); await expect(page).toHaveURL(/\/set-password$/);
         await page.getByLabel('تکرار رمز تازه', { exact: true }).fill(password);
         await click('ذخیره رمز');
-        await expect(page).toHaveURL(/\/lobby$/);
+        await expect(page).toHaveURL(/\/study$/);
+        await page.goto(base+'/lobby');
         await expect(page.getByRole('heading', { name: 'موضوع‌ها', exact: true })).toBeVisible();
         await measure('subject lobby');
         await click('مرور اشتباه‌ها (0)');
@@ -170,12 +172,13 @@ smtp.on('connection', socket => socket.on('error', error => { if (error.code !==
         await page.goto(base + '/');
         await expect(page.getByRole('link',{name:'ورود به حساب',exact:true})).toHaveCount(0);
         await expect(page.getByRole('link',{name:'ساخت حساب کاربری',exact:true})).toHaveCount(0);
-        await expect(page.getByRole('link',{name:'برگشت به آموزشگاه',exact:true})).toBeVisible();
+        await expect(page.getByRole('link',{name:'برنامهٔ یادگیری',exact:true})).toBeVisible();
         await measure('signed-in introduction'); await enlarged('signed-in introduction');
         await page.setViewportSize({width:390,height:844}); await screenshot('signed-in-introduction-mobile');
         await page.setViewportSize({width:1440,height:900}); await screenshot('signed-in-introduction-desktop');
-        for(const route of ['/login','/register']){await page.goto(base+route);await expect(page).toHaveURL(/\/lobby$/);await expect(page.locator('#password')).toHaveCount(0);}
-        record('signed-in introduction hides sign-in/sign-up; authenticated account routes return to lobby');
+        for(const route of ['/login','/register']){await page.goto(base+route);await expect(page).toHaveURL(/\/study$/);await expect(page.locator('#password')).toHaveCount(0);}
+        record('signed-in introduction hides sign-in/sign-up; authenticated account routes return to study');
+        await page.goto(base+'/lobby');
         await page.getByRole('button', { name: /C# جامع/ }).click();
         await measure('chapter list');
         await page.locator('summary').click();
@@ -349,7 +352,7 @@ smtp.on('connection', socket => socket.on('error', error => { if (error.code !==
             await expect(page.locator('#activity-title')).toHaveText(last.Activities[0].Title);
             await click(last.Activities[0].Options[Number(last.Activities[0].Answers[0])]);
             await complete();
-            await expect(page.getByRole('button', { name: 'مرور اشتباه‌ها (0)', exact: true })).toBeVisible();
+            await expect(page.getByText('همهٔ اشتباه‌ها مرور شدند.', { exact: true })).toBeVisible();
             await expect(page.locator('.player-bar-progress')).toContainText('400 امتیاز تجربه');
             record('mobile challenge picker, failed answer, review return and no duplicate XP after reset');
             await page.setViewportSize({ width: 1366, height: 900 });
@@ -480,7 +483,8 @@ smtp.on('connection', socket => socket.on('error', error => { if (error.code !==
                 await expect(page).toHaveURL(/error=credentials/);
                 await page.getByLabel('ایمیل', { exact: true }).fill(email);
                 await page.getByLabel('رمز عبور', { exact: true }).fill(recoveredPassword);
-                await click('وارد بازی شو'); await expect(page).toHaveURL(/\/lobby$/);
+                await click('وارد بازی شو'); await expect(page).toHaveURL(/\/study$/);
+                await page.goto(base+'/lobby');
                 await expect(page.locator('.player-bar-progress')).toContainText('400 امتیاز تجربه');
                 record('password recovery, old-session revocation, old-password rejection and preserved progress');
             } finally { await oldSession.close(); }

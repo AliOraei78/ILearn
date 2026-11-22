@@ -1,4 +1,5 @@
 using ILearn.Application.Learning;
+using ILearn.Application.Reviewing;
 using ILearn.Infrastructure.Accounts;
 using Microsoft.Extensions.DependencyInjection;
 using Npgsql;
@@ -23,8 +24,11 @@ public static class DependencyInjection
         services.AddSingleton<IEmailSender, EmailSender>();
         services.AddSingleton<IEmailVerification, EmailVerification>();
         services.AddScoped<IPlayerRepository, PlayerRepository>();
-        services.AddSingleton<Curriculum>();
-        services.AddSingleton<ICurriculum>(provider => provider.GetRequiredService<Curriculum>());
+        services.AddScoped<ITutorChatStore, TutorChatStore>();
+        services.AddSingleton<PostgresCurriculum>();
+        services.AddSingleton<CurriculumRuntime>();
+        services.AddHostedService(provider => provider.GetRequiredService<CurriculumRuntime>());
+        services.AddScoped<ICurriculum>(provider => provider.GetRequiredService<CurriculumRuntime>().Content);
         return services;
     }
 }

@@ -1,6 +1,8 @@
 # Browser verification and anti-slop gate
 
-Latest audit (2026-11-03): [full app, UI and UX audit](verification/full-app-audit-2026-11-03.md). It covers all 585 academy activities, 135 code room exercises, 100 interview questions, accounts, profile and recovery. The report records 21 findings and implemented fixes, exact responsive/state coverage, reproduction and limits. The local machine-readable rollup is `verification/full-app-results.json`.
+Current study edition (2026-11-21) [UI and UX audit](verification/ui-ux-audit-2026-11-21.md). It covers the new academy, code room, interview, account flows, offline UI, and the archived mini-games.
+
+Historical audit (2026-11-03): [full app, UI and UX audit](verification/full-app-audit-2026-11-03.md). It covers all 585 academy activities, 135 code room exercises, 100 interview questions, accounts, profile and recovery. The report records 21 findings and implemented fixes, exact responsive/state coverage, reproduction and limits. The local machine-readable rollup is `verification/full-app-results.json`.
 
 Final results: 146 Release tests, 246 current-code checks, 41 archive-code checks, 27 project checks and six interview-code checks passed. Fourteen final browser runs passed 622 groups and 41,946 layout/state/viewport measurements with zero recorded layout findings or browser errors. Chrome and Edge each completed the 585-activity academy flow, the complete code room/interview audit and the account regression. The responsive matrix has 46 sizes plus focused checks at 1100/1101px and 200% text. Native history/link guards, old locked-group undo recovery, contradiction stages and equal mobile interview controls have explicit regressions. The final local Docker app passed all three deployment smoke suites; mobile interview alignment was checked again after the last CSS change. See the report for exact scope and remaining untested platforms/services.
 

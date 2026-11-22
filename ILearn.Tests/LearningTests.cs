@@ -1,9 +1,7 @@
 using System.Net;
 using System.Text;
 using System.Text.Json;
-using Microsoft.AspNetCore.Hosting;
 using Microsoft.Extensions.Configuration;
-using Microsoft.Extensions.FileProviders;
 namespace ILearn.Tests;
 
 public sealed class LearningTests
@@ -64,14 +62,15 @@ public sealed class LearningTests
     {
         var activity = new Activity { Prompt = "صورت مسئله", Explanation = "معیار", Solution = "پاسخ مرجع", SolutionCode = "reference" };
         var handler = new CaptureHandler();
-        await new Reviewer(new HttpClient(handler), ReviewerConfig).Get(activity, "پاسخ", CancellationToken.None, technology: technology, template: template);
+        const string description = "دستور تمرین از دیتابیس";
+        await new Reviewer(new HttpClient(handler), ReviewerConfig).Get(activity, "پاسخ", CancellationToken.None, technology: technology, template: template, templateDescription: description);
         using var body = JsonDocument.Parse(handler.Body);
         var messages = body.RootElement.GetProperty("messages");
         Assert.DoesNotContain("تو مدرس دقیق C#", messages[0].GetProperty("content").GetString());
         using var context = JsonDocument.Parse(messages[1].GetProperty("content").GetString()!);
         Assert.Equal(technology, context.RootElement.GetProperty("technology").GetString());
         Assert.Equal(template, context.RootElement.GetProperty("template").GetString());
-        Assert.Equal(CodeRoomTemplates.Find(template)!.Description, context.RootElement.GetProperty("templateDescription").GetString());
+        Assert.Equal(description, context.RootElement.GetProperty("templateDescription").GetString());
         Assert.Equal(activity.Solution, context.RootElement.GetProperty("referenceAnswer").GetString());
         Assert.Equal(activity.SolutionCode, context.RootElement.GetProperty("referenceCode").GetString());
     }
@@ -165,13 +164,12 @@ public sealed class LearningTests
         await Assert.ThrowsAsync<InvalidDataException>(() => new Reviewer(new HttpClient(handler), ReviewerConfig).Answer(new Activity(), CancellationToken.None));
         Assert.Equal(1, handler.Calls);
     }
-    static string Root => Path.GetFullPath(Path.Combine(AppContext.BaseDirectory, "../../../../ILearn"));
-    static List<Lesson> Lessons => JsonSerializer.Deserialize<List<Lesson>>(File.ReadAllText(Path.Combine(Root, "Content", "lessons.json")))!;
+    static List<Lesson> Lessons => JsonSerializer.Deserialize<List<Lesson>>(CurriculumFixture.Read("lessons.json"))!;
 
     [Fact]
     public void CurriculumHasTenCompleteSessions()
     {
-        Assert.Equal(44, File.ReadAllLines(Path.Combine(Root, "Content", "catalog.txt")).Length);
+        Assert.Equal(44, CurriculumFixture.Load().Catalog.Count);
         Assert.Equal(Enumerable.Range(1, 10).Select(n => $"S{n:00}"), Lessons.Select(l => l.Id));
         foreach (var lesson in Lessons)
         {
@@ -277,14 +275,5 @@ public sealed class LearningTests
             var content = JsonSerializer.Serialize(new { score = 100, summary, issues = Array.Empty<string>(), nextHint = "ادامه" });
             return Task.FromResult(new HttpResponseMessage(status) { Content = new StringContent(JsonSerializer.Serialize(new { choices = new[] { new { message = new { content } } } }), Encoding.UTF8, "application/json") });
         }
-    }
-    sealed class TestEnvironment : IWebHostEnvironment
-    {
-        public string ApplicationName { get; set; } = "Tests";
-        public string EnvironmentName { get; set; } = "Testing";
-        public string ContentRootPath { get; set; } = "";
-        public string WebRootPath { get; set; } = "";
-        public IFileProvider ContentRootFileProvider { get; set; } = new NullFileProvider();
-        public IFileProvider WebRootFileProvider { get; set; } = new NullFileProvider();
     }
 }

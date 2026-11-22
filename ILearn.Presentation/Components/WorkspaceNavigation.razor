@@ -1,0 +1,48 @@
+@inject NavigationManager Navigation
+
+<aside class="game-sidebar" aria-label="منوی کارگاه" @onkeydown="CloseWithEscape">
+    <div class="workspace-brand">
+     <Brand />
+     <button type="button" class="sidebar-toggle" @ref="toggle"
+            aria-expanded="@(open ? "true" : "false")" aria-controls="game-navigation"
+            @onclick="() => open = !open">
+        بخش‌های بازی <span aria-hidden="true">@(open ? "−" : "+")</span>
+     </button>
+    </div>
+    <nav id="game-navigation" class="@(open ? "is-open" : null)" aria-label="بخش‌های بازی">
+        <span class="workspace-nav-label">یادگیری</span>
+        @foreach (var (key, url, label) in AcademyLinks)
+        {
+            var selected = AcademyView == key || (AcademyView, key) is ("session", "today") or ("lesson", "paths");
+            <a href="@url" class="@(selected ? "active" : null)" aria-current="@(selected ? "page" : null)" @onclick="Close">@label</a>
+        }
+        <span class="workspace-nav-label">تمرین</span>
+        <NavLink href="/code-room" aria-current="@Current("/code-room")" @onclick="Close"><span class="workspace-code-icon" aria-hidden="true"></span>کُد روم</NavLink>
+        <NavLink href="/interview" aria-current="@Current("/interview")" @onclick="Close"><PixelIcon Kind="chat" />شبیه‌ساز مصاحبه</NavLink>
+    </nav>
+</aside>
+
+@code {
+    [Parameter] public string? AcademyView { get; set; }
+    private static readonly (string Key, string Url, string Label)[] AcademyLinks =
+    [
+        ("today", "/study", "آموزشگاه و کارگاه"),
+        ("paths", "/study?section=paths", "مسیرها و درس‌ها"),
+        ("calendar", "/study?section=calendar", "تقویم"),
+        ("progress", "/study?section=progress", "پیشرفت و مرور"),
+        ("settings", "/study?section=settings", "تنظیمات")
+    ];
+    private bool open;
+    private ElementReference toggle;
+
+    private string? Current(string path) => new Uri(Navigation.Uri).AbsolutePath == path ? "page" : null;
+
+    private void Close() => open = false;
+
+    private async Task CloseWithEscape(KeyboardEventArgs args)
+    {
+        if (args.Key != "Escape" || !open) return;
+        Close();
+        await toggle.FocusAsync(preventScroll: true);
+    }
+}

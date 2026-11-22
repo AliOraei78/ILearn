@@ -12,6 +12,10 @@ document.querySelectorAll('[data-resend-seconds]').forEach(button => {
     }
 });
 
+document.addEventListener('click', event => {
+    if (event.target.closest('[data-reload-page]')) location.reload();
+});
+
 document.addEventListener('input', event => {
     if (!event.target.matches('input[autocomplete="new-password"]')) return;
     const fields = event.target.form?.querySelectorAll('input[autocomplete="new-password"]');

@@ -1,3 +1,4 @@
+const { legacyFile } = require('./curriculum-fixture.cjs');
 const fs = require('node:fs');
 const assert = require('node:assert/strict');
 const { chromium, expect } = require(process.env.PLAYWRIGHT_MODULE || 'E:/Products/RightPixel/src/rightpixel-web/node_modules/@playwright/test');
@@ -5,7 +6,7 @@ const openChallenges = require('./teaching-navigation.cjs');
 
 (async () => {
     const account = JSON.parse(fs.readFileSync('ILearn/App_Data/test-account.json', 'utf8'));
-    const lesson = JSON.parse(fs.readFileSync('ILearn/Content/lessons.json', 'utf8')).find(l => l.Id === 'S05');
+    const lesson = JSON.parse(fs.readFileSync(legacyFile('lessons.json'), 'utf8')).find(l => l.Id === 'S05');
     const sizes = JSON.parse(fs.readFileSync('verification/ui-audit-after-chrome.json', 'utf8')).viewports;
     const browser = await chromium.launch({ headless: true, channel: 'chrome' });
     const context=await browser.newContext({viewport:{width:1440,height:900}});
@@ -28,12 +29,12 @@ const openChallenges = require('./teaching-navigation.cjs');
         checks.push('published lobby contains S01 through S10');
         await page.goto(base + '/');
         await expect(page.locator('a[href="/login"],a[href="/register"]')).toHaveCount(0);
-        await expect(page.getByRole('link', { name: 'برگشت به آموزشگاه', exact: true })).toBeVisible();
+        await expect(page.getByRole('link', { name: 'برنامهٔ یادگیری', exact: true })).toBeVisible();
         await page.screenshot({ path: 'verification/ux-live-authenticated-desktop.png', fullPage: true });
         await page.setViewportSize({ width: 390, height: 844 });
         await page.screenshot({ path: 'verification/ux-live-authenticated-mobile.png', fullPage: true });
         checks.push('reported screenshot fixed in running Docker app');
-        for (const route of ['/login', '/register']) { await page.goto(base + route); await expect(page).toHaveURL(/\/lobby$/); }
+        for (const route of ['/login', '/register']) { await page.goto(base + route); await expect(page).toHaveURL(/\/study$/); }
         checks.push('signed-in account pages redirect');
         const invalidForm=await context.newPage();await invalidForm.goto(base+'/profile');await invalidForm.locator('#current-password').fill(account.password);
         await invalidForm.locator('main form input[name=__RequestVerificationToken]').evaluate(element=>element.remove());

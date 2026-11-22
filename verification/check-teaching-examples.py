@@ -3,6 +3,7 @@
 from concurrent.futures import ThreadPoolExecutor, as_completed
 import json
 from pathlib import Path
+from legacy_content import LEGACY_CONTENT
 import re
 import runpy
 import subprocess
@@ -76,7 +77,7 @@ def check_first_project(teaching, dotnet):
 
 
 def main():
-    teaching = json.loads((HERE.parent / "ILearn/Content/teaching.json").read_text(encoding="utf-8"))
+    teaching = json.loads((LEGACY_CONTENT / "teaching.json").read_text(encoding="utf-8"))
     if requested := sys.argv[1:]:
         teaching = {lesson_id: teaching[lesson_id] for lesson_id in requested}
     compiler = runpy.run_path(str(HERE / "check-csharp-v2.py"))

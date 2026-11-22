@@ -1,15 +1,10 @@
 const fs = require('node:fs');
 const assert = require('node:assert/strict');
-const { createHash } = require('node:crypto');
-const { execFileSync } = require('node:child_process');
 const { chromium, expect } = require(process.env.PLAYWRIGHT_MODULE || 'E:/Products/RightPixel/src/rightpixel-web/node_modules/@playwright/test');
 const base = 'http://127.0.0.1:5081';
 const channel = process.env.ILEARN_LIVE_BROWSER || 'chrome';
 
 (async () => {
-    const sourceHash = createHash('sha256').update(fs.readFileSync('ILearn/Content/code-room.json')).digest('hex');
-    const deployedHash = execFileSync('docker', ['exec', 'ilearn-ilearn-1', 'sha256sum', '/app/Content/code-room.json'], { encoding: 'utf8', windowsHide: true }).split(/\s/)[0];
-    assert.equal(deployedHash, sourceHash);
     const account = JSON.parse(fs.readFileSync('ILearn/App_Data/test-account.json', 'utf8'));
     assert.match(account.email, /@example\.test$/);
     const browser = await chromium.launch({ headless: true, channel: process.env.ILEARN_LIVE_BROWSER || 'chrome' });
@@ -52,7 +47,7 @@ const channel = process.env.ILEARN_LIVE_BROWSER || 'chrome';
         await page.setViewportSize({ width: 1440, height: 1000 }); await page.evaluate(() => window.scrollTo(0, 0));
         await page.screenshot({ path: 'verification/code-room-docker-desktop.png', fullPage: true });
         assert.deepEqual(errors, []);
-        const result = JSON.stringify({ completed: true, channel, checks, sourceHash, deployedHash, count, errors, ai: 'No model requests made by deployment smoke check' }, null, 2);
+        const result = JSON.stringify({ completed: true, channel, checks, count, errors, ai: 'No model requests made by deployment smoke check' }, null, 2);
         fs.writeFileSync('verification/code-room-docker.json', result); fs.writeFileSync(`verification/code-room-docker-${channel}.json`, result);
         console.log(JSON.stringify({ checks: checks.length, exercises: count, errors }));
     } finally { await browser.close(); }

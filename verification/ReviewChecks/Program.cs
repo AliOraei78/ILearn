@@ -5,17 +5,18 @@ using ILearn.Infrastructure.Reviewing;
 using Microsoft.Extensions.Configuration;
 
 if (!args.Contains("--live-free")) throw new ArgumentException("Pass --live-free to explicitly run four free-model checks.");
-var content = new CurriculumData(name => File.ReadAllText(Path.Combine("ILearn/Content", name)));
+var content = ILearn.ContentTool.LegacyCurriculum.LoadDirectory(
+    Environment.GetEnvironmentVariable("ILEARN_LEGACY_CURRICULUM") ?? "artifacts/curriculum-legacy");
 var settings = File.ReadAllLines(".env").Where(line => line.Contains('=')).Select(line => line.Split('=', 2)).ToDictionary(line => line[0], line => line[1].Trim('"'));
 var key = settings.GetValueOrDefault("OPENROUTER_API_KEY") ?? throw new InvalidOperationException("The configured OpenRouter key is missing.");
 using var http = new HttpClient(new HttpClientHandler { AllowAutoRedirect = false }) { Timeout = TimeSpan.FromSeconds(90) };
 var reviewer = new Reviewer(http, new ConfigurationBuilder().AddInMemoryCollection(new Dictionary<string,string?> { ["OpenRouter:ApiKey"] = key }).Build());
 var syntax = content.Lessons.Single(l => l.Id == "R002").Activities.Single(a => a.Id == "workshop");
-var positive = content.Lessons.Single(l => l.Id == "R012").Activities.Single(a => a.Id == "workshop");
+var reservation = content.Lessons.Single(l => l.Id == "R012").Activities.Single(a => a.Id == "workshop");
 var language = content.Interviews[0].Questions.Single(q => q.Activity.Id == "C001").Activity;
 var cases = new[] {
-    (Name:"equivalent syntax code", Activity:syntax, Draft:"Console.WriteLine(10);", Expected:true),
-    (Name:"equivalent TryPositive", Activity:positive, Draft:"static bool TryPositive(string text, out int value) { if(int.TryParse(text,out int n) && n>0) { value=n; return true; } value=0; return false; }", Expected:true),
+    (Name:"equivalent syntax code", Activity:syntax, Draft:"Console.WriteLine(\"Left\"); Console.WriteLine(12 - 5);", Expected:true),
+    (Name:"equivalent TryReserve", Activity:reservation, Draft:"static bool TryReserve(ref int available, int requested, out int remaining) { if (requested <= 0 || requested > available) { remaining = available; return false; } available -= requested; remaining = available; return true; }", Expected:true),
     (Name:"short equivalent concept", Activity:language, Draft:"C# یک زبان برنامه‌نویسی است. .NET پلتفرم اجرای برنامه و مجموعهٔ کتابخانه‌ها و ابزارهای ساخت آن است.", Expected:true),
     (Name:"wrong output is rejected", Activity:syntax, Draft:"Console.WriteLine(9);", Expected:false)
 };

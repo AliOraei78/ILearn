@@ -8,8 +8,7 @@ namespace ILearn.Tests;
 
 public class FocusedLearningTests
 {
-    static readonly string ContentRoot = Path.GetFullPath(Path.Combine(AppContext.BaseDirectory, "../../../../ILearn/Content"));
-    static CurriculumData Content() => new(name => File.ReadAllText(Path.Combine(ContentRoot, name)));
+    static CurriculumSnapshot Content() => CurriculumFixture.Load();
     static Reviewer Create(HttpMessageHandler handler) => new(new(handler), new ConfigurationBuilder().AddInMemoryCollection(new Dictionary<string, string?> { ["OpenRouter:ApiKey"] = "fixture-key" }).Build());
 
     [Fact]
@@ -25,6 +24,11 @@ public class FocusedLearningTests
             Assert.Contains(activity.AnswerFormat, new[] { "code", "text" });
             var draft = activity.AnswerFormat == "code" ? activity.SolutionCode : activity.Solution;
             Assert.NotEmpty(draft);
+            if (activity.ReferenceFiles.Count > 0)
+            {
+                Assert.False(activity.MatchesReference(draft), activity.Id);
+                continue;
+            }
             var result = await reviewer.Get(activity, "\r\n" + draft.Replace("\n", "\r\n") + "\r\n", default);
             Assert.Equal(100, result.score);
             Assert.True(result.ReferenceMatch, activity.Id);
@@ -84,10 +88,11 @@ public class FocusedLearningTests
         Assert.Equal(4, practice.Count);
         Assert.DoesNotContain("diagnostic", practice[0].Prompt);
         Assert.DoesNotContain("statement", practice[0].Explanation);
-        foreach (var activity in content.Lessons.Where(l => !l.Legacy).SelectMany(l => l.Activities).Where(a => a.IsAi))
+        foreach (var lesson in content.Lessons.Where(l => !l.Legacy))
+        foreach (var activity in lesson.Activities.Where(a => a.IsAi))
         {
             Assert.InRange(activity.Prompt.Length, 10, 500);
-            Assert.InRange(activity.SolutionCode.Split('\n').Length, 1, 32);
+            Assert.InRange(activity.SolutionCode.Split('\n').Length, 1, lesson.Subject == Lesson.RestApiSubject ? 48 : 32);
             Assert.DoesNotContain("با یک مثال از خودت", activity.Prompt);
             Assert.DoesNotContain("خروجی واقعی", activity.Prompt);
         }

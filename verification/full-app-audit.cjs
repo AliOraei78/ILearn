@@ -1,4 +1,5 @@
 // Local browser audit. Accounts, email and model calls stay inside an isolated audit database and fixtures.
+const { legacyFile, prepareQaCurriculum } = require('./curriculum-fixture.cjs');
 const fs = require('node:fs');
 const path = require('node:path');
 const http = require('node:http');
@@ -13,10 +14,10 @@ const baseline = process.argv.includes('--baseline');
 const uxOnly = process.argv.includes('--ux-only');
 const base = 'http://127.0.0.1:5089', database = 'ilearn_full_audit';
 const settings = Object.fromEntries(fs.readFileSync('.env', 'utf8').split(/\r?\n/).map(line => line.match(/^([A-Z_]+)=(.*)$/)).filter(Boolean).map(match => [match[1], match[2].replace(/^"|"$/g, '')]));
-const lessons = JSON.parse(fs.readFileSync('ILearn/Content/csharp-v2.json', 'utf8'));
-const samples = JSON.parse(fs.readFileSync('ILearn/Content/code-room.json', 'utf8'));
+const lessons = JSON.parse(fs.readFileSync(legacyFile('csharp-v2.json'), 'utf8'));
+const samples = JSON.parse(fs.readFileSync(legacyFile('code-room.json'), 'utf8'));
 const exercises = [...samples, ...lessons.map(lesson => ({ Subject: 'csharp', Technology: 'C#', LessonId: lesson.Id, Template: 'implement', Activity: lesson.Activities.find(activity => activity.Kind === 'workshop') }))];
-const interview = JSON.parse(fs.readFileSync('ILearn/Content/interviews.json', 'utf8'))[0];
+const interview = JSON.parse(fs.readFileSync(legacyFile('interviews.json'), 'utf8'))[0];
 const checks = [], layouts = [], errors = [], findings = [], visited = { exercises: [], questions: [] };
 let app, browser, mode = 'accept', requests = 0;
 smtp.on('connection', socket => socket.on('error', error => { if (error.code !== 'ECONNRESET') errors.push(error.message); }));
@@ -45,11 +46,13 @@ const key = item => `code-room/${item.Subject}/${item.LessonId}/${item.Activity.
         return execFileSync('docker', ['exec', 'ilearn-postgres-1', 'psql', '-v', 'ON_ERROR_STOP=1', '-U', 'ilearn', '-d', targetDatabase, '-Atc', statement], { encoding: 'utf8', windowsHide: true }).trim();
     };
     if (sql(`SELECT count(*) FROM pg_database WHERE datname='${database}'`) === '0') sql(`CREATE DATABASE ${database}`);
+    const connectionString = `Host=127.0.0.1;Port=${settings.ILEARN_DB_PORT || 5441};Database=${database};Username=ilearn;Password=${settings.ILEARN_DB_PASSWORD};GssEncryptionMode=Disable`;
+    prepareQaCurriculum(connectionString);
     await new Promise(resolve => smtp.listen(2532, '127.0.0.1', resolve));
     await new Promise(resolve => model.listen(11441, '127.0.0.1', resolve));
     app = spawn('dotnet', [path.resolve('ILearn/bin/Debug/net10.0/ILearn.dll'), '--urls', base, '--contentRoot', path.resolve('ILearn')], {
         windowsHide: true,
-        env: { ...process.env, ASPNETCORE_ENVIRONMENT: 'Development', ConnectionStrings__ILearn: `Host=127.0.0.1;Port=${settings.ILEARN_DB_PORT || 5441};Database=${database};Username=ilearn;Password=${settings.ILEARN_DB_PASSWORD};GssEncryptionMode=Disable`, Auth__CodeKey: settings.AUTH_CODE_KEY, EmailSettings__Host: '127.0.0.1', EmailSettings__Port: '2532', EmailSettings__EnableSsl: 'false', EmailSettings__UserName: '', EmailSettings__Password: '', EmailSettings__FromEmail: 'qa@example.test', OpenRouter__Url: 'http://127.0.0.1:11441/api/v1/chat/completions', OpenRouter__ApiKey: 'full-audit-local-fixture', Logging__LogLevel__Default: 'Warning' },
+        env: { ...process.env, ASPNETCORE_ENVIRONMENT: 'Development', ConnectionStrings__ILearn: connectionString, Auth__CodeKey: settings.AUTH_CODE_KEY, EmailSettings__Host: '127.0.0.1', EmailSettings__Port: '2532', EmailSettings__EnableSsl: 'false', EmailSettings__UserName: '', EmailSettings__Password: '', EmailSettings__FromEmail: 'qa@example.test', OpenRouter__Url: 'http://127.0.0.1:11441/api/v1/chat/completions', OpenRouter__ApiKey: 'full-audit-local-fixture', Logging__LogLevel__Default: 'Warning' },
         stdio: ['ignore', 'pipe', 'pipe']
     });
     const log = fs.createWriteStream('verification/full-app-host.log'); app.stdout.pipe(log); app.stderr.pipe(log);
@@ -91,7 +94,8 @@ const key = item => `code-room/${item.Subject}/${item.LessonId}/${item.Activity.
         await expect(page).toHaveURL(/\/verify$/); await expect.poll(() => messages.length).toBeGreaterThan(0);
         await page.locator('#code').fill(messages.at(-1).code); await click('تأیید ایمیل و ادامه'); await expect(page).toHaveURL(/\/set-password$/);
         await page.getByLabel('رمز تازه', { exact: true }).fill(account.password); await page.getByLabel('تکرار رمز تازه', { exact: true }).fill(account.password); await click('ذخیره رمز');
-        await expect(page).toHaveURL(/\/lobby$/); fs.writeFileSync(accountFile, JSON.stringify(account));
+        await expect(page).toHaveURL(/\/study$/); fs.writeFileSync(accountFile, JSON.stringify(account));
+        await page.goto(base + '/lobby');
     }
     await expect(page.getByRole('button', { name: /C# جامع/ })).toBeVisible();
     record('isolated registration/login using local SMTP');
@@ -238,7 +242,7 @@ const key = item => `code-room/${item.Subject}/${item.LessonId}/${item.Activity.
             return activity;
         }
         const groupGame = await game('R005', 'groups');
-        for (const card of groupGame.Puzzle.Groups[0]) await page.locator('.options input').nth(card).check();
+        for (const card of groupGame.Puzzle.Groups[0]) await page.locator('.group-cards input[value="' + card + '"]').check();
         await click('بررسی گروه'); await expect(page.locator('.puzzle-controls')).toContainText('گروه درست کشف و قفل شد.');
         const undoSelection = page.getByRole('button', { name: 'برگشت آخرین انتخاب', exact: true });
         probe(await undoSelection.isDisabled(), 'group discovery leaves undo that can restore locked cards');
@@ -247,7 +251,7 @@ const key = item => `code-room/${item.Subject}/${item.LessonId}/${item.Activity.
             probe(await page.locator('.options input:disabled:checked').count() === 0, 'undo restores selected locked group cards and blocks further groups');
         }
         if (!findings.length) {
-            const nextCard = groupGame.Puzzle.Groups[1][0]; await page.locator('.options input').nth(nextCard).check();
+            const nextCard = groupGame.Puzzle.Groups[1][0]; await page.locator('.group-cards input[value="' + nextCard + '"]').check();
             await expect(undoSelection).toBeEnabled(); await undoSelection.click(); await expect(page.locator('.options input:checked')).toHaveCount(0);
             await page.reload(); await expect(page.locator('#activity-title')).toHaveText(groupGame.Title);
             await expect(page.locator('.puzzle-controls')).toContainText('گروه‌های کشف‌شده: 1'); await expect(undoSelection).toBeDisabled();
@@ -311,7 +315,7 @@ const key = item => `code-room/${item.Subject}/${item.LessonId}/${item.Activity.
     if (!baseline) assert.deepEqual(findings, []);
     assert.deepEqual(layouts.filter(result => result.findings.length), []); assert.deepEqual(errors, []);
 })().catch(error => { errors.push(error.stack || error.message); process.exitCode = 1; }).finally(async () => {
-    const hashes = Object.fromEntries(['ILearn/bin/Debug/net10.0/ILearn.dll', ...['csharp-v2', 'lessons', 'revisions', 'code-room', 'interviews'].map(name => `ILearn/Content/${name}.json`)].map(file => [file, createHash('sha256').update(fs.readFileSync(file)).digest('hex')]));
+    const hashes = Object.fromEntries(['ILearn/bin/Debug/net10.0/ILearn.dll', ...['csharp-v2', 'lessons', 'revisions', 'code-room', 'interviews'].map(name => legacyFile(`${name}.json`))].map(file => [file, createHash('sha256').update(fs.readFileSync(file)).digest('hex')]));
     const result = { completed: process.exitCode !== 1, baseline, uxOnly, channel, checks, findings, visited, hashes, layoutChecks: layouts.length, failedLayouts: layouts.filter(result => result.findings.length), errors, ai: 'Local deterministic fixture; no external model request.' };
     fs.writeFileSync(`verification/full-app-${baseline ? 'before' : 'after'}-${channel}${uxOnly ? '-ux' : ''}.json`, JSON.stringify(result, null, 2));
     console.log(JSON.stringify({ ...result, visited: { exercises: visited.exercises.length, questions: visited.questions.length } }));

@@ -4,8 +4,8 @@
 @inject NavigationManager Navigation
 <PageTitle>پروفایل من | ILearn</PageTitle>
 <GameShell Player="@(sessionExpired ? null : player)" Xp="@xp">
-<header><h1>پروفایل من</h1><a class="account-action compact" href="/lobby"><PixelIcon Kind="back" /><span>بازگشت به آموزشگاه</span></a></header>
-<main>
+<header><h1>پروفایل من</h1><a class="account-action compact" href="/study"><PixelIcon Kind="back" /><span>بازگشت به آموزشگاه</span></a></header>
+<main class="profile-main">
 @if(error is not null){<div role="alert" class="feedback error" tabindex="-1" @ref="errorNotice"><p>@error</p>@if(sessionExpired){<a class="button-link" href="@LoginUrl" data-enhance-nav="false">ورود دوباره به حساب</a>}</div>}
 @if(player is null){<p role="status">@(error is null?"داریم پروفایلت رو می‌خونیم…":"بارگذاری متوقف شد؛ صفحه را دوباره باز کن.")</p>}
 else {
@@ -33,7 +33,7 @@ else {
  [SupplyParameterFromQuery(Name="message")] public string? Detail {get;set;}
  [SupplyParameterFromQuery(Name="error")] public string? AccountError {get;set;}
  [Inject] public ICurriculum Content {get;set;}=null!;
- protected override async Task OnInitializedAsync(){try{player=await Store.Profile();var progress=await Store.Load();xp=LearningService.Xp(Content.Lessons,progress,Content.CodeExercises);}catch(UnauthorizedAccessException){RequireLogin();}catch{error="پروفایل باز نشد. اتصال دیتابیس رو بررسی کن.";}}
+ protected override async Task OnInitializedAsync(){try{player=await Store.Profile();var progress=await Store.Load();xp=LearningService.Xp(Content, progress);}catch(UnauthorizedAccessException){RequireLogin();}catch{error="پروفایل باز نشد. اتصال دیتابیس رو بررسی کن.";}}
  async Task Choose(string id)
  {
   var request=++avatarRequest;status="در حال ذخیرهٔ کاراکتر…";

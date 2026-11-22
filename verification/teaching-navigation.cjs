@@ -5,7 +5,7 @@ module.exports = async function openChallenges(page, expect) {
     if (await activity.isVisible()) return;
 
     const counter = page.locator('#teaching-session-count');
-    const start = navigation.getByRole('button', { name: /^(شروع|ادامه) چالش‌ها$/ });
+    const start = navigation.getByRole('button', { name: /^(?:(شروع|ادامه) چالش‌ها|بازگشت به همین چالش)$/ });
     const next = navigation.getByRole('button', { name: 'جلسهٔ بعد', exact: true });
     while (!(await start.isVisible())) {
         const previous = await counter.textContent();
