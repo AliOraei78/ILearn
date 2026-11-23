@@ -2,66 +2,100 @@ using System.Security.Cryptography;
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using ILearn.ContentTool;
-using ILearn.Infrastructure.Learning;
+using ILearn.Infrastructure.Curriculum;
 using Npgsql;
 
-if (args is ["prepare-study", var legacyDirectory, var output])
+if (args is ["migrate-schema"])
 {
-    var study = StudyEdition.FromLegacy(LegacyCurriculum.LoadDirectory(legacyDirectory));
-    WriteFile(output, temp => { using var stream = File.Create(temp); study.WritePack(stream); });
-    Console.WriteLine($"Prepared {study.Lessons.Count} chapters and {study.Lessons.Sum(chapter => chapter.Sessions.Length)} sessions for the study routine.");
-    return 0;
+    return await RunWithDatabase(async source =>
+    {
+        var store = new PostgresCurriculum(source);
+        await store.Initialize();
+        var content = await DatabaseValidator.VerifyAsync(source);
+        Console.WriteLine($"Database schema verified at entity-centric v2 ({content.Courses.Count} courses, {content.Lessons.Count} chapters, {content.CodeRoomSamples.Count} code-room samples, {content.Interviews.Sum(i => i.Questions.Count)} interview questions).");
+        return 0;
+    });
 }
 
-if (args is not ["import-legacy" or "verify-legacy" or "import-pack" or "publish-pack" or "verify-pack" or "export-offline", var path])
+if (args is ["verify-db"])
+{
+    return await RunWithDatabase(async source =>
+    {
+        var content = await DatabaseValidator.VerifyAsync(source);
+        Console.WriteLine(
+            $"Verified PostgreSQL entity-centric curriculum: {content.Courses.Count} courses, " +
+            $"{content.Lessons.Count} chapters, {content.Lessons.Sum(l => l.Sessions.Length)} sessions, " +
+            $"{content.Lessons.Sum(l => l.Activities.Count)} activities, " +
+            $"{content.StudyAssessments.Values.Sum(v => v.Sum(q => q.Length))} assessments, " +
+            $"{content.CodeSubjects.Count} code subjects, {content.CodeTemplates.Count} templates, " +
+            $"{content.CodeRoomSamples.Count} standalone code exercises, " +
+            $"{content.Interviews.Count} interview subjects ({content.Interviews.Sum(i => i.Questions.Count)} questions).");
+        return 0;
+    });
+}
+
+if (args is not ["import-pack" or "publish-pack" or "verify-pack" or "export-pack" or "export-offline", var path])
 {
     Console.Error.WriteLine(
         """
-        Usage: ILearn.ContentTool <import-legacy|verify-legacy|import-pack|publish-pack|verify-pack|export-offline> <path>
-               ILearn.ContentTool prepare-study <legacy-directory> <output-pack>
+        Usage: ILearn.ContentTool <import-pack|publish-pack|verify-pack|export-pack|export-offline> <path>
+               ILearn.ContentTool <migrate-schema|verify-db>
         """);
     return 2;
 }
 
-var connectionString = Environment.GetEnvironmentVariable("ConnectionStrings__ILearn");
-if (string.IsNullOrWhiteSpace(connectionString))
+return await RunWithDatabase(async source =>
 {
-    Console.Error.WriteLine("Set ConnectionStrings__ILearn to the target PostgreSQL database.");
-    return 2;
-}
-
-try
-{
-    await using var source = NpgsqlDataSource.Create(connectionString);
     var store = new PostgresCurriculum(source);
-    if (args[0] is "import-legacy" or "import-pack" or "publish-pack")
+    if (args[0] is "import-pack" or "publish-pack")
     {
-        var content = args[0] == "import-legacy" ? LegacyCurriculum.LoadDirectory(path) : CurriculumSnapshot.ReadPack(File.ReadAllBytes(path));
-        if (args[0] == "publish-pack") content.RequirePublishedEdition();
+        var content = CurriculumSnapshot.ReadPack(File.ReadAllBytes(path)).RequirePublishedEdition();
         await store.Initialize();
         if (args[0] == "publish-pack")
         {
             var previous = (await store.Read())!;
-            content = StudyEdition.KeepEarnedRewards(content, previous.Content).Validate();
-            await CurriculumImport.Write(source, content, previous.Number);
+            content = CurriculumPublisher.KeepEarnedRewards(content, previous.Content).Validate();
+            await CurriculumPublisher.Write(source, content, previous.Number);
         }
-        else await CurriculumImport.Write(source, content);
-        Console.WriteLine($"Published {content.Courses.Count} courses, {content.Lessons.Count} chapters and {content.Lessons.Sum(lesson => lesson.Sessions.Length)} sessions.");
+        else
+        {
+            await CurriculumPublisher.Write(source, content);
+        }
+        Console.WriteLine(
+            $"Published {content.Courses.Count} courses, {content.Lessons.Count} chapters, " +
+            $"{content.Lessons.Sum(lesson => lesson.Sessions.Length)} sessions, " +
+            $"{content.CodeRoomSamples.Count} code-room samples, and " +
+            $"{content.Interviews.Sum(i => i.Questions.Count)} interview questions.");
         return 0;
     }
 
-    var current = (await store.Read())!.Content;
-    if (args[0] is "verify-legacy" or "verify-pack")
+    var current = await DatabaseValidator.VerifyAsync(source);
+    if (args[0] == "verify-pack")
     {
-        var expected = args[0] == "verify-legacy" ? LegacyCurriculum.LoadDirectory(path) : CurriculumSnapshot.ReadPack(File.ReadAllBytes(path));
+        var expected = CurriculumSnapshot.ReadPack(File.ReadAllBytes(path));
         if (!JsonNode.DeepEquals(Comparable(expected), Comparable(current)))
-            throw new InvalidDataException("PostgreSQL curriculum differs from the import source.");
-        Console.WriteLine($"Verified {current.Lessons.Count} chapters and {current.Lessons.Sum(lesson => lesson.Sessions.Length)} sessions against the import source.");
+            throw new InvalidDataException("PostgreSQL curriculum differs from the pack source.");
+        Console.WriteLine(
+            $"Verified {current.Lessons.Count} chapters, {current.Lessons.Sum(lesson => lesson.Sessions.Length)} sessions, " +
+            $"{current.CodeRoomSamples.Count} code-room samples, and {current.Interviews.Sum(i => i.Questions.Count)} interview questions against the pack source.");
+        return 0;
+    }
+
+    if (args[0] == "export-pack")
+    {
+        var directory = Path.GetDirectoryName(Path.GetFullPath(path));
+        if (!string.IsNullOrEmpty(directory)) Directory.CreateDirectory(directory);
+        WriteFile(path, temp =>
+        {
+            using var stream = File.Create(temp);
+            current.WritePack(stream);
+        });
+        Console.WriteLine($"Exported PostgreSQL curriculum pack to {Path.GetFullPath(path)}.");
         return 0;
     }
 
     using var buffer = new MemoryStream();
-    current.RequirePublishedEdition().WritePack(buffer);
+    current.WritePack(buffer);
     var bytes = buffer.ToArray();
     var digest = Convert.ToHexString(SHA256.HashData(bytes)).ToLowerInvariant();
     Directory.CreateDirectory(path);
@@ -69,11 +103,27 @@ try
     WriteFile(Path.Combine(path, "curriculum.version"), temp => File.WriteAllText(temp, digest));
     Console.WriteLine($"Exported {current.Lessons.Count} lessons for IndexedDB to {Path.GetFullPath(path)}.");
     return 0;
-}
-catch (Exception error) when (error is InvalidDataException or InvalidOperationException or IOException or JsonException or NpgsqlException)
+});
+
+static async Task<int> RunWithDatabase(Func<NpgsqlDataSource, Task<int>> action)
 {
-    Console.Error.WriteLine(error.Message);
-    return 1;
+    var connectionString = Environment.GetEnvironmentVariable("ConnectionStrings__ILearn");
+    if (string.IsNullOrWhiteSpace(connectionString))
+    {
+        Console.Error.WriteLine("Set ConnectionStrings__ILearn to the target PostgreSQL database.");
+        return 2;
+    }
+
+    try
+    {
+        await using var source = NpgsqlDataSource.Create(connectionString);
+        return await action(source);
+    }
+    catch (Exception error) when (error is InvalidDataException or InvalidOperationException or IOException or JsonException or NpgsqlException)
+    {
+        Console.Error.WriteLine(error.Message);
+        return 1;
+    }
 }
 
 static JsonNode Comparable(CurriculumSnapshot snapshot)
@@ -82,9 +132,8 @@ static JsonNode Comparable(CurriculumSnapshot snapshot)
     foreach (var lesson in json["Lessons"]!.AsArray())
     {
         var id = lesson!["Id"]!.GetValue<string>();
-        lesson["CourseId"] ??= ILearn.Domain.Learning.Lesson.SubjectFor(id);
-        lesson["Archived"] ??= id.StartsWith('S') && ILearn.Domain.Learning.Lesson.SubjectFor(id) == "csharp";
-        var sessions = lesson!["Sessions"]!.AsArray();
+        lesson["CourseId"] ??= ILearn.Domain.Academy.Lesson.SubjectFor(id);
+        var sessions = lesson["Sessions"]!.AsArray();
         for (int position = 0; position < sessions.Count; position++)
             sessions[position]!["ResumeIndex"] ??= position;
     }
@@ -99,5 +148,8 @@ static void WriteFile(string path, Action<string> write)
         write(temporary);
         File.Move(temporary, path, overwrite: true);
     }
-    finally { File.Delete(temporary); }
+    finally
+    {
+        File.Delete(temporary);
+    }
 }

@@ -1,0 +1,25 @@
+@using System.Globalization
+
+<fieldset disabled="@Disabled">
+    <legend>گزینه‌ها</legend>
+    <div class="study-choices">
+        @foreach (var (option, index) in Activity.Options.Select((value, index) => (value, index)))
+        {
+            var key = index.ToString(CultureInfo.InvariantCulture);
+            <label class="study-choice">
+                <input type="@(Activity.Multiple ? "checkbox" : "radio")"
+                       name="@($"guided-{Activity.Id}")"
+                       checked="@Selected.Contains(key)"
+                       @onchange="() => OnToggle.InvokeAsync(key)" />
+                <LearningText Text="@option" Inline="true" />
+            </label>
+        }
+    </div>
+</fieldset>
+
+@code {
+    [Parameter, EditorRequired] public Activity Activity { get; set; } = null!;
+    [Parameter, EditorRequired] public IReadOnlySet<string> Selected { get; set; } = null!;
+    [Parameter] public bool Disabled { get; set; }
+    [Parameter, EditorRequired] public EventCallback<string> OnToggle { get; set; }
+}

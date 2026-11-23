@@ -1,25 +1,37 @@
 @page "/"
-@inject ICurriculum Content
+@inject IAcademyCatalog Content
 @attribute [ExcludeFromInteractiveRouting]
 <PageTitle>ILearn | تمرین برنامه‌نویسی</PageTitle>
-<header class="introduction-header"><Brand /></header>
+<header class="introduction-header">
+    <Brand />
+</header>
 <main class="introduction">
- <div class="introduction-lead">
-  <h1>دفتر فنی یادگیری برنامه‌نویسی</h1>
-  <p>برای درس‌ها برنامه بچین، در کُد روم مسئله حل کن و پاسخ سؤال‌های فنی را در شبیه‌ساز مصاحبه تمرین کن.</p>
-  <Microsoft.AspNetCore.Components.Authorization.AuthorizeView>
-   <Authorized><div class="toolbar"><a class="button-link primary" href="/study">برنامهٔ یادگیری</a><a class="button-link" href="/profile">پروفایل من</a></div></Authorized>
-   <NotAuthorized><div class="toolbar"><a class="button-link primary" href="/register" data-enhance-nav="false">ساخت حساب کاربری</a><a class="button-link" href="/login" data-enhance-nav="false">ورود به حساب</a></div></NotAuthorized>
-  </Microsoft.AspNetCore.Components.Authorization.AuthorizeView>
- </div>
- <section class="work paper-surface introduction-catalog" aria-labelledby="introduction-courses">
-  <h2 id="introduction-courses">مسیرهای یادگیری</h2>
-  <p class="muted">@Content.Lessons.Count(chapter => !chapter.Legacy) فصل در @Content.Courses.Count مسیر</p>
-  <ul>
-   @foreach (var course in Content.Courses)
-   {
-    <li><bdi>@course.DisplayTitle</bdi></li>
-   }
-  </ul>
- </section>
+    <div class="introduction-lead">
+        <h1>دفتر فنی یادگیری برنامه‌نویسی</h1>
+        <p>برای درس‌ها برنامه بچین، در کُد روم مسئله حل کن و پاسخ سؤال‌های فنی را در شبیه‌ساز مصاحبه تمرین کن.</p>
+        <Microsoft.AspNetCore.Components.Authorization.AuthorizeView>
+            <Authorized>
+                <div class="toolbar">
+                    <a class="button-link primary" href="/study">برنامهٔ یادگیری</a>
+                    <a class="button-link" href="/profile">پروفایل من</a>
+                </div>
+            </Authorized>
+            <NotAuthorized>
+                <div class="toolbar">
+                    <a class="button-link primary" href="/register" data-enhance-nav="false">ساخت حساب کاربری</a>
+                    <a class="button-link" href="/login" data-enhance-nav="false">ورود به حساب</a>
+                </div>
+            </NotAuthorized>
+        </Microsoft.AspNetCore.Components.Authorization.AuthorizeView>
+    </div>
+    <section class="work paper-surface introduction-catalog" aria-labelledby="introduction-courses">
+        <h2 id="introduction-courses">مسیرهای یادگیری</h2>
+        <p class="muted">@Content.Lessons.Count فصل در @Content.Courses.Count مسیر</p>
+        <ul>
+            @foreach (var course in Content.Courses)
+            {
+                <li><bdi>@course.DisplayTitle</bdi></li>
+            }
+        </ul>
+    </section>
 </main>

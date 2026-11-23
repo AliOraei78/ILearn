@@ -1,6 +1,5 @@
 using ILearn.Configuration;
 using ILearn.Components;
-using ILearn.Components.Pages;
 
 var builder = WebApplication.CreateBuilder(args);
 
@@ -27,6 +26,6 @@ app.MapAccounts();
 app.MapStaticAssets();
 app.MapRazorComponents<App>()
     .AddInteractiveServerRenderMode()
-    .AddAdditionalAssemblies(typeof(Home).Assembly);
+    .AddAdditionalAssemblies(typeof(ILearn.Features.LegacyRedirect.Home).Assembly);
 
 app.Run();

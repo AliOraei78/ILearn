@@ -1,0 +1,81 @@
+@{
+    var week = StudyTime.Week(Data, Today.AddDays(-6), Today.AddDays(1));
+}
+<section class="work">
+    <h2>پیشرفت و مرور</h2>
+    <dl class="study-stats">
+        <div>
+            <dt>تسلط در مسیرهای فعال</dt>
+            <dd>@Planner.Catalog.Count(t => Data.Settings!.Paths.Contains(t.Path) && Planner.Unlocked(t, Data) && Data.Topics.GetValueOrDefault(t.Id)?.Mastered == true) درس</dd>
+        </div>
+        <div>
+            <dt>استمرار در ۷ روز اخیر</dt>
+            <dd>@week.StudyDays روز با فعالیت کامل</dd>
+        </div>
+        <div>
+            <dt>احساس تو دربارهٔ برنامه</dt>
+            <dd>@(week.ComfortableDays + week.HardDays == 0 ? "هنوز ثبت نشده" : $"{week.ComfortableDays} روز آسان یا مناسب از {week.ComfortableDays + week.HardDays} بازخورد")</dd>
+        </div>
+    </dl>
+    @foreach (var topic in Planner.Catalog.Where(t => Data.Topics.ContainsKey(t.Id)))
+    {
+        var state = Data.Topics[topic.Id];
+        <details>
+            <summary>@topic.Title @(state.Mastered ? "✓" : "")</summary>
+            @if (state.ReviewOn is { } review) { <p>مرور بعدی <bdi>@DateLabel(review)</bdi></p> }
+            @if (state.WeakSkills.Length > 0) { <p>نیاز به تمرین: @string.Join("، ", state.WeakSkills)</p> }
+            @foreach (var entry in state.Attempts.Select((attempt, index) => (attempt, index)).Reverse())
+            {
+                <div class="study-attempt">
+                    <p>@StageLabel(entry.attempt.Stage) · <bdi>@DateLabel(entry.attempt.Date)</bdi> · @entry.attempt.Score از ۱۰۰</p>
+                    @if (entry.attempt.Rubric is { } rubric)
+                    {
+                        <details>
+                            <summary>مرور پاسخ‌نامه</summary>
+                            @foreach (var item in rubric)
+                            {
+                                <h4>@item.Skill</h4>
+                                @if (item.Reference is { } reference)
+                                {
+                                    <p>پاسخ مرجع <LearningText Text="@reference" Inline="true" /></p>
+                                }
+                                <LearningText Text="@item.Feedback" />
+                            }
+                        </details>
+                    }
+                    @if (entry.attempt.AppealResult is { } result)
+                    {
+                        <p>دلیل بازبینی: @entry.attempt.Appeal</p>
+                        <p>نتیجهٔ بررسی دوباره: @result</p>
+                    }
+                    else if (appealTarget == (topic.Id, entry.index))
+                    {
+                        <label>دلیل درخواست <textarea @bind="appealReason" maxlength="500"></textarea></label>
+                        <button disabled="@Busy" @onclick="() => OnAppeal.InvokeAsync((topic, entry.index, appealReason))">ثبت درخواست</button>
+                    }
+                    else
+                    {
+                        <button disabled="@Busy" @onclick="() => OpenAppeal(topic.Id, entry.index)">درخواست بررسی دوباره</button>
+                    }
+                </div>
+            }
+        </details>
+    }
+</section>
+
+@code {
+    [Parameter, EditorRequired] public StudyProgress Data { get; set; } = null!;
+    [Parameter, EditorRequired] public StudyPlanner Planner { get; set; } = null!;
+    [Parameter] public DateOnly Today { get; set; }
+    [Parameter] public bool Busy { get; set; }
+    [Parameter, EditorRequired] public EventCallback<(StudyTopic Topic, int Index, string Reason)> OnAppeal { get; set; }
+
+    string appealReason = "";
+    (string, int) appealTarget;
+
+    void OpenAppeal(string id, int index)
+    {
+        appealTarget = (id, index);
+        appealReason = "";
+    }
+}

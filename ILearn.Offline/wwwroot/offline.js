@@ -155,7 +155,7 @@ window.ilearnOffline = (() => {
             (g.GroupCardOrder === undefined || list(g.GroupCardOrder, integer)) &&
             list(g.Undo, row => list(row, x => text(x, 300))) && list(g.PathUndo, row => list(row, integer)) && integer(g.Found) && integer(g.Removed);
         if (!map(s.Entries, e => object(e) && (e.ContentVersion === undefined || (integer(e.ContentVersion) && e.ContentVersion >= 0)) &&
-            integer(e.Step) && game(e.GameState) && text(e.Draft, 16000) && text(e.FullAnswer) && text(e.Feedback) && text(e.Source, 300) &&
+            (e.Step === undefined || integer(e.Step)) && (e.GameState === undefined || game(e.GameState)) && text(e.Draft, 16000) && text(e.FullAnswer) && text(e.Feedback) && text(e.Source, 300) &&
             list(e.Answers, x => text(x, 300)) && ['Complete', 'NeedsReview', 'FeedbackError'].every(key => typeof e[key] === 'boolean'))) invalid();
         return backup;
     }

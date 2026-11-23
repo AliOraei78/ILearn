@@ -1,0 +1,32 @@
+@implements IDisposable
+@inject TutorContextState Tutor
+
+<div class="game-shell">
+    <div class="game-body">
+        @if (Player is not null) { <WorkspaceNavigation AcademyView="@AcademyView" /> }
+        <div class="game-content">
+            @if (Player is not null)
+            {
+                <PlayerBar Player="Player" Xp="Xp" ShowTutor="@(ChatContext is not null)" Compact="CompactPlayer" />
+            }
+            @ChildContent
+        </div>
+    </div>
+</div>
+
+@code {
+    [Parameter] public Player? Player { get; set; }
+    [Parameter] public int Xp { get; set; }
+    [Parameter] public string? AcademyView { get; set; }
+    [Parameter] public bool CompactPlayer { get; set; }
+    [Parameter] public TutorContext? ChatContext { get; set; }
+    [Parameter, EditorRequired] public RenderFragment ChildContent { get; set; } = null!;
+
+    protected override void OnParametersSet()
+    {
+        if (Player is not null && ChatContext is { } context) Tutor.Set(this, context);
+        else Tutor.Clear(this);
+    }
+
+    public void Dispose() => Tutor.Clear(this);
+}

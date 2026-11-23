@@ -1,9 +1,9 @@
 using ILearn;
 using ILearn.Offline;
 using ILearn.Offline.Accounts;
-using ILearn.Offline.Learning;
+using ILearn.Offline.Curriculum;
 using ILearn.Offline.Reviewing;
-using ILearn.Infrastructure.Learning;
+using ILearn.Infrastructure.Curriculum;
 using ILearn.Presentation;
 using Microsoft.AspNetCore.Components.Web;
 using Microsoft.AspNetCore.Components.WebAssembly.Hosting;
@@ -15,6 +15,10 @@ builder.RootComponents.Add<HeadOutlet>("head::after");
 CurriculumSnapshot? curriculum = null;
 builder.Services.AddSingleton<ICurriculum>(_ => curriculum
     ?? throw new InvalidOperationException("Offline curriculum has not been loaded."));
+builder.Services.AddSingleton<IAcademyCatalog>(sp => sp.GetRequiredService<ICurriculum>());
+builder.Services.AddSingleton<ICodeRoomCatalog>(sp => sp.GetRequiredService<ICurriculum>());
+builder.Services.AddSingleton<IInterviewCatalog>(sp => sp.GetRequiredService<ICurriculum>());
+builder.Services.AddScoped<ExperienceCalculator>();
 builder.Services.AddScoped<OfflinePlayerRepository>();
 builder.Services.AddScoped<IPlayerRepository>(sp => sp.GetRequiredService<OfflinePlayerRepository>());
 builder.Services.AddScoped<ICurrentPlayer, OfflineCurrentPlayer>();

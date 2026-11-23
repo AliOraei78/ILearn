@@ -1,0 +1,132 @@
+@inject IAcademyCatalog Content
+
+<section class="work">
+    <h2>مسیرهای یادگیری</h2>
+    @if (FeaturedTopic is not null)
+    {
+        <p><a href="/study?section=paths">همهٔ مسیرها</a></p>
+    }
+    else
+    {
+        <div class="study-path-filters">
+            <label>موضوع
+                <select id="study-path-filter" value="@BrowsePath" @onchange="OnPathChanged">
+                    @foreach (var path in PathOptions)
+                    {
+                        <option value="@path">@Content.CourseTitle(path)</option>
+                    }
+                </select>
+            </label>
+            <label>بخش مسیر
+                <select id="study-phase-filter" @bind:get="BrowsePhase" @bind:set="BrowsePhaseChanged.InvokeAsync">
+                    <option value="-1">همهٔ بخش‌ها</option>
+                    @foreach (var phase in Phases)
+                    {
+                        <option value="@phase">@PhaseName(phase)</option>
+                    }
+                </select>
+            </label>
+            <label>عنوان یا شناسهٔ درس
+                <input id="study-topic-search" type="search" value="@TopicSearch" @oninput="OnSearchInput" />
+            </label>
+        </div>
+    }
+    @if (!BrowseTopics.Any())
+    {
+        <p>درسی با این فیلتر پیدا نشد.</p>
+    }
+    <ul class="study-list">
+        @foreach (var topic in BrowseTopics)
+        {
+            var state = Data.Topics.GetValueOrDefault(topic.Id);
+            var lesson = topic.Source;
+            <li @key="topic.Id" data-study-unit="@topic.Id">
+                <strong><bdi class="study-lesson-id">@lesson.Id</bdi> · @topic.Title</strong>
+                <span><LearningText Text="@topic.Goal" Inline="true" /></span>
+                <div><a href="@Chapter(lesson.Id)">متن درس، تمرین‌ها و کارگاه</a></div>
+                @if (!Planner.Unlocked(topic, Data))
+                {
+                    <span class="study-prerequisites">پیش‌نیاز:
+                        @foreach (var prerequisite in Planner.Catalog.Where(item => topic.Prerequisites.Contains(item.Id)))
+                        {
+                            <a href="@($"/study?section=paths&unit={prerequisite.Id}")">@prerequisite.Title</a>
+                        }
+                    </span>
+                }
+                else if (state?.Mastered == true)
+                {
+                    <span>✓ تسلط تأیید شده</span>
+                }
+                else if (Data.Settings?.Paths.Contains(topic.Path) != true)
+                {
+                    <a href="/study?section=settings">افزودن به برنامهٔ یادگیری</a>
+                }
+                else if (Planner.Next(topic, Data, Today) is not { } task)
+                {
+                    <span>نمونه‌های مستقل موجود برای این درس استفاده شده‌اند.</span>
+                }
+                else if (task.Stage == StudyStage.Lesson && state is not { Open: true } && task.LessonPosition == 0)
+                {
+                    <div class="toolbar">
+                        <button disabled="@Busy" @onclick="() => OnStart.InvokeAsync((topic, false))">شروع درس</button>
+                        @if (state is null)
+                        {
+                            <button disabled="@Busy" @onclick="() => OnStart.InvokeAsync((topic, true))">تعیین سطح بدون راهنما</button>
+                        }
+                    </div>
+                }
+                else
+                {
+                    <button disabled="@Busy" @onclick="() => OnStart.InvokeAsync((topic, false))">ادامهٔ @StageLabel(task.Stage)</button>
+                }
+            </li>
+        }
+    </ul>
+</section>
+
+@code {
+    [Parameter] public StudyTopic? FeaturedTopic { get; set; }
+    [Parameter, EditorRequired] public StudyProgress Data { get; set; } = null!;
+    [Parameter, EditorRequired] public StudyPlanner Planner { get; set; } = null!;
+    [Parameter, EditorRequired] public IReadOnlyList<string> PathOptions { get; set; } = [];
+    [Parameter] public string BrowsePath { get; set; } = "";
+    [Parameter] public EventCallback<string> BrowsePathChanged { get; set; }
+    [Parameter] public int BrowsePhase { get; set; } = -1;
+    [Parameter] public EventCallback<int> BrowsePhaseChanged { get; set; }
+    [Parameter] public string TopicSearch { get; set; } = "";
+    [Parameter] public EventCallback<string> TopicSearchChanged { get; set; }
+    [Parameter] public DateOnly Today { get; set; }
+    [Parameter] public bool Busy { get; set; }
+    [Parameter, EditorRequired] public EventCallback<(StudyTopic Topic, bool Placement)> OnStart { get; set; }
+
+    IEnumerable<StudyTopic> BrowseTopics => FeaturedTopic is { } featured
+        ? [featured]
+        : Planner.Catalog.Where(topic =>
+            topic.Path == BrowsePath &&
+            (BrowsePhase == -1 || TopicPhase(topic) == BrowsePhase) &&
+            (string.IsNullOrWhiteSpace(TopicSearch) ||
+             topic.Id.Contains(TopicSearch.Trim(), StringComparison.OrdinalIgnoreCase) ||
+             topic.Title.Contains(TopicSearch.Trim(), StringComparison.CurrentCultureIgnoreCase)));
+
+    int[] Phases => Planner.Catalog
+        .Where(topic => topic.Path == BrowsePath)
+        .Select(TopicPhase)
+        .Distinct()
+        .Order()
+        .ToArray();
+
+    static int TopicPhase(StudyTopic topic) => topic.Source.Phase;
+
+    string PhaseName(int phase) =>
+        Planner.Catalog.First(topic => topic.Path == BrowsePath && TopicPhase(topic) == phase).Source.PhaseTitle;
+
+    async Task OnPathChanged(ChangeEventArgs e)
+    {
+        await BrowsePathChanged.InvokeAsync(e.Value?.ToString() ?? PathOptions.FirstOrDefault() ?? "");
+        await BrowsePhaseChanged.InvokeAsync(-1);
+        await TopicSearchChanged.InvokeAsync("");
+    }
+
+    Task OnSearchInput(ChangeEventArgs e) =>
+        TopicSearchChanged.InvokeAsync(e.Value?.ToString() ?? "");
+}

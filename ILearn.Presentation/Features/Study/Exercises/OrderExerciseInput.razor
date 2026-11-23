@@ -1,0 +1,37 @@
+<fieldset disabled="@Disabled">
+    <legend>ترتیب گام‌ها یا قطعه‌ها</legend>
+    <p class="muted">با دکمه‌های بالا و پایین ترتیب درست را بچین.</p>
+    <ol class="order-list">
+        @for (var pos = 0; pos < Items.Length; pos++)
+        {
+            var position = pos;
+            var optionIndex = Items[pos];
+            <li class="order-item">
+                <span class="order-text"><LearningText Text="@Options[optionIndex]" Inline="true" /></span>
+                <span class="order-actions">
+                    <button type="button"
+                            disabled="@(Disabled || position == 0)"
+                            aria-label="@($"انتقال مورد {position + 1} به بالا")"
+                            @onclick="() => OnMove.InvokeAsync((position, -1))">↑</button>
+                    <button type="button"
+                            disabled="@(Disabled || position == Items.Length - 1)"
+                            aria-label="@($"انتقال مورد {position + 1} به پایین")"
+                            @onclick="() => OnMove.InvokeAsync((position, 1))">↓</button>
+                </span>
+            </li>
+        }
+    </ol>
+    @if (!Touched)
+    {
+        <button type="button" disabled="@Disabled" @onclick="OnConfirm">تأیید همین ترتیب</button>
+    }
+</fieldset>
+
+@code {
+    [Parameter, EditorRequired] public string[] Options { get; set; } = [];
+    [Parameter, EditorRequired] public int[] Items { get; set; } = [];
+    [Parameter] public bool Touched { get; set; }
+    [Parameter] public bool Disabled { get; set; }
+    [Parameter, EditorRequired] public EventCallback<(int Position, int Delta)> OnMove { get; set; }
+    [Parameter, EditorRequired] public EventCallback OnConfirm { get; set; }
+}

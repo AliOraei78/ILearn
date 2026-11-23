@@ -1,6 +1,6 @@
 # ILearn برای Android
 
-نسخهٔ ۱.۰.۲ نمایش فارسی و کد، انتخاب‌گرهای جست‌وجوپذیر، تمرین‌های مرحله‌ای و ارزیابی مطابق پاسخ مرجع را با وب مشترک دارد. محدودسازی شبکه و runtime وصله‌شدهٔ 10.0.14 حفظ شده‌اند. [گزارش امنیت وب و Android](../verification/security-delivery-2026-11-05.md).
+نسخهٔ ۱.۰.۲ نمایش فارسی و کد، انتخاب‌گرهای جست‌وجوپذیر، تمرین‌های مرحله‌ای و ارزیابی مطابق پاسخ مرجع را با وب مشترک دارد. محدودسازی شبکه و runtime وصله‌شدهٔ 10.0.14 حفظ شده‌اند. [راهنمای امنیت](../docs/SECURITY.md).
 
 پروفایل، درس‌ها، پاسخ‌های مرجع و پیشرفت روی دستگاه‌اند. ساخت پروفایل به ایمیل، حساب وب، سرور یا PostgreSQL نیاز ندارد. سیو اندروید از حساب وب مستقل است.
 
@@ -29,17 +29,13 @@
 ## بررسی
 
 ```powershell
-dotnet test ILearn.slnx --no-restore -m:1
+dotnet test ILearn.Tests/ILearn.Tests.csproj -m:1
 $env:ILEARN_OFFLINE_ROOT = (Resolve-Path artifacts/offline/wwwroot).Path
-node verification/curriculum-offline.cjs
-node verification/academy-layout.cjs
+node tests/e2e/curriculum-offline.cjs
+node tests/e2e/academy-layout.cjs
 ./ILearn.Android/build.ps1 -SkipPublish -Qa -Sdk "$env:LOCALAPPDATA/Android/Sdk"
 ```
 
-تست مرورگر به Playwright نیاز دارد. مسیر نصب را با `PLAYWRIGHT_MODULE` تعیین کن. تست نسخهٔ آفلاین ذخیرهٔ جلسه، پاسخ‌نامه، آزمون مستقل و ادامهٔ یادگیری در حالت قطع دسترسی به بستهٔ محتوا را بررسی می‌کند. آزمون `verification/android-flow.cjs` مربوط به رابط قدیمی است.
-
-تست اختیاری زنده با `node verification/android-live-ai.cjs --synthetic-free` انجام می‌شود. این آزمون به کلید تنظیم‌شدهٔ پروژه، اینترنت شبیه‌ساز QA و APK بازشده نیاز دارد. پیش از ارسال، محتوای تمرین با سؤال عمومی ساختگی جایگزین می‌شود؛ کلید چاپ نمی‌شود، سقف هزینه صفر است و پس از تست از شبیه‌ساز حذف می‌شود. پنج درخواست زندهٔ آخر همگی HTTP 200 و هزینهٔ صفر داشتند؛ پاسخ واقعی پس از پاک‌کردن کلید و قطع اینترنت هم در دسترس ماند.
-
-گزارش تحویل و محدودیت‌های آزمون در [android-delivery.md](../verification/android-delivery.md) ثبت می‌شوند.
+تست مرورگر به Playwright نیاز دارد. مسیر نصب را با `PLAYWRIGHT_MODULE` تعیین کن. تست نسخهٔ آفلاین ذخیرهٔ جلسه، پاسخ‌نامه، آزمون مستقل و ادامهٔ یادگیری در حالت قطع دسترسی به بستهٔ محتوا را بررسی می‌کند. اسکریپت `tests/e2e/security-android.cjs` بررسی امنیتی بستهٔ Android را اجرا می‌کند.
 
 مبنای میزبانی: [Blazor WebAssembly](https://learn.microsoft.com/en-us/aspnet/core/blazor/host-and-deploy/webassembly/?view=aspnetcore-10.0) و [بارگذاری محتوای داخل برنامه در Android](https://developer.android.com/develop/ui/views/layout/webapps/load-local-content).

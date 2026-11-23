@@ -1,0 +1,226 @@
+@implements IAsyncDisposable
+@inject TutorContextState Context
+@inject TutorChat Chat
+@inject LearningUiOptions Experience
+@inject NavigationManager Navigation
+@inject IJSRuntime JS
+@inject ILogger<TutorChatPanel> Logger
+
+@if (Context.Current is { } context)
+{
+    <dialog id="tutor-chat-panel" class="tutor-panel" aria-labelledby="tutor-chat-title"
+            @ref="dialog" @oncancel="Close" @oncancel:preventDefault>
+        <div class="tutor-heading">
+            <div>
+                <h2 id="tutor-chat-title" tabindex="-1" @ref="heading">مربی هوش مصنوعی</h2>
+                <p class="muted"><bdi>@context.Topic</bdi></p>
+            </div>
+            <button type="button" class="tutor-close" aria-label="بستن گفت‌وگو" @onclick="Close">×</button>
+        </div>
+        <div class="tutor-transcript" aria-label="تاریخچهٔ گفت‌وگو" role="region" tabindex="0" @ref="transcript">
+            @if (hasOlder)
+            {
+                <button class="tutor-older" type="button" disabled="@loading" @onclick="LoadOlder">پیام‌های قبلی</button>
+            }
+            @if (loaded && turns.Count == 0 && !expired)
+            {
+                <p class="tutor-empty muted">سؤال برنامه‌نویسی‌ات را بپرس یا برای این مرحله سرنخ بگیر.</p>
+                <p class="tutor-empty muted">با ارسال سؤال، موضوع مرحله و پیام‌های اخیر برای OpenRouter فرستاده می‌شوند.</p>
+            }
+            @foreach (var turn in turns)
+            {
+                <article class="tutor-turn" @key="turn.Id" id="@($"tutor-turn-{turn.Id}")">
+                    <div class="tutor-question">
+                        <small class="muted">تو · <bdi>@turn.Topic</bdi></small>
+                        <p dir="auto">@turn.Question</p>
+                    </div>
+                    <div class="tutor-reply">
+                        <small class="muted">مربی</small>
+                        <LearningText Text="@turn.Answer" />
+                    </div>
+                </article>
+            }
+        </div>
+        <div class="tutor-compose">
+            <span class="tutor-status" role="status">@status</span>
+            @if (error is not null)
+            {
+                <p class="tutor-error" role="alert">@error</p>
+            }
+            @if (expired)
+            {
+                <a href="@("/login?returnUrl=" + Uri.EscapeDataString(new Uri(Navigation.Uri).PathAndQuery))" data-enhance-nav="false">ورود دوباره به حساب</a>
+            }
+            else if (!loaded && !loading)
+            {
+                <button type="button" @onclick="() => LoadHistory(null)">تلاش دوباره</button>
+            }
+            @if (loaded && (!expired || draft.Length > 0))
+            {
+                <form @onsubmit="Send" @onsubmit:preventDefault>
+                    <label for="tutor-question">سؤال تو</label>
+                    <textarea id="tutor-question" rows="2" dir="auto" maxlength="@TutorChat.MaxQuestionLength"
+                              placeholder="مثلاً برای شروع این تمرین چه کار کنم؟"
+                              @bind="draft" @bind:event="oninput" readonly="@(sending || expired)"></textarea>
+                    @if (!expired)
+                    {
+                        <div class="tutor-actions">
+                            <button class="primary" type="submit" disabled="@(loading || string.IsNullOrWhiteSpace(draft))"
+                                    aria-disabled="@(sending ? "true" : "false")">ارسال سؤال</button>
+                            @if (Experience.LocalProfile)
+                            {
+                                <a href="/profile#ai-settings">تنظیمات هوش مصنوعی</a>
+                            }
+                        </div>
+                    }
+                </form>
+            }
+        </div>
+    </dialog>
+}
+
+@code {
+    readonly CancellationTokenSource lifetime = new();
+    readonly List<TutorTurn> turns = [];
+    ElementReference dialog, heading, transcript;
+    IJSObjectReference? scrollModule;
+    bool open, loading, loaded, sending, expired, hasOlder, disposed;
+    bool focusLauncher, focusHeading, scroll;
+    long? scrollBefore;
+    string draft = "", status = "";
+    string? error;
+
+    protected override void OnInitialized() => Context.Changed += ContextChanged;
+
+    void ContextChanged() => _ = InvokeAsync(async () =>
+    {
+        var opening = Context.IsOpen && !open;
+        var closing = !Context.IsOpen && open;
+        if (closing)
+        {
+            open = focusHeading = false;
+            focusLauncher = Context.Current is not null;
+        }
+        if (opening)
+        {
+            var loadingHistory = Open();
+            StateHasChanged();
+            await loadingHistory;
+        }
+        StateHasChanged();
+    });
+
+    async Task Open()
+    {
+        open = focusHeading = true;
+        if (!sending && !loading && !expired)
+            await LoadHistory(null);
+    }
+
+    void Close() => Context.Close();
+    Task LoadOlder() => LoadHistory(turns[0].Id);
+
+    async Task LoadHistory(long? before)
+    {
+        if (loading) return;
+        loading = true;
+        error = null;
+        status = "در حال خواندن تاریخچه…";
+        try
+        {
+            var history = await Chat.History(before, lifetime.Token);
+            if (before is null) turns.Clear();
+            turns.InsertRange(0, history.Turns);
+            loaded = true;
+            hasOlder = history.HasOlder;
+            scrollBefore = before;
+            scroll = true;
+            status = before is null ? "" : "پیام‌های قبلی بارگذاری شد.";
+        }
+        catch (UnauthorizedAccessException) { Expire(); }
+        catch (Exception ex)
+        {
+            if (disposed) return;
+            status = "";
+            error = "تاریخچه باز نشد. دوباره تلاش کن.";
+            Logger.LogWarning(ex, "Tutor history load failed");
+        }
+        finally { loading = false; }
+    }
+
+    async Task Send()
+    {
+        if (sending || loading || expired || !loaded || string.IsNullOrWhiteSpace(draft) || Context.Current is not { } context) return;
+        sending = true;
+        error = null;
+        status = "مربی در حال پاسخ دادن است…";
+        try
+        {
+            var turn = await Chat.Ask(context, draft, lifetime.Token);
+            turns.Add(turn);
+            draft = "";
+            status = "پاسخ مربی آماده است.";
+            scrollBefore = null;
+            scroll = true;
+        }
+        catch (UnauthorizedAccessException) { Expire(); }
+        catch (Exception ex)
+        {
+            if (disposed) return;
+            status = "";
+            error = Experience.LocalProfile
+                ? "پاسخ دریافت یا ذخیره نشد. اینترنت و کلید OpenRouter را بررسی کن و دوباره تلاش کن."
+                : "پاسخ دریافت یا ذخیره نشد. کمی صبر کن و دوباره تلاش کن.";
+            Logger.LogWarning(ex, "Tutor reply failed");
+        }
+        finally { sending = false; }
+    }
+
+    void Expire()
+    {
+        expired = true;
+        turns.Clear();
+        hasOlder = false;
+        status = "";
+        error = "نشست حسابت پایان یافته. اگر سؤالت ذخیره نشده، پیش از ورود دوباره آن را کپی کن.";
+    }
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (Context.Current is null) return;
+        if (!focusLauncher && !focusHeading && (!open || !scroll)) return;
+        try
+        {
+            scrollModule ??= await JS.InvokeAsync<IJSObjectReference>("import", "./_content/ILearn.Presentation/tutor-chat.js");
+            if (focusLauncher)
+            {
+                focusLauncher = false;
+                await scrollModule.InvokeVoidAsync("setOpen", dialog, false);
+                await Context.Launcher.FocusAsync(preventScroll: true);
+            }
+            if (!open || Context.Current is null) return;
+            if (focusHeading)
+            {
+                focusHeading = false;
+                await scrollModule.InvokeVoidAsync("setOpen", dialog, true);
+                await heading.FocusAsync(preventScroll: true);
+            }
+            if (scroll)
+            {
+                scroll = false;
+                await scrollModule.InvokeVoidAsync("showTurn", transcript, scrollBefore);
+            }
+        }
+        catch (JSDisconnectedException) { }
+    }
+
+    public async ValueTask DisposeAsync()
+    {
+        Context.Changed -= ContextChanged;
+        disposed = true;
+        lifetime.Cancel();
+        lifetime.Dispose();
+        try { if (scrollModule is not null) await scrollModule.DisposeAsync(); }
+        catch (JSDisconnectedException) { }
+    }
+}

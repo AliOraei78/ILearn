@@ -1,0 +1,81 @@
+@inject LearningUiOptions Experience
+@inject TutorContextState Tutor
+@inject NavigationManager Navigation
+@implements IDisposable
+@{ var rank = Levels.Rank(Xp); }
+@if (Experience.LocalProfile)
+{
+    <p class="offline-note">پروفایل و سیو محلی · هوش مصنوعی با اینترنت</p>
+}
+<section class="player-bar @(Compact ? "study-player-bar" : "")" aria-label="اطلاعات بازیکن">
+    <div class="player-bar-inner">
+        <div class="player-bar-account">
+            <div class="player-bar-character"><Avatar Id="@Player.Avatar" /></div>
+            <div class="player-bar-identity">
+                <strong><bdi>@Player.Name</bdi></strong>
+                @if (!Compact) { <span>سطح @Levels.Number(Xp) · @rank.Title</span> }
+            </div>
+        </div>
+        @if (!Compact)
+        {
+            <div class="player-bar-progress">
+                <label for="player-level-progress">تا «@rank.NextTitle» · @(rank.Target - rank.Earned) امتیاز باقی‌مانده</label>
+                <progress id="player-level-progress" value="@rank.Earned" max="@rank.Target"></progress>
+                <div class="player-bar-xp" role="status">@Xp امتیاز تجربه<span>@reward</span></div>
+            </div>
+        }
+        <div class="player-bar-actions">
+            @if (ShowTutor)
+            {
+                <button class="tutor-launcher" type="button" aria-label="گفت‌وگو با مربی هوش مصنوعی"
+                        aria-controls="tutor-chat-panel" aria-expanded="@(Tutor.IsOpen ? "true" : "false")"
+                        @onclick="() => Tutor.Toggle(launcher)" @ref="launcher"><PixelIcon Kind="chat" /></button>
+            }
+            <a class="button-link profile-link" href="@ProfileUrl"><PixelIcon />پروفایل من</a>
+            @if (!Experience.LocalProfile)
+            {
+                <form method="post" action="/auth/logout" data-enhance="false"><AntiforgeryToken /><button>خروج</button></form>
+            }
+        </div>
+    </div>
+</section>
+
+@code {
+    [Parameter, EditorRequired] public Player Player { get; set; } = null!;
+    [Parameter] public int Xp { get; set; }
+    [Parameter] public bool ShowTutor { get; set; }
+    [Parameter] public bool Compact { get; set; }
+
+    ElementReference launcher;
+    int? previousXp;
+    Guid previousPlayer;
+    string reward = "";
+
+    string ProfileUrl
+    {
+        get
+        {
+            var current = new Uri(Navigation.Uri);
+            return Experience.LocalProfile && current.AbsolutePath == "/lobby" && current.Query.Length > 0
+                ? "/profile?resume=" + Uri.EscapeDataString(current.Query[1..])
+                : "/profile";
+        }
+    }
+
+    protected override void OnInitialized() => Tutor.Changed += TutorChanged;
+    void TutorChanged() => _ = InvokeAsync(StateHasChanged);
+    public void Dispose() => Tutor.Changed -= TutorChanged;
+
+    protected override void OnParametersSet()
+    {
+        if (previousPlayer != Player.Id) { previousXp = null; reward = ""; }
+        if (previousXp is int previous && Xp > previous)
+        {
+            var title = Levels.Title(Xp);
+            reward = title == Levels.Title(previous) ? $" · {Xp - previous} امتیاز تازه" : $" · لقب تازه: {title}";
+        }
+        else if (previousXp is int earlier && Xp < earlier) reward = "";
+        previousXp = Xp;
+        previousPlayer = Player.Id;
+    }
+}

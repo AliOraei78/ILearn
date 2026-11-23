@@ -1,0 +1,200 @@
+@using System.Globalization
+@foreach (var item in Questions.Select((question, index) => (question, index)))
+{
+    var kind = item.question.EffectiveKind;
+    <fieldset class="study-question" disabled="@Disabled" data-question-kind="@kind">
+        <legend>@item.question.Skill</legend>
+        <div class="study-question-head">
+            <span class="exercise-kind-badge">@KindLabel(kind)</span>
+        </div>
+        <LearningText Text="@item.question.Prompt" />
+        @if (!string.IsNullOrWhiteSpace(item.question.Code) && kind != "bug-line")
+        {
+            <pre tabindex="0" dir="ltr"><code>@item.question.Code</code></pre>
+        }
+        @if (kind == "choice" && item.question.Options is { } options)
+        {
+            <div class="study-choices">
+                @foreach (var i in item.question.OptionOrder(PlayerId))
+                {
+                    var value = i.ToString(CultureInfo.InvariantCulture);
+                    <label class="study-choice">
+                        <input type="radio" name="@($"study-answer-{item.index}")" value="@value"
+                               checked="@(Answers[item.index] == value)" @onchange="() => Answers[item.index] = value" />
+                        <LearningText Text="@options[i]" Inline="true" />
+                    </label>
+                }
+            </div>
+        }
+        else if (kind == "multi-choice" && item.question.Options is { } mcOptions)
+        {
+            var selected = SelectedSet(Answers[item.index]);
+            <p class="muted">همهٔ گزینه‌های درست را انتخاب کن.</p>
+            <div class="study-choices">
+                @foreach (var i in item.question.OptionOrder(PlayerId))
+                {
+                    var value = i.ToString(CultureInfo.InvariantCulture);
+                    <label class="study-choice">
+                        <input type="checkbox" name="@($"study-answer-{item.index}")" value="@value"
+                               checked="@selected.Contains(value)" @onchange="() => ToggleChoice(item.index, value)" />
+                        <LearningText Text="@mcOptions[i]" Inline="true" />
+                    </label>
+                }
+            </div>
+        }
+        else if (kind == "bug-line")
+        {
+            var lines = item.question.CodeLines();
+            <p class="muted">روی سطری کلیک کن که اشکال دارد.</p>
+            <div class="bug-line-list" dir="ltr" role="radiogroup" aria-label="@item.question.Skill">
+                @for (var lineIndex = 0; lineIndex < lines.Length; lineIndex++)
+                {
+                    var lineNumber = (lineIndex + 1).ToString(CultureInfo.InvariantCulture);
+                    <label class="bug-line-row">
+                        <input type="radio" name="@($"study-answer-{item.index}")" value="@lineNumber"
+                               checked="@(Answers[item.index] == lineNumber)"
+                               @onchange="() => Answers[item.index] = lineNumber" />
+                        <span class="bug-line-num">@lineNumber</span>
+                        <code>@lines[lineIndex]</code>
+                    </label>
+                }
+            </div>
+        }
+        else if (kind == "order" && item.question.Options is { } orderOptions)
+        {
+            var currentOrder = EnsureOrder(item.index, item.question);
+            <p class="muted">با دکمه‌های بالا و پایین ترتیب درست را بچین.</p>
+            <ol class="order-list">
+                @for (var pos = 0; pos < currentOrder.Length; pos++)
+                {
+                    var position = pos;
+                    var optionIndex = currentOrder[pos];
+                    <li class="order-item">
+                        <span class="order-text"><LearningText Text="@orderOptions[optionIndex]" Inline="true" /></span>
+                        <span class="order-actions">
+                            <button type="button" disabled="@(Disabled || position == 0)"
+                                    aria-label="@($"انتقال مورد {position + 1} به بالا")"
+                                    @onclick="() => MoveOrder(item.index, item.question, position, -1)">↑</button>
+                            <button type="button" disabled="@(Disabled || position == currentOrder.Length - 1)"
+                                    aria-label="@($"انتقال مورد {position + 1} به پایین")"
+                                    @onclick="() => MoveOrder(item.index, item.question, position, 1)">↓</button>
+                        </span>
+                    </li>
+                }
+            </ol>
+            @if (string.IsNullOrWhiteSpace(Answers[item.index]))
+            {
+                <button type="button" disabled="@Disabled" @onclick="() => ConfirmOrder(item.index, item.question)">تأیید همین ترتیب</button>
+            }
+        }
+        else if (kind == "code-fix")
+        {
+            <label class="study-answer">
+                <span>کد یا عبارت اصلاح‌شده</span>
+                <textarea dir="ltr" rows="3" maxlength="400" autocomplete="off" spellcheck="false"
+                          placeholder="@(item.question.Placeholder ?? "عبارت یا خط اصلاح‌شده را بنویس")"
+                          @bind="Answers[item.index]" @bind:event="oninput"></textarea>
+            </label>
+        }
+        else if (kind is "code-blank" or "text")
+        {
+            var isText = kind == "text";
+            <label class="study-answer">
+                <span>پاسخ</span>
+                <input dir="@(isText ? "auto" : "ltr")" maxlength="400" autocomplete="off" spellcheck="false"
+                       placeholder="@(item.question.Placeholder ?? (isText ? "پاسخ کوتاه را بنویس" : "بخش جاافتاده را بنویس"))"
+                       @bind="Answers[item.index]" @bind:event="oninput" />
+            </label>
+        }
+        else
+        {
+            <label class="study-answer">
+                <span>پاسخ</span>
+                <input dir="ltr" maxlength="100" autocomplete="off"
+                       placeholder="@item.question.Placeholder"
+                       @bind="Answers[item.index]" @bind:event="oninput" />
+            </label>
+        }
+    </fieldset>
+}
+
+@code {
+    [Parameter, EditorRequired] public IReadOnlyList<StudyQuestion> Questions { get; set; } = [];
+    [Parameter, EditorRequired] public string[] Answers { get; set; } = [];
+    [Parameter] public Guid PlayerId { get; set; }
+    [Parameter] public bool Disabled { get; set; }
+
+    readonly Dictionary<int, int[]> orderBuffers = [];
+
+    protected override void OnParametersSet()
+    {
+        orderBuffers.Clear();
+        for (var i = 0; i < Questions.Count; i++)
+        {
+            var question = Questions[i];
+            if (question.EffectiveKind == "order" && question.Options is not null)
+                EnsureOrder(i, question);
+        }
+    }
+
+    int[] EnsureOrder(int questionIndex, StudyQuestion question)
+    {
+        if (orderBuffers.TryGetValue(questionIndex, out var cached) && cached.Length == question.Options!.Length)
+            return cached;
+
+        int[]? restored = null;
+        if (questionIndex < Answers.Length && !string.IsNullOrWhiteSpace(Answers[questionIndex]))
+        {
+            var parts = Answers[questionIndex].Split(',', StringSplitOptions.TrimEntries);
+            if (parts.Length == question.Options!.Length &&
+                parts.All(p => int.TryParse(p, NumberStyles.None, CultureInfo.InvariantCulture, out var idx) && idx < question.Options.Length))
+            {
+                var parsed = parts.Select(p => int.Parse(p, CultureInfo.InvariantCulture)).ToArray();
+                if (parsed.Distinct().Count() == parsed.Length) restored = parsed;
+            }
+        }
+        var result = restored ?? question.ItemOrder(PlayerId);
+        orderBuffers[questionIndex] = result;
+        return result;
+    }
+
+    void MoveOrder(int questionIndex, StudyQuestion question, int position, int delta)
+    {
+        var list = EnsureOrder(questionIndex, question);
+        var next = position + delta;
+        if (next < 0 || next >= list.Length) return;
+        (list[position], list[next]) = (list[next], list[position]);
+        Answers[questionIndex] = string.Join(",", list);
+    }
+
+    void ConfirmOrder(int questionIndex, StudyQuestion question)
+    {
+        var list = EnsureOrder(questionIndex, question);
+        Answers[questionIndex] = string.Join(",", list);
+    }
+
+    static HashSet<string> SelectedSet(string value) =>
+        string.IsNullOrWhiteSpace(value)
+            ? []
+            : value.Split(',', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries)
+                   .ToHashSet(StringComparer.Ordinal);
+
+    void ToggleChoice(int questionIndex, string key)
+    {
+        var set = SelectedSet(Answers[questionIndex]);
+        if (!set.Add(key)) set.Remove(key);
+        Answers[questionIndex] = string.Join(",", set.OrderBy(v => int.TryParse(v, out var n) ? n : int.MaxValue));
+    }
+
+    static string KindLabel(string kind) => kind switch
+    {
+        "multi-choice" => "چندانتخابی",
+        "bug-line" => "باگ‌یابی خط کد",
+        "order" => "مرتب‌سازی",
+        "code-blank" => "تکمیل کد",
+        "code-fix" => "تصحیح کد",
+        "text" => "پاسخ کوتاه",
+        "number" => "محاسبه / ردگیری",
+        _ => "چندگزینه‌ای"
+    };
+}

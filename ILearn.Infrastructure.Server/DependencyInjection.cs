@@ -1,4 +1,3 @@
-using ILearn.Application.Learning;
 using ILearn.Application.Reviewing;
 using ILearn.Infrastructure.Accounts;
 using Microsoft.Extensions.DependencyInjection;
@@ -17,18 +16,34 @@ public static class DependencyInjection
 
         services.AddSingleton(_ => NpgsqlDataSource.Create(configuration.GetConnectionString("ILearn")
             ?? "Host=localhost;Port=5441;Database=ilearn;Username=ilearn_app"));
+
+        services.AddAccountsModule();
+        services.AddCurriculumModule();
+        return services;
+    }
+
+    static IServiceCollection AddAccountsModule(this IServiceCollection services)
+    {
         services.AddSingleton<SchemaInitializer>();
         services.AddHostedService<CredentialCleanup>();
         services.AddSingleton<PostgresAccounts>();
-        services.AddSingleton<IAccounts>(provider => provider.GetRequiredService<PostgresAccounts>());
+        services.AddSingleton<IAccounts>(p => p.GetRequiredService<PostgresAccounts>());
         services.AddSingleton<IEmailSender, EmailSender>();
         services.AddSingleton<IEmailVerification, EmailVerification>();
         services.AddScoped<IPlayerRepository, PlayerRepository>();
         services.AddScoped<ITutorChatStore, TutorChatStore>();
+        return services;
+    }
+
+    static IServiceCollection AddCurriculumModule(this IServiceCollection services)
+    {
         services.AddSingleton<PostgresCurriculum>();
         services.AddSingleton<CurriculumRuntime>();
-        services.AddHostedService(provider => provider.GetRequiredService<CurriculumRuntime>());
-        services.AddScoped<ICurriculum>(provider => provider.GetRequiredService<CurriculumRuntime>().Content);
+        services.AddHostedService(p => p.GetRequiredService<CurriculumRuntime>());
+        services.AddScoped<ICurriculum>(p => p.GetRequiredService<CurriculumRuntime>().Content);
+        services.AddScoped<IAcademyCatalog>(p => p.GetRequiredService<ICurriculum>());
+        services.AddScoped<ICodeRoomCatalog>(p => p.GetRequiredService<ICurriculum>());
+        services.AddScoped<IInterviewCatalog>(p => p.GetRequiredService<ICurriculum>());
         return services;
     }
 }

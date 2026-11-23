@@ -1,0 +1,31 @@
+@page "/lobby"
+@attribute [Microsoft.AspNetCore.Authorization.Authorize]
+@inject IAcademyCatalog Content
+@inject NavigationManager Navigation
+
+@code {
+    [SupplyParameterFromQuery(Name = "lesson")] public string? Chapter { get; set; }
+    [SupplyParameterFromQuery(Name = "activity")] public string? Challenge { get; set; }
+    [SupplyParameterFromQuery(Name = "session")] public string? TeachingSession { get; set; }
+    [SupplyParameterFromQuery(Name = "subject")] public string? SubjectQuery { get; set; }
+
+    protected override void OnParametersSet()
+    {
+        var chapter = Content.Lessons.FirstOrDefault(item => string.Equals(item.Id, Chapter, StringComparison.OrdinalIgnoreCase));
+        if (chapter is null)
+        {
+            var course = Content.Courses.FirstOrDefault(item => item.Id == SubjectQuery);
+            Navigation.NavigateTo("/study?section=paths" + (course is null ? "" : "&course=" + Uri.EscapeDataString(course.Id)), replace: true);
+            return;
+        }
+
+        var resume = int.TryParse(TeachingSession, out var session) && session > 0 ? session - 1 : 0;
+        if (int.TryParse(Challenge, out var index) && index >= 0 && index < chapter.Activities.Count)
+        {
+            var id = chapter.Activities[index].Id;
+            var position = Array.FindIndex(chapter.Sessions, part => part.ActivityIds.Contains(id));
+            if (position >= 0) resume = chapter.GetSessionResumeIndex(position);
+        }
+        Navigation.NavigateTo($"/study?section=lesson&unit={Uri.EscapeDataString(chapter.Id)}&session={resume}", replace: true);
+    }
+}

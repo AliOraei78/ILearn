@@ -39,11 +39,3 @@ ILearn.Android/keys/
 __pycache__/
 .DS_Store
 Thumbs.db
-
-# Generated browser verification artifacts and local account cleanup.
-verification/*.png
-verification/*.jpg
-verification/*.json
-verification/android-*.xml
-verification/email-preview.html
-verification/cleanup-approved-accounts.sql

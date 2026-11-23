@@ -1,0 +1,156 @@
+@using System.Text.RegularExpressions
+@if (Inline)
+{
+    <span class="learning-text" dir="@Direction(Text)">@Content(Text)</span>
+}
+else
+{
+    <div class="learning-text" dir="@Direction(Text)">
+        @{ var position = 0; }
+        @foreach (Match block in Blocks.Matches(Text))
+        {
+            if (block.Index > position)
+            {
+                <span>@Content(Text[position..block.Index])</span>
+            }
+            if (block.Groups["code"].Success)
+            {
+                <figure class="learning-code">
+                    @if (CodeLabel(block.Groups["language"].Value.Trim()) is { } label)
+                    {
+                        <figcaption class="muted">@Content(label)</figcaption>
+                    }
+                    <pre tabindex="0" dir="ltr"><code>@block.Groups["code"].Value.TrimEnd()</code></pre>
+                </figure>
+            }
+            else
+            {
+                var rows = block.Value.TrimEnd().Split('\n')
+                    .Select(line => line.Trim()[1..^1].Split('|', StringSplitOptions.TrimEntries)).ToArray();
+                if (rows.All(row => row.Length == rows[0].Length))
+                {
+                    <div class="learning-table">
+                        <table>
+                            <thead>
+                                <tr>
+                                    @foreach (var cell in rows[0])
+                                    {
+                                        <th scope="col">@Content(cell)</th>
+                                    }
+                                </tr>
+                            </thead>
+                            <tbody>
+                                @foreach (var row in rows.Skip(2))
+                                {
+                                    <tr>
+                                        @foreach (var cell in row)
+                                        {
+                                            <td>@Content(cell)</td>
+                                        }
+                                    </tr>
+                                }
+                            </tbody>
+                        </table>
+                    </div>
+                }
+                else
+                {
+                    <span>@Content(block.Value)</span>
+                }
+            }
+            position = block.Index + block.Length;
+        }
+        @if (position < Text.Length)
+        {
+            <span>@Content(Text[position..])</span>
+        }
+    </div>
+}
+
+@code {
+    [Parameter] public string Text { get; set; } = "";
+    [Parameter] public bool Inline { get; set; }
+
+    static readonly Regex Blocks = new(
+        @"```(?<language>[^\r\n]*)\r?\n(?<code>[\s\S]*?)```|^\|[^\r\n]+\|\r?\n\|[ \t]*(?:-{3,}[ \t]*\|[ \t]*)+\r?\n(?:\|[^\r\n]+\|(?:\r?\n|$))+",
+        RegexOptions.Compiled | RegexOptions.Multiline);
+
+    public static string FirstCodeExcerpt(string text)
+    {
+        var first = Blocks.Matches(text).Cast<Match>()
+            .FirstOrDefault(match => match.Groups["code"].Success && match.Groups["language"].Value.Trim() != "output");
+        if (first is null) return "";
+        var lines = first.Groups["code"].Value.TrimEnd().Split('\n');
+        var excerpt = string.Join('\n', lines.Take(3).Select(line => line.TrimEnd('\r')));
+        return lines.Length > 3 ? excerpt + "\n…" : excerpt;
+    }
+
+    static string? CodeLabel(string language) => language switch
+    {
+        "csharp" or "cs-snippet" or "file-csharp" => "C#",
+        "output" => "خروجی",
+        "shell" => "ترمینال",
+        "powershell" => "PowerShell",
+        "xml" => "XML",
+        "json" => "JSON",
+        "sql" => "SQL",
+        "http" => "HTTP",
+        "ini" => "INI",
+        _ when language.StartsWith("csharp-error ", StringComparison.Ordinal) => "خطای کامپایل " + language["csharp-error ".Length..],
+        _ => null
+    };
+
+    static string Direction(string value) => value.Any(c => c is >= '\u0600' and <= '\u06ff') ? "rtl" : "ltr";
+
+    const string Word = "[A-Za-z0-9_]+";
+    const string StringLiteral = @"(?:(?:\$@|@\$|@)""(?:[^""\r\n]|"""")*""|\$?""(?:[^""\\\r\n]|\\[^\r\n])*"")";
+    const string CharacterLiteral = @"'(?:[^'\\\r\n]|\\.)+'";
+    const string Escape = @"\\(?:u[0-9a-fA-F]{4}|U[0-9a-fA-F]{8}|x[0-9a-fA-F]{1,4}|[pP]\{[A-Za-z0-9_]+\}|[0-9A-Za-z\\'""?])";
+    const string Parenthesized = $@"\((?:{StringLiteral}|{CharacterLiteral}|[^()'""\r\n\u0600-\u06ff]|\([^()\r\n\u0600-\u06ff]*\))*\)";
+    const string Bracketed = @"\[[^\]\r\n\u0600-\u06ff]*\]";
+    // Match the outer closing bracket only after any nested type arguments close.
+    const string TypeArguments = @"<(?:[A-Za-z0-9_.,?()\[\] \t]|(?<typeDepth><)|(?<-typeDepth>>))*(?(typeDepth)(?!))>";
+    const string CompoundOperator = @"(?:\?\?=?|&&|\|\||->>?|\#>>?|@>|<@|@@|::|<>|<<=?|>>=?|[<>!+*/%&|^=-]=|=>)";
+    const string Operand = $@"(?:(?:\+\+|--|[-+.!~#])?{Word}|{StringLiteral}|{CharacterLiteral}|{Bracketed}|{Parenthesized}(?:{Word}|{Parenthesized})?)";
+    const string PathSegment = @"(?:[A-Za-z0-9._~%\-]|\{[A-Za-z0-9_.:*?=\-]+\})+";
+    const string Route = $@"(?:\.{{1,2}})?/{PathSegment}(?:/{PathSegment})*/?(?:\?[A-Za-z0-9._~%=&+\-]+)?(?<!\.)";
+    const string WindowsPath = @"(?<![A-Za-z0-9_])(?:[A-Za-z]:\\+|\\\\[A-Za-z0-9._$-]+\\+)[A-Za-z0-9._$-]*(?:\\+[A-Za-z0-9._$-]+)*\\?";
+    const string HttpMethod = @"(?:GET|HEAD|POST|PUT|PATCH|DELETE|OPTIONS)";
+    const string Timestamp = @"[0-9]{4}-[0-9]{2}-[0-9]{2}[T ][0-9]{2}:[0-9]{2}(?::[0-9]{2}(?:\.[0-9]+)?)?(?:Z|[+-][0-9]{2}(?::?[0-9]{2})?)?";
+
+    static readonly Regex Latin = new($@"
+        `[^`\r\n]+` | [0-9۰-۹]+٪ |
+        https?://[A-Za-z0-9._:%/?#=&+~-]+[A-Za-z0-9_/%#] | (?<![A-Za-z0-9_])(?:{HttpMethod}[ \t]+)?{Route} | {Timestamp} | {WindowsPath} |
+        {Operand}(?:
+            \+\+ | -- | (?:[.#-]|\?\.|\\+){Word} | [ \t]*{Parenthesized}
+            | {TypeArguments} | {Bracketed} | [ \t]*\{{[^\r\n\u0600-\u06ff]*?\}}
+            | [ \t]*(?:{CompoundOperator}|[<>+*/%&|^=?:-])[ \t]*{Operand}
+            | [,;][ \t]*{Operand} | [+/#?!;] | [ \t]+(?!https?://|{HttpMethod}[ \t]+/){Word}
+        )* | {Escape} | \+\+ | -- | \?: | // | /\* | \*/ | {CompoundOperator}",
+        RegexOptions.Compiled | RegexOptions.IgnorePatternWhitespace);
+
+    // Native select options cannot contain <bdi>.
+    public static string Isolate(string value) =>
+        Latin.Replace(value, match => "\u2066" + FragmentText(match) + "\u2069");
+
+    static string FragmentText(Match match)
+    {
+        var text = match.Value.StartsWith('`') ? match.Value[1..^1] : match.Value;
+        return text.EndsWith('٪') ? string.Concat(text.Select(c => c is >= '0' and <= '9' ? (char)('۰' + c - '0') : c)) : text;
+    }
+
+    static RenderFragment Content(string value) => builder =>
+    {
+        var position = 0;
+        foreach (Match match in Latin.Matches(value))
+        {
+            builder.AddContent(0, value[position..match.Index]);
+            builder.OpenElement(1, "bdi");
+            builder.AddAttribute(2, "dir", "ltr");
+            builder.AddContent(3, FragmentText(match));
+            builder.CloseElement();
+            position = match.Index + match.Length;
+        }
+        builder.AddContent(4, value[position..]);
+    };
+}

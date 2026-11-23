@@ -38,6 +38,7 @@ public static class Services
         builder.Services.AddCascadingAuthenticationState();
         builder.Services.AddScoped<ICurrentPlayer, CurrentPlayer>();
         builder.Services.AddScoped<PlayerStore>();
+        builder.Services.AddScoped<ExperienceCalculator>();
         builder.Services.AddSingleton(new LearningUiOptions());
         builder.Services.AddScoped<WebReviewer>();
         builder.Services.AddScoped<IReviewer>(sp => sp.GetRequiredService<WebReviewer>());

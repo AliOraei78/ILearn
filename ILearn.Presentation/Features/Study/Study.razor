@@ -1,0 +1,97 @@
+@page "/study"
+@attribute [Microsoft.AspNetCore.Authorization.Authorize]
+<PageTitle>آموزشگاه و کارگاه | ILearn</PageTitle>
+<GameShell AcademyView="@view" Player="player" CompactPlayer="true">
+    <NavigationLock OnBeforeInternalNavigation="BeforeNavigation" ConfirmExternalNavigation="@(Current?.ActiveSince is not null)" />
+    <main class="study-main" aria-busy="@(busy ? "true" : "false")">
+        <header>
+            <h1>آموزشگاه و کارگاه</h1>
+            <AcademyNavigation Active="@view"
+                               ReturnToToday="@(view == "session" ? EventCallback.Factory.Create(this, () => Show("today")) : default)" />
+        </header>
+        @if (error is not null) { <p class="feedback error" role="alert">@error</p> }
+        @if (notice is not null) { <p class="feedback" role="status">@notice</p> }
+        <StudyReviewPanel Review="lastReview" />
+        @if (Data is null)
+        {
+            if (error is null) { <p role="status">برنامه در حال بارگذاری است…</p> }
+            else { <button disabled="@busy" @onclick="Load">تلاش دوباره</button> }
+        }
+        else if (view == "settings" || Data.Settings is null && view == "today")
+        {
+            <StudySettingsForm Saved="Data.Settings" Paths="PathOptions" Busy="busy" OnSave="SaveSettings" />
+        }
+        else if (Data.Settings is null && view is ("calendar" or "progress"))
+        {
+            <section class="work">
+                <h2>@(view == "calendar" ? "تقویم" : "پیشرفت و مرور")</h2>
+                <p>با ساخت برنامهٔ یادگیری، بودجهٔ روزانه و پیشرفتت اینجا نمایش داده می‌شود.</p>
+                <a class="button-link primary" href="/study?section=settings">ساخت برنامهٔ یادگیری</a>
+            </section>
+        }
+        else if (view == "calendar")
+        {
+            <StudyCalendar Data="Data" Catalog="Planner.Catalog" Today="today" Busy="busy" @bind-WeekOffset="calendarOffset"
+                           @bind-TodayMinutes="todayDraft" OnSaveOverride="SaveOverride" OnSettings='() => Show("settings")' />
+        }
+        else if (view == "lesson" && FeaturedTopic?.Source is { } preview)
+        {
+            var position = preview.GetSessionPosition(int.TryParse(PreviewSession, out var resumeIndex) ? resumeIndex : 0);
+            <StudyChapterPreview Lesson="preview" Position="position" />
+        }
+        else if (view == "paths")
+        {
+            <StudyPathsView FeaturedTopic="FeaturedTopic" Data="Data" Planner="Planner" PathOptions="PathOptions"
+                            @bind-BrowsePath="browsePath" @bind-BrowsePhase="browsePhase" @bind-TopicSearch="topicSearch"
+                            Today="today" Busy="busy" OnStart="@(args => Start(args.Topic, args.Placement))" />
+        }
+        else if (view == "progress")
+        {
+            <StudyProgressView Data="Data" Planner="Planner" Today="today" Busy="busy"
+                               OnAppeal="@(args => Appeal(args.Topic, args.Index, args.Reason))" />
+        }
+        else if (view == "session" && activeTopic is { } topic && Current is { } current)
+        {
+            <StudySessionView Topic="topic" Current="current" Planner="Planner" Questions="Questions" Answers="answers"
+                              PlayerId="player!.Id" Coach="@coach" Busy="busy" ShouldFocus="@focusSession"
+                              FocusHandled="() => focusSession = false" SaveGuided="SaveGuidedResponse"
+                              ChangeGuided="ChangeGuidedResponse" OnHint="Hint" OnAskCoach="AskCoach"
+                              OnSubmit="Submit" OnReturnToday='() => Show("today")' />
+        }
+        else
+        {
+            var plan = Plan;
+            <StudyToday Plan="plan" Progress="Data" PathChapters="@ChaptersNear(plan.FirstOrDefault()?.Topic)"
+                        DateLabel="@($"{DayName(today.DayOfWeek)}، {DateLabel(today)}")" Budget="@StudyPlanner.Budget(Data, today)"
+                        RemainingMinutes="@RemainingMinutes" Goal="@Data.Settings!.Goal" Busy="@busy"
+                        Begin="@(topic => Start(topic))" OpenCalendar='() => Show("calendar")' Lighten="TooHeavy" />
+            @if ((lighten ? StudyTime.LightenToday(Data, today, DateTimeOffset.UtcNow) : Time.Suggest(Data, today)) is { } suggestion)
+            {
+                <section class="work">
+                    <h3>پیشنهاد بودجه</h3>
+                    <p>@(suggestion.TodayOnly ? "بودجهٔ امروز را سبک‌تر کن." : "با توجه به عملکرد و بازخورد اخیر، بودجهٔ عادی را تغییر بده.") پیشنهاد @suggestion.Minutes دقیقه است.</p>
+                    <div class="toolbar">
+                        <button disabled="@busy" @onclick="() => AcceptSuggestion(suggestion)">اعمال @suggestion.Minutes دقیقه</button>
+                        <button disabled="@busy" @onclick="KeepBudget">حفظ زمان فعلی</button>
+                        @if (!suggestion.TodayOnly)
+                        {
+                            <button disabled="@busy" @onclick="() => Decide(StudyTimeDecision.RemindLater)">بعداً</button>
+                            <button disabled="@busy" @onclick="() => Decide(StudyTimeDecision.Disable)">توقف پیشنهادها</button>
+                        }
+                    </div>
+                </section>
+            }
+            <section class="work">
+                <h3>برنامه امروز چطور بود؟</h3>
+                <div class="toolbar">
+                    @foreach (var feeling in Enum.GetValues<StudyFeeling>())
+                    {
+                        <button disabled="@busy"
+                                aria-pressed="@(Data.Days.GetValueOrDefault(today)?.Feeling == feeling ? "true" : "false")"
+                                @onclick="() => Feel(feeling)">@FeelingLabel(feeling)</button>
+                    }
+                </div>
+            </section>
+        }
+    </main>
+</GameShell>

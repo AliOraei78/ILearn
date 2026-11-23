@@ -1,5 +1,5 @@
 using ILearn.Application.Accounts;
-using ILearn.Components.Learning;
+using ILearn.Shared;
 using ILearn.Domain.Accounts;
 using ILearn.Domain.Progress;
 using ILearn.Domain.Reviewing;

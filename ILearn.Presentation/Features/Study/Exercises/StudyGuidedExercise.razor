@@ -1,0 +1,248 @@
+@using System.Globalization
+@inject IAcademyCatalog Academy
+@inject IReviewer Reviewer
+
+<details class="study-question" data-activity-kind="@Activity.Kind">
+    <summary><LearningText Text="@Activity.Title" Inline="true" /> <span class="exercise-kind-badge">@KindLabel</span></summary>
+    <LearningText Text="@Activity.Prompt" />
+    @if (!string.IsNullOrWhiteSpace(Activity.Code) && Activity.Kind != "bug-line")
+    {
+        <pre tabindex="0" dir="ltr"><code>@Activity.Code</code></pre>
+    }
+
+    @if (Activity.Kind == "choice" && Activity.Options.Length > 0)
+    {
+        <ChoiceExerciseInput Activity="Activity" Selected="selected" Disabled="Disabled" OnToggle="SelectChoice" />
+    }
+    else if (Activity.Kind == "bug-line")
+    {
+        <BugLineExerciseInput ActivityId="@Activity.Id" Lines="CodeLines" Selected="selected" Disabled="Disabled" OnSelect="SelectSingle" />
+    }
+    else if (Activity.Kind == "order" && Activity.Options.Length > 0)
+    {
+        <OrderExerciseInput Options="Activity.Options" Items="orderItems" Touched="orderTouched" Disabled="Disabled"
+                            OnMove="MoveOrder" OnConfirm="ConfirmOrder" />
+    }
+    else if (Activity.Kind == "match" && Activity.Rows.Length > 0 && Activity.Options.Length > 0)
+    {
+        <MatchExerciseInput Activity="Activity" Values="matchValues" Disabled="Disabled" OnSelect="SelectMatch" />
+    }
+    else if (Activity.Kind == "fill-blank")
+    {
+        <FillBlankExerciseInput Draft="@draft" AnswerFormat="@Activity.AnswerFormat" Placeholder="@Activity.Placeholder"
+                                CodeAnswer="CodeAnswer" Disabled="Disabled" DraftChanged="UpdateDraft" />
+    }
+    else
+    {
+        <OpenResponseExerciseInput Activity="Activity" Draft="@draft" CodeAnswer="CodeAnswer" Disabled="Disabled"
+                                   DraftChanged="UpdateDraft" OnUseStarter="UseStarter" />
+    }
+
+    @if (!string.IsNullOrWhiteSpace(Activity.Hint))
+    {
+        <details><summary>راهنما</summary><LearningText Text="@Activity.Hint" /></details>
+    }
+
+    <div class="toolbar">
+        @if (Save is not null && !UsesChoices)
+        {
+            <button type="button" disabled="@(Disabled || !HasAnswer || !edited)" @onclick="() => Submit(false)">ذخیرهٔ پیش‌نویس</button>
+        }
+        <button type="button" disabled="@(Disabled || !HasAnswer)" @onclick="() => Submit(true)">@PrimaryActionLabel</button>
+        @if (CanUseAi)
+        {
+            <button type="button" disabled="@(Disabled || aiBusy || !HasAnswer)" @onclick="AskAi">
+                @(aiBusy ? "در حال بررسی…" : "بررسی پاسخ با هوش مصنوعی")
+            </button>
+        }
+    </div>
+
+    @if (aiFeedback is not null)
+    {
+        <div class="@(aiError ? "feedback error" : "feedback")" role="status"><LearningText Text="@aiFeedback" /></div>
+    }
+
+    @if (reviewed)
+    {
+        <GuidedAnswerReference Activity="Activity" Response="CurrentResponse(true)" Selected="selected" MatchValues="matchValues" />
+    }
+</details>
+
+@code {
+    [Parameter, EditorRequired] public Activity Activity { get; set; } = null!;
+    [Parameter] public Lesson? Lesson { get; set; }
+    [Parameter] public StudyGuidedResponse? Saved { get; set; }
+    [Parameter] public Func<StudyGuidedResponse, Task<bool>>? Save { get; set; }
+    [Parameter] public Action<StudyGuidedResponse>? Changed { get; set; }
+    [Parameter] public bool Disabled { get; set; }
+
+    string draft = "";
+    readonly HashSet<string> selected = new(StringComparer.Ordinal);
+    int[] orderItems = [];
+    string[] matchValues = [];
+    bool reviewed, edited, orderTouched, aiBusy, aiError;
+    string? aiFeedback;
+
+    bool UsesChoices => ActivityEvaluation.HasChoices(Activity);
+    bool CodeAnswer => Activity.AnswerFormat is "code" or "sql" or "http" || Activity.Kind is "workshop" or "repair";
+    bool CanUseAi => Activity.Kind is "explain" or "workshop" or "repair";
+    string[] CodeLines => string.IsNullOrEmpty(Activity.Code) ? [] : Activity.Code.Replace("\r\n", "\n").Split('\n');
+
+    bool HasAnswer => Activity.Kind switch
+    {
+        "choice" or "bug-line" => selected.Count > 0,
+        "order" => orderTouched,
+        "match" => matchValues.Length == Activity.Rows.Length && matchValues.All(v => !string.IsNullOrEmpty(v)),
+        _ => !string.IsNullOrWhiteSpace(draft)
+    };
+
+    string PrimaryActionLabel => Activity.Kind switch
+    {
+        "choice" => "بررسی انتخاب",
+        "bug-line" or "order" or "match" or "fill-blank" => "بررسی پاسخ",
+        _ => Save is null ? "مقایسه با پاسخ مرجع" : "ذخیره و دیدن پاسخ مرجع"
+    };
+
+    string KindLabel => Activity.Kind switch
+    {
+        "bug-line" => "باگ‌یابی",
+        "fill-blank" => "تکمیل پاسخ",
+        "order" => "مرتب‌سازی",
+        "match" => "تطبیق",
+        "repair" => "تصحیح کد",
+        "workshop" => "کارگاه",
+        "explain" => "تشریحی",
+        _ => Activity.Multiple ? "چندانتخابی" : "انتخابی"
+    };
+
+    protected override void OnInitialized()
+    {
+        if (Activity.Kind == "order" && Activity.Options.Length > 0)
+        {
+            var expected = Activity.Answers.Select(v => int.TryParse(v, out var i) ? i : 0).ToArray();
+            orderItems = ActivityEvaluation.OrderSeed(Activity.Options.Length, Guid.Empty, Activity.Id, expected);
+        }
+        if (Activity.Kind == "match" && Activity.Rows.Length > 0)
+            matchValues = new string[Activity.Rows.Length];
+
+        if (Saved is not { } response || response.ContentVersion != Activity.ContentVersion) return;
+
+        draft = response.Draft;
+        selected.UnionWith(response.Choices);
+        if (Activity.Kind == "order" && response.Choices.Length == Activity.Options.Length)
+        {
+            orderItems = response.Choices.Select(v => int.Parse(v, CultureInfo.InvariantCulture)).ToArray();
+            orderTouched = true;
+        }
+        else if (Activity.Kind == "match" && response.Choices.Length == Activity.Rows.Length)
+        {
+            foreach (var pair in response.Choices)
+                if (pair.Split(':') is [var rText, _] && int.TryParse(rText, out var r) && r >= 0 && r < matchValues.Length)
+                    matchValues[r] = pair;
+        }
+        reviewed = response.Checked;
+    }
+
+    StudyGuidedResponse CurrentResponse(bool check) => Activity.Kind switch
+    {
+        "order" => new("", orderItems.Select(i => i.ToString(CultureInfo.InvariantCulture)).ToArray(), check),
+        "match" => new("", [.. matchValues], check),
+        "choice" or "bug-line" => new("", [.. selected], check),
+        _ => new(draft, [], check)
+    };
+
+    void SelectChoice(string key)
+    {
+        if (!Activity.Multiple) selected.Clear();
+        if (!selected.Add(key)) selected.Remove(key);
+        Edited();
+    }
+
+    void SelectSingle(string key)
+    {
+        selected.Clear();
+        selected.Add(key);
+        Edited();
+    }
+
+    void MoveOrder((int Position, int Delta) move)
+    {
+        var next = move.Position + move.Delta;
+        if (next < 0 || next >= orderItems.Length) return;
+        (orderItems[move.Position], orderItems[next]) = (orderItems[next], orderItems[move.Position]);
+        orderTouched = true;
+        Edited();
+    }
+
+    void ConfirmOrder()
+    {
+        orderTouched = true;
+        Edited();
+    }
+
+    void SelectMatch((int Row, string Value) selection)
+    {
+        matchValues[selection.Row] = selection.Value;
+        Edited();
+    }
+
+    void UpdateDraft(string value)
+    {
+        draft = value;
+        Edited();
+    }
+
+    void UseStarter()
+    {
+        if (!string.IsNullOrWhiteSpace(draft) || string.IsNullOrWhiteSpace(Activity.Code)) return;
+        draft = Activity.Code;
+        Edited();
+    }
+
+    void Edited()
+    {
+        edited = true;
+        reviewed = false;
+        aiFeedback = null;
+        aiError = false;
+        if (!UsesChoices || HasAnswer)
+            Changed?.Invoke(CurrentResponse(false));
+    }
+
+    async Task Submit(bool check)
+    {
+        if (!HasAnswer || Disabled) return;
+        var response = CurrentResponse(check);
+        if (Save is not null && !await Save(response)) return;
+        reviewed = check;
+        edited = false;
+    }
+
+    async Task AskAi()
+    {
+        if (!CanUseAi || !HasAnswer || Disabled || aiBusy) return;
+        aiBusy = true;
+        aiFeedback = null;
+        aiError = false;
+        try
+        {
+            var response = CurrentResponse(true);
+            if (Save is not null) await Save(response);
+            var tech = Lesson is null ? "" : Academy.CourseTitle(Lesson.Subject);
+            var result = await Reviewer.Get(Activity, draft, CancellationToken.None, Lesson, tech, Activity.Kind);
+            aiFeedback = result.Feedback;
+            aiError = !result.sufficient;
+            reviewed = true;
+            edited = false;
+        }
+        catch (Exception)
+        {
+            aiFeedback = "بررسی آنلاین فعلاً در دسترس نیست؛ می‌توانی پاسخ خودت را با چک‌لیست معیار و پاسخ مرجع مقایسه کنی.";
+            aiError = true;
+        }
+        finally
+        {
+            aiBusy = false;
+        }
+    }
+}

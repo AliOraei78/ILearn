@@ -42,7 +42,6 @@ public sealed class StudyTopicProgress
     public int PracticeTries { get; set; }
     public int Help { get; set; }
     public int HintLevel { get; set; }
-    public int? PracticeVariation { get; set; }
     public bool AlternateGuidedPractice { get; set; }
     public DateOnly? ReviewOn { get; set; }
     public int ReviewStep { get; set; }
@@ -68,4 +67,5 @@ public sealed record StudyAttempt(StudyStage Stage, DateOnly Date, string[] Answ
     public bool Passed => WeakSkills.Length == 0;
 }
 
-public sealed record StudyRubricItem(string Skill, string Answer, string Feedback, string? Reference = null);
+public sealed record StudyRubricItem(string Skill, string Answer, string Feedback, string? Reference = null,
+    string? Kind = null, string[]? AcceptedAnswers = null, string? Mode = null);

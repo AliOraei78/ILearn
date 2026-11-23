@@ -1,0 +1,27 @@
+@if (Activity.Kind == "repair" && !string.IsNullOrWhiteSpace(Activity.Code))
+{
+    <div class="toolbar">
+        <button type="button"
+                disabled="@(Disabled || !string.IsNullOrWhiteSpace(Draft))"
+                @onclick="OnUseStarter">شروع از کد مسئله</button>
+    </div>
+}
+<label>
+    <span>@(CodeAnswer ? "کد راه‌حل" : "پاسخ تو")</span>
+    <textarea rows="@(Activity.Kind is "workshop" or "repair" ? 6 : 5)"
+              maxlength="16000"
+              dir="@(CodeAnswer ? "ltr" : "auto")"
+              placeholder="@Activity.Placeholder"
+              disabled="@Disabled"
+              value="@Draft"
+              @oninput="e => DraftChanged.InvokeAsync(e.Value?.ToString() ?? string.Empty)"></textarea>
+</label>
+
+@code {
+    [Parameter, EditorRequired] public Activity Activity { get; set; } = null!;
+    [Parameter] public string Draft { get; set; } = "";
+    [Parameter] public bool CodeAnswer { get; set; }
+    [Parameter] public bool Disabled { get; set; }
+    [Parameter, EditorRequired] public EventCallback<string> DraftChanged { get; set; }
+    [Parameter, EditorRequired] public EventCallback OnUseStarter { get; set; }
+}

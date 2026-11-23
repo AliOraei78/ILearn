@@ -55,6 +55,67 @@
 .study-choice:focus-within { outline: 2px solid var(--focus); outline-offset: 2px; }
 .study-choice .learning-text { white-space: pre-wrap; }
 
+.study-question-head { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-block-end: 6px; }
+.exercise-kind-badge {
+    display: inline-block;
+    padding: 2px 8px;
+    border-radius: var(--radius);
+    background: var(--selected);
+    border: 1px solid var(--control-line);
+    color: var(--muted);
+    font-size: .78rem;
+    font-weight: 600;
+}
+.bug-line-list {
+    display: grid;
+    gap: 4px;
+    padding: 8px;
+    border: 1px solid var(--control-line);
+    border-radius: var(--radius);
+    background: var(--inset);
+    overflow-x: auto;
+}
+.bug-line-row {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    min-height: 40px;
+    padding: 4px 8px;
+    border-radius: var(--radius);
+    cursor: pointer;
+    font-family: var(--code-font);
+    font-size: .88rem;
+}
+.bug-line-row:has(input:checked) { background: var(--selected); outline: 1px solid var(--accent); }
+.bug-line-row code { white-space: pre; }
+.bug-line-num { min-width: 1.6em; color: var(--muted); text-align: end; user-select: none; }
+.order-list { display: grid; gap: 8px; list-style: none; padding: 0; margin: 8px 0; }
+.order-item {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    padding: 8px 10px;
+    border: 1px solid var(--control-line);
+    border-radius: var(--radius);
+    background: var(--inset);
+}
+.order-text { min-width: 0; overflow-wrap: anywhere; }
+.order-actions { display: flex; gap: 6px; flex-shrink: 0; }
+.order-actions button { min-width: 40px; min-height: 40px; padding-inline: 10px; }
+.match-list { display: grid; gap: 10px; margin-block: 8px; }
+.match-row {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+    align-items: center;
+    gap: 8px 12px;
+    padding: 8px;
+    border: 1px solid var(--line);
+    border-radius: var(--radius);
+}
+.rubric-list { margin-block: 8px; padding-inline-start: 1.35rem; }
+.rubric-list li { margin-block: 4px; }
+
 .study-list, .study-calendar { list-style: none; padding: 0; }
 .study-list > li {
     display: grid;
@@ -184,6 +245,6 @@
 }
 
 @media (max-width: 720px) {
-    .study-next, .study-day-panels { grid-template-columns: minmax(0, 1fr); }
+    .study-next, .study-day-panels, .match-row { grid-template-columns: minmax(0, 1fr); }
     .study-folio { transform: none; box-shadow: none; }
 }

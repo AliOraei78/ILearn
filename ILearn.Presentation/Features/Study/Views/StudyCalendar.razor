@@ -1,0 +1,55 @@
+<section class="work">
+    <h2>تقویم</h2>
+    <div class="toolbar">
+        <button disabled="@Busy" @onclick="() => ChangeWeek(-7)">هفتهٔ قبل</button>
+        <button disabled="@(Busy || WeekOffset == 0)" @onclick="() => WeekOffsetChanged.InvokeAsync(0)">هفتهٔ جاری</button>
+        <button disabled="@Busy" @onclick="() => ChangeWeek(7)">هفتهٔ بعد</button>
+        <button disabled="@Busy" @onclick="OnSettings">تنظیمات بودجه و مسیرها</button>
+    </div>
+    <ul class="study-calendar">
+        @foreach (var date in CalendarDates)
+        {
+            <li aria-current="@(date == Today ? "date" : null)">
+                <strong>@DayName(date.DayOfWeek) <bdi>@DateLabel(date)</bdi></strong>
+                <span>@(date < Today ? (Data.Days.TryGetValue(date, out var day) ? $"{day.PlannedMinutes} دقیقه ثبت‌شده" : "بدون ثبت") : $"{StudyPlanner.Budget(Data, date)} دقیقه در دسترس")</span>
+                @foreach (var topic in Catalog.Where(t => Data.Topics.GetValueOrDefault(t.Id)?.ReviewOn == date))
+                {
+                    <span>مرور @topic.Title</span>
+                }
+            </li>
+        }
+    </ul>
+    <h3>تغییر زمان فقط برای امروز</h3>
+    <div class="study-fields study-budget">
+        <label for="study-today-minutes">دقیقه در دسترس</label>
+        <input id="study-today-minutes" type="number" min="0" max="1440" @bind:get="TodayMinutes" @bind:set="TodayMinutesChanged.InvokeAsync" />
+    </div>
+    <div class="toolbar">
+        <button disabled="@Busy" @onclick="() => OnSaveOverride.InvokeAsync(TodayMinutes)">ذخیرهٔ زمان امروز</button>
+        <button disabled="@(Busy || !Data.Overrides.ContainsKey(Today))" @onclick="() => OnSaveOverride.InvokeAsync(null)">بازگشت به بودجهٔ عادی</button>
+    </div>
+</section>
+
+@code {
+    [Parameter, EditorRequired] public StudyProgress Data { get; set; } = null!;
+    [Parameter, EditorRequired] public IReadOnlyList<StudyTopic> Catalog { get; set; } = [];
+    [Parameter] public DateOnly Today { get; set; }
+    [Parameter] public bool Busy { get; set; }
+    [Parameter] public int WeekOffset { get; set; }
+    [Parameter] public EventCallback<int> WeekOffsetChanged { get; set; }
+    [Parameter] public int TodayMinutes { get; set; }
+    [Parameter] public EventCallback<int> TodayMinutesChanged { get; set; }
+    [Parameter] public EventCallback<int?> OnSaveOverride { get; set; }
+    [Parameter] public EventCallback OnSettings { get; set; }
+
+    IEnumerable<DateOnly> CalendarDates
+    {
+        get
+        {
+            var saturday = Today.AddDays(-((int)Today.DayOfWeek + 1) % 7 + WeekOffset);
+            return Enumerable.Range(0, 7).Select(saturday.AddDays);
+        }
+    }
+
+    Task ChangeWeek(int days) => WeekOffsetChanged.InvokeAsync(WeekOffset + days);
+}

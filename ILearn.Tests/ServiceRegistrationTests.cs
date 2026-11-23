@@ -1,6 +1,3 @@
-using ILearn.Application.Accounts;
-using ILearn.Application.Learning;
-using ILearn.Application.Reviewing;
 using ILearn.Configuration;
 using ILearn.Presentation;
 using Microsoft.AspNetCore.Builder;
@@ -39,7 +36,13 @@ public sealed class ServiceRegistrationTests
         Assert.NotNull(services.GetRequiredService<TutorChat>());
         Assert.NotNull(services.GetRequiredService<PlayerStore>());
         Assert.False(services.GetRequiredService<LearningUiOptions>().LocalProfile);
-        Assert.NotNull(services.GetRequiredService<ILearn.Infrastructure.Learning.PostgresCurriculum>());
-        Assert.Equal(ServiceLifetime.Scoped, Assert.Single(builder.Services, descriptor => descriptor.ServiceType == typeof(ICurriculum)).Lifetime);
+        Assert.NotNull(services.GetRequiredService<PostgresCurriculum>());
+
+        Assert.Equal(ServiceLifetime.Scoped, Assert.Single(builder.Services, d => d.ServiceType == typeof(ExperienceCalculator)).Lifetime);
+
+        Assert.Equal(ServiceLifetime.Scoped, Assert.Single(builder.Services, d => d.ServiceType == typeof(ICurriculum)).Lifetime);
+        Assert.Equal(ServiceLifetime.Scoped, Assert.Single(builder.Services, d => d.ServiceType == typeof(IAcademyCatalog)).Lifetime);
+        Assert.Equal(ServiceLifetime.Scoped, Assert.Single(builder.Services, d => d.ServiceType == typeof(ICodeRoomCatalog)).Lifetime);
+        Assert.Equal(ServiceLifetime.Scoped, Assert.Single(builder.Services, d => d.ServiceType == typeof(IInterviewCatalog)).Lifetime);
     }
 }

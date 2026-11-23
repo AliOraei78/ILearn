@@ -1,0 +1,92 @@
+@{
+    var chapter = Topic.Source;
+    var task = Planner.Task(Topic, Current.Stage, Current.LessonPosition);
+    var hints = StudyHintProvider.Hints(Topic, Current);
+    var hasNextPart = Current.LessonPosition + 1 < chapter.Sessions.Length;
+}
+<section class="work study-session" aria-labelledby="study-session-title">
+    <h2 id="study-session-title" tabindex="-1" @ref="sessionHeading">@StageLabel(Current.Stage) · @Topic.Title</h2>
+    <p>@Topic.Goal</p>
+    <p class="muted">زمان پیشنهادی @task.Minutes دقیقه · @(Topic.Prerequisites.Length == 0 ? "سطح پایه" : $"پیش‌نیاز: {Prerequisites}")</p>
+    <p class="muted">اگر بعد از حدود @task.SuggestedMaximum دقیقه هنوز گیر کردی، می‌توانی کار را ذخیره کنی و بعداً برگردی.</p>
+    @if (Current.Stage == StudyStage.Lesson)
+    {
+        var position = Math.Clamp(Current.LessonPosition, 0, chapter.Sessions.Length - 1);
+        <StudyLessonPart @key="(chapter.Id, position)" Lesson="chapter" Position="position"
+                         Responses="Current.GuidedResponses" Save="SaveGuided" Changed="ChangeGuided" Busy="Busy" />
+    }
+    else
+    {
+        if (!StudyHintProvider.AllowsHelp(Current.Stage))
+        {
+            <p>برای قبولی باید هر دو مهارت را مستقل نشان بدهی. راهنمایی در این مرحله بسته است.</p>
+        }
+        if (Current.Stage == StudyStage.Recovery)
+        {
+            <p>این تمرین روی @string.Join(" و ", Current.WeakSkills) متمرکز است. پس از آن یک آزمون تازه داری.</p>
+        }
+        <StudyAssessmentQuestions Questions="Questions" Answers="Answers" PlayerId="PlayerId" Disabled="Busy" />
+        if (StudyHintProvider.AllowsHelp(Current.Stage))
+        {
+            if (Current.PracticeTries >= 2 || Current.HintLevel == 4)
+            {
+                <details open="@(Current.HintLevel == 4)">
+                    <summary>مرور توضیح و مثال حل‌شده</summary>
+                    <ul>
+                        @for (var index = 0; index < chapter.Sessions.Length; index++)
+                        {
+                            <li><a href="@Chapter(chapter.Id, chapter.GetSessionResumeIndex(index))"><LearningText Text="@chapter.Sessions[index].Title" Inline="true" /></a></li>
+                        }
+                    </ul>
+                </details>
+            }
+            <div class="toolbar">
+                <button disabled="@(Busy || Current.HintLevel >= hints.Length)" @onclick="OnHint">راهنمای بعدی</button>
+                <button disabled="@Busy" @onclick="OnAskCoach">راهنمای مفهومی با AI</button>
+            </div>
+            @if (Current.HintLevel > 0 && Current.HintLevel <= hints.Length)
+            {
+                <p class="feedback" role="status"><LearningText Text="@hints[Current.HintLevel - 1]" Inline="true" /></p>
+            }
+            @if (Coach is not null) { <LearningText Text="@Coach" /> }
+        }
+    }
+    <div class="toolbar">
+        <button type="button" class="primary" disabled="@Busy" @onclick="OnSubmit">
+            @(Current.Stage != StudyStage.Lesson ? "ثبت پاسخ" : hasNextPart ? "پایان این بخش" : "پایان آموزش")
+        </button>
+        <button type="button" disabled="@Busy" @onclick="OnReturnToday">ذخیره و ادامه در زمان دیگر</button>
+    </div>
+</section>
+
+@code {
+    [Parameter, EditorRequired] public StudyTopic Topic { get; set; } = null!;
+    [Parameter, EditorRequired] public StudyTopicProgress Current { get; set; } = null!;
+    [Parameter, EditorRequired] public StudyPlanner Planner { get; set; } = null!;
+    [Parameter, EditorRequired] public StudyQuestion[] Questions { get; set; } = [];
+    [Parameter, EditorRequired] public string[] Answers { get; set; } = [];
+    [Parameter, EditorRequired] public Guid PlayerId { get; set; }
+    [Parameter] public string? Coach { get; set; }
+    [Parameter] public bool Busy { get; set; }
+    [Parameter] public bool ShouldFocus { get; set; }
+    [Parameter] public EventCallback FocusHandled { get; set; }
+    [Parameter] public Func<string, StudyGuidedResponse, Task<bool>>? SaveGuided { get; set; }
+    [Parameter] public Action<string, StudyGuidedResponse>? ChangeGuided { get; set; }
+    [Parameter] public EventCallback OnHint { get; set; }
+    [Parameter] public EventCallback OnAskCoach { get; set; }
+    [Parameter] public EventCallback OnSubmit { get; set; }
+    [Parameter] public EventCallback OnReturnToday { get; set; }
+
+    ElementReference sessionHeading;
+
+    string Prerequisites => string.Join("، ", Planner.Catalog
+        .Where(item => Topic.Prerequisites.Contains(item.Id))
+        .Select(item => item.Title));
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (!ShouldFocus) return;
+        await FocusHandled.InvokeAsync();
+        await sessionHeading.FocusAsync();
+    }
+}

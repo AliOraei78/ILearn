@@ -1,5 +1,3 @@
-using ILearn.Application.Learning;
-
 namespace ILearn.Tests;
 
 public class StudyTimeTests

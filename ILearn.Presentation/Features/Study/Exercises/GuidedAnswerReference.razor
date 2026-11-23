@@ -1,0 +1,99 @@
+@using System.Globalization
+
+@{
+    var deterministic = ActivityEvaluation.IsDeterministicGuided(Activity);
+    var repairMatch = Activity.Kind == "repair" && ActivityEvaluation.Check(Activity, Response);
+    var correct = deterministic ? ActivityEvaluation.Check(Activity, Response) : repairMatch;
+}
+
+@if (deterministic || repairMatch)
+{
+    <p class="@(correct ? "feedback" : "feedback error")" role="status">
+        @StatusMessage(correct)
+    </p>
+}
+
+<details open="@correct">
+    <summary>پاسخ و معیار بررسی</summary>
+    @if (Activity.Kind == "choice" && Activity.Options.Length > 0)
+    {
+        <ul>@foreach (var answer in Activity.Answers) { <li><LearningText Text="@Activity.Options[int.Parse(answer, CultureInfo.InvariantCulture)]" Inline="true" /></li> }</ul>
+    }
+    else if (Activity.Kind == "order" && Activity.Options.Length > 0)
+    {
+        <ol>@foreach (var answer in Activity.Answers) { <li><LearningText Text="@Activity.Options[int.Parse(answer, CultureInfo.InvariantCulture)]" Inline="true" /></li> }</ol>
+    }
+    else if (Activity.Kind == "match" && Activity.Rows.Length > 0)
+    {
+        <ul>
+            @foreach (var pair in Activity.Answers)
+            {
+                var parts = pair.Split(':');
+                var r = int.Parse(parts[0], CultureInfo.InvariantCulture);
+                var o = int.Parse(parts[1], CultureInfo.InvariantCulture);
+                <li><LearningText Text="@Activity.Rows[r]" Inline="true" /> ← <LearningText Text="@Activity.Options[o]" Inline="true" /></li>
+            }
+        </ul>
+    }
+    else if (Activity.Kind == "bug-line" && Activity.Answers is [var lineKey])
+    {
+        <p>خط دارای اشکال: خط @lineKey</p>
+    }
+
+    @if (Activity.RubricCriteria.Length > 0)
+    {
+        <ul class="rubric-list">
+            @foreach (var criterion in Activity.RubricCriteria)
+            {
+                <li><LearningText Text="@criterion" Inline="true" /></li>
+            }
+        </ul>
+    }
+
+    <LearningText Text="@Activity.Solution" />
+    @if (!string.IsNullOrWhiteSpace(Activity.Explanation) && Activity.Explanation != Activity.Solution)
+    {
+        <LearningText Text="@Activity.Explanation" />
+    }
+    @if (!string.IsNullOrWhiteSpace(Activity.SolutionCode))
+    {
+        <pre tabindex="0" dir="ltr"><code>@Activity.SolutionCode</code></pre>
+    }
+    @foreach (var file in Activity.ReferenceFiles)
+    {
+        <h5><bdi>@file.Key</bdi></h5>
+        <pre tabindex="0" dir="ltr"><code>@file.Value</code></pre>
+    }
+</details>
+
+@code {
+    [Parameter, EditorRequired] public Activity Activity { get; set; } = null!;
+    [Parameter, EditorRequired] public StudyGuidedResponse Response { get; set; } = null!;
+    [Parameter, EditorRequired] public IReadOnlySet<string> Selected { get; set; } = null!;
+    [Parameter, EditorRequired] public string[] MatchValues { get; set; } = [];
+
+    string StatusMessage(bool correct)
+    {
+        if (correct)
+            return Activity.Kind == "repair"
+                ? "درست بود؛ کد اصلاح‌شده با نسخهٔ مرجع هم‌خوانی دارد."
+                : "درست بود.";
+
+        if (Activity.Kind == "choice" && Activity.OptionHints.Length > 0)
+        {
+            var hints = Selected
+                .Select(s => int.TryParse(s, out var idx) && idx >= 0 && idx < Activity.OptionHints.Length && !Activity.Answers.Contains(s)
+                    ? Activity.OptionHints[idx] : "")
+                .Where(h => !string.IsNullOrWhiteSpace(h))
+                .ToArray();
+            if (hints.Length > 0)
+                return "دوباره امتحان کن یا پاسخ را با معیار مقایسه کن. " + string.Join(" ", hints);
+        }
+        if (Activity.Kind == "match")
+        {
+            var matchedCount = MatchValues.Count(v => Activity.Answers.Contains(v));
+            return $"{matchedCount} از {Activity.Rows.Length} مورد درست تطبیق داده شده است. راهنما و دلیل هر ردیف را بررسی کن.";
+        }
+        return "دوباره امتحان کن یا پاسخ را با معیار مقایسه کن.";
+    }
+}

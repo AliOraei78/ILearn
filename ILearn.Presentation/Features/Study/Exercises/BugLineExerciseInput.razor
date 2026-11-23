@@ -1,0 +1,28 @@
+@using System.Globalization
+
+<fieldset disabled="@Disabled">
+    <legend>خط دارای اشکال را انتخاب کن</legend>
+    <div class="bug-line-list" dir="ltr">
+        @for (var lineIndex = 0; lineIndex < Lines.Length; lineIndex++)
+        {
+            var lineStr = (lineIndex + 1).ToString(CultureInfo.InvariantCulture);
+            <label class="bug-line-row">
+                <input type="radio"
+                       name="@($"guided-{ActivityId}")"
+                       value="@lineStr"
+                       checked="@Selected.Contains(lineStr)"
+                       @onchange="() => OnSelect.InvokeAsync(lineStr)" />
+                <span class="bug-line-num">@lineStr</span>
+                <code>@Lines[lineIndex]</code>
+            </label>
+        }
+    </div>
+</fieldset>
+
+@code {
+    [Parameter, EditorRequired] public string ActivityId { get; set; } = "";
+    [Parameter, EditorRequired] public string[] Lines { get; set; } = [];
+    [Parameter, EditorRequired] public IReadOnlySet<string> Selected { get; set; } = null!;
+    [Parameter] public bool Disabled { get; set; }
+    [Parameter, EditorRequired] public EventCallback<string> OnSelect { get; set; }
+}

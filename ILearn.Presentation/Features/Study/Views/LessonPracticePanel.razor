@@ -1,0 +1,37 @@
+@if (Part.Practice is not null || Part.ActivityIds.Length > 0)
+{
+    <section class="lesson-part-practice" aria-label="تمرین این بخش">
+        <h4>تمرین این بخش</h4>
+        @if (Save is null)
+        {
+            <p class="muted">تمرین آزاد است و در پیشرفت برنامه ثبت نمی‌شود.</p>
+        }
+        @foreach (var exercise in Exercises)
+        {
+            var id = exercise.Id;
+            <StudyGuidedExercise @key="(id, exercise.ContentVersion)" Activity="exercise" Lesson="Lesson" Saved="Responses?.GetValueOrDefault(id)" Disabled="Busy"
+                                 Save="@(Save is null ? null : response => Save(id, response))"
+                                 Changed="@(Changed is null ? null : response => Changed(id, response))" />
+        }
+    </section>
+}
+
+@code {
+    [Parameter, EditorRequired] public Lesson Lesson { get; set; } = null!;
+    [Parameter] public int Position { get; set; }
+    [Parameter] public bool Busy { get; set; }
+    [Parameter] public IReadOnlyDictionary<string, StudyGuidedResponse>? Responses { get; set; }
+    [Parameter] public Func<string, StudyGuidedResponse, Task<bool>>? Save { get; set; }
+    [Parameter] public Action<string, StudyGuidedResponse>? Changed { get; set; }
+
+    LessonSession Part => Lesson.Sessions[Position];
+
+    IEnumerable<Activity> Exercises
+    {
+        get
+        {
+            if (Part.Practice is { } practice) yield return practice.AsExercise(Lesson.GetSessionResumeIndex(Position));
+            foreach (var id in Part.ActivityIds) yield return Lesson.Activities.Single(activity => activity.Id == id);
+        }
+    }
+}
