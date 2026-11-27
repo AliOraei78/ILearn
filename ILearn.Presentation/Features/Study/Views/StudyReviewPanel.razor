@@ -1,5 +1,3 @@
-@using System.Globalization
-
 @if (Review is { } resultReview)
 {
     <section class="work" aria-labelledby="study-review-title">
@@ -30,26 +28,4 @@
 
 @code {
     [Parameter] public (StudyAttempt Attempt, StudyQuestion[] Questions)? Review { get; set; }
-
-    static string FormatReviewAnswer(StudyQuestion question, string given)
-    {
-        if (string.IsNullOrWhiteSpace(given)) return "—";
-        return question.EffectiveKind switch
-        {
-            "choice" when question.Options is { } options &&
-                          int.TryParse(given.Trim(), CultureInfo.InvariantCulture, out var idx) &&
-                          idx >= 0 && idx < options.Length
-                => options[idx],
-            "multi-choice" when question.Options is { } options => string.Join(" ، ",
-                given.Split(',', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries)
-                    .Select(p => int.TryParse(p, CultureInfo.InvariantCulture, out var idx) &&
-                                 idx >= 0 && idx < options.Length ? options[idx] : p)),
-            "order" when question.Options is { } options => string.Join(" ؛ سپس: ",
-                given.Split(',', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries)
-                    .Select((p, pos) =>
-                        $"{pos + 1}) {(int.TryParse(p, CultureInfo.InvariantCulture, out var idx) && idx >= 0 && idx < options.Length ? options[idx] : p)}")),
-            "bug-line" => $"خط {given.Trim()}",
-            _ => given
-        };
-    }
 }

@@ -1,7 +1,7 @@
 @using System.Globalization
 
 <fieldset disabled="@Disabled">
-    <legend>گزینه‌ها</legend>
+    <legend>@(Activity.Multiple ? "همهٔ گزینه‌های درست را انتخاب کن" : "یک گزینه انتخاب کن")</legend>
     <div class="study-choices">
         @foreach (var (option, index) in Activity.Options.Select((value, index) => (value, index)))
         {

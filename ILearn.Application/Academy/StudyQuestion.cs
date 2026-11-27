@@ -31,11 +31,12 @@ public sealed record StudyQuestion(string Skill, string Prompt, string Answer, s
     [JsonIgnore]
     public string EffectiveKind => Kind ?? (Options is not null ? "choice" : "number");
 
-    public IEnumerable<int> OptionOrder(Guid playerId)
+    public IEnumerable<int> OptionOrder(Guid playerId, int salt = 0)
     {
         if (Options is null) return [];
+        var saltPart = salt == 0 ? "" : $"/{salt}";
         var order = Enumerable.Range(0, Options.Length).OrderBy(index => Convert.ToHexString(
-            SHA256.HashData(Encoding.UTF8.GetBytes($"{playerId:N}/{index}/{Prompt}")))).ToArray();
+            SHA256.HashData(Encoding.UTF8.GetBytes($"{playerId:N}/{index}{saltPart}/{Prompt}")))).ToArray();
         if (EffectiveKind == "order" && order.Length > 1)
         {
             bool IsSolved(int[] candidate)
@@ -52,7 +53,7 @@ public sealed record StudyQuestion(string Skill, string Prompt, string Answer, s
         return order;
     }
 
-    public int[] ItemOrder(Guid playerId) => [.. OptionOrder(playerId)];
+    public int[] ItemOrder(Guid playerId, int salt = 0) => [.. OptionOrder(playerId, salt)];
 
     public string[] CodeLines() => string.IsNullOrEmpty(Code)
         ? []
@@ -61,7 +62,7 @@ public sealed record StudyQuestion(string Skill, string Prompt, string Answer, s
     public string TextMode(string? path = null) => EffectiveKind switch
     {
         "text" => "text",
-        "code-blank" or "code-fix" => path is Lesson.SqlSubject or Lesson.PostgreSqlSubject or Lesson.RestApiSubject
+        "code-blank" or "code-fix" => path is Lesson.SqlSubject or Lesson.PostgreSqlSubject or Lesson.SqlServerSubject or Lesson.RestApiSubject
             ? "sql"
             : "code",
         _ => "number"

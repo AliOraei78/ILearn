@@ -17,12 +17,17 @@ public class LearningTextTests
         Assert.Empty(LearningText.FirstCodeExcerpt("درس\n```output\n۳\n```"));
     }
 
-    static async Task<string> Render(string text)
+    static async Task<string> Render(string text, bool richMarkdown = false, Func<string, Task<bool>>? copyCode = null)
     {
         await using var services = new ServiceCollection().AddLogging().BuildServiceProvider();
         await using var renderer = new HtmlRenderer(services, services.GetRequiredService<ILoggerFactory>());
         return await renderer.Dispatcher.InvokeAsync(async () =>
-            (await renderer.RenderComponentAsync<LearningText>(ParameterView.FromDictionary(new Dictionary<string, object?> { ["Text"] = text }))).ToHtmlString());
+        {
+            var parameters = new Dictionary<string, object?> { ["Text"] = text };
+            if (richMarkdown) parameters["RichMarkdown"] = true;
+            if (copyCode is not null) parameters["CopyCode"] = copyCode;
+            return (await renderer.RenderComponentAsync<LearningText>(ParameterView.FromDictionary(parameters))).ToHtmlString();
+        });
     }
 
     [Fact]
@@ -147,5 +152,48 @@ public class LearningTextTests
         Assert.Contains("<td><bdi dir=\"ltr\">x = 2</bdi></td>", html);
         Assert.Contains("<figcaption class=\"muted\">خروجی</figcaption>", html);
         Assert.Contains("<pre tabindex=\"0\" dir=\"ltr\"><code>2</code></pre>", html);
+    }
+
+    [Fact]
+    public async Task RichMarkdownRendersStructureCodeAliasesCopyButtonsAndEncodesHtml()
+    {
+        const string markdown = """
+            ### عنوان مهم
+            این **نکتهٔ `Main`** است.
+            - مورد اول
+            - مورد دوم
+            1. گام یک
+            > نقل‌قول
+
+            ```cs
+            Console.WriteLine(1);
+            ```
+
+            ```bash
+            echo ok
+            ```
+
+            ```js
+            const x = 1;
+            ```
+            <img src=x onerror=alert(1)>
+            """;
+
+        var rawHtml = await Render(markdown, richMarkdown: true, copyCode: _ => Task.FromResult(true));
+        var html = WebUtility.HtmlDecode(rawHtml);
+        Assert.Contains("<p class=\"md-heading md-h3\">عنوان مهم</p>", html);
+        Assert.Contains("<strong>نکتهٔ <code class=\"inline-code\" dir=\"ltr\">Main</code></strong>", html);
+        Assert.Contains("<ul class=\"md-list\"><li>مورد اول</li><li>مورد دوم</li></ul>", html);
+        Assert.Contains("<ol class=\"md-list\"><li>گام یک</li></ol>", html);
+        Assert.Contains("<blockquote class=\"md-quote\">نقل‌قول</blockquote>", html);
+        Assert.Contains("<figcaption class=\"muted\"><bdi dir=\"ltr\">C#</bdi></figcaption>", html);
+        Assert.Contains("<figcaption class=\"muted\">ترمینال</figcaption>", html);
+        Assert.Contains("<figcaption class=\"muted\"><bdi dir=\"ltr\">JavaScript</bdi></figcaption>", html);
+        Assert.Contains("class=\"tutor-code-copy-btn\"", html);
+        Assert.DoesNotContain("<img", rawHtml);
+        Assert.Contains("&lt;", rawHtml);
+
+        var plainHtml = WebUtility.HtmlDecode(await Render("**bold** `code`", richMarkdown: false));
+        Assert.DoesNotContain("<strong>", plainHtml);
     }
 }

@@ -2,11 +2,51 @@ document.getElementById('offline-reload')?.addEventListener('click', () => locat
 window.ilearnOffline = (() => {
     let database;
     const open = () => database ||= new Promise((resolve, reject) => {
-        const request = indexedDB.open('ILearnOffline', 3);
+        const request = indexedDB.open('ILearnOffline', 4);
         request.onupgradeneeded = event => {
-            if (event.oldVersion === 0) request.result.createObjectStore('state');
-            if (event.oldVersion < 2) request.result.createObjectStore('tutorChat', { keyPath: 'id', autoIncrement: true });
-            if (event.oldVersion < 3) request.result.createObjectStore('curriculum');
+            const db = request.result;
+            const tx = request.transaction;
+            if (event.oldVersion === 0) db.createObjectStore('state');
+            if (event.oldVersion < 2) db.createObjectStore('tutorChat', { keyPath: 'id', autoIncrement: true });
+            if (event.oldVersion < 3) db.createObjectStore('curriculum');
+            if (event.oldVersion < 4) {
+                const threads = db.createObjectStore('tutorThreads', { keyPath: 'id' });
+                threads.createIndex('byUpdatedAt', 'updatedAt');
+                const chat = tx.objectStore('tutorChat');
+                if (!chat.indexNames.contains('byThread')) chat.createIndex('byThread', 'threadId');
+                const legacyId = '00000000-0000-4000-8000-000000000001';
+                const nowIso = new Date().toISOString();
+                let count = 0;
+                let lastTopic = '';
+                const cursorReq = chat.openCursor();
+                cursorReq.onsuccess = () => {
+                    const cursor = cursorReq.result;
+                    if (!cursor) {
+                        if (count > 0) {
+                            threads.put({
+                                id: legacyId,
+                                title: 'گفت‌وگوی پیشین',
+                                topic: lastTopic || 'مربی هوش مصنوعی',
+                                createdAt: nowIso,
+                                updatedAt: nowIso,
+                                turnCount: count
+                            });
+                        }
+                        return;
+                    }
+                    const value = cursor.value;
+                    if (!value.threadId) {
+                        count++;
+                        if (value.topic) lastTopic = value.topic;
+                        cursor.update({
+                            ...value,
+                            threadId: legacyId,
+                            createdAt: value.createdAt || nowIso
+                        });
+                    }
+                    cursor.continue();
+                };
+            }
         };
         request.onblocked = () => {
             database = undefined;
@@ -26,7 +66,8 @@ window.ilearnOffline = (() => {
             let result, failure;
             tx.oncomplete = () => resolve(result);
             tx.onabort = tx.onerror = () => reject(failure || new Error('ذخیره انجام نشد؛ فضای دستگاه را بررسی کن.'));
-            action(tx.objectStore(storeName), value => result = value, message => { failure = new Error(message); tx.abort(); });
+            const primaryStore = Array.isArray(storeName) ? tx.objectStore(storeName[0]) : tx.objectStore(storeName);
+            action(primaryStore, value => result = value, message => { failure = new Error(message); tx.abort(); }, tx);
         });
     }
     const read = key => transaction('readonly', (store, done) => {
@@ -75,6 +116,72 @@ window.ilearnOffline = (() => {
         const request = store.add({ topic, question, answer });
         request.onsuccess = () => done(request.result);
     }, 'tutorChat');
+    const listChatThreads = limit => transaction('readonly', (store, done) => {
+        const request = store.getAll();
+        request.onsuccess = () => {
+            const rows = (request.result || [])
+                .sort((a, b) => (b.updatedAt || '').localeCompare(a.updatedAt || '') || String(b.id).localeCompare(String(a.id)))
+                .slice(0, limit);
+            done(rows);
+        };
+    }, 'tutorThreads');
+    const getChatThread = threadId => transaction('readonly', (store, done) => {
+        const request = store.get(threadId);
+        request.onsuccess = () => done(request.result ?? null);
+    }, 'tutorThreads');
+    const createChatThread = (id, title, topic) => transaction('readwrite', (store, done) => {
+        const now = new Date().toISOString();
+        const thread = { id, title, topic, createdAt: now, updatedAt: now, turnCount: 0 };
+        const request = store.add(thread);
+        request.onsuccess = () => done(thread);
+    }, 'tutorThreads');
+    const renameChatThread = (threadId, title) => transaction('readwrite', (store, done) => {
+        const getReq = store.get(threadId);
+        getReq.onsuccess = () => {
+            if (!getReq.result) return done(false);
+            store.put({ ...getReq.result, title });
+            done(true);
+        };
+    }, 'tutorThreads');
+    const deleteChatThread = threadId => transaction('readwrite', (_, done, _abort, tx) => {
+        const threads = tx.objectStore('tutorThreads');
+        const chat = tx.objectStore('tutorChat');
+        const getReq = threads.get(threadId);
+        getReq.onsuccess = () => {
+            if (!getReq.result) return done(false);
+            threads.delete(threadId);
+            const cursorReq = chat.index('byThread').openCursor(IDBKeyRange.only(threadId));
+            cursorReq.onsuccess = () => {
+                const cursor = cursorReq.result;
+                if (!cursor) return done(true);
+                cursor.delete();
+                cursor.continue();
+            };
+        };
+    }, ['tutorThreads', 'tutorChat']);
+    const readThreadTurns = (threadId, before, count) => transaction('readonly', (store, done) => {
+        const request = store.index('byThread').getAll(IDBKeyRange.only(threadId));
+        request.onsuccess = () => {
+            const rows = (request.result || [])
+                .filter(item => before === null || item.id < before)
+                .sort((a, b) => b.id - a.id)
+                .slice(0, count);
+            done(rows);
+        };
+    }, 'tutorChat');
+    const appendThreadTurn = (threadId, topic, question, answer) => transaction('readwrite', (_, done, abort, tx) => {
+        const threads = tx.objectStore('tutorThreads');
+        const chat = tx.objectStore('tutorChat');
+        const getReq = threads.get(threadId);
+        getReq.onsuccess = () => {
+            const thread = getReq.result;
+            if (!thread) { abort('گفت‌وگو پیدا نشد.'); return; }
+            const now = new Date().toISOString();
+            threads.put({ ...thread, updatedAt: now, turnCount: (thread.turnCount || 0) + 1 });
+            const addReq = chat.add({ threadId, topic, question, answer, createdAt: now });
+            addReq.onsuccess = () => done({ id: addReq.result, createdAt: now });
+        };
+    }, ['tutorThreads', 'tutorChat']);
     const saveProgress = json => transaction('readwrite', (store, done, abort) => {
         const progress = JSON.parse(json);
         const request = store.get('progress');
@@ -180,12 +287,16 @@ window.ilearnOffline = (() => {
     }
     const apiKey = () => window.ILearnAndroid ? window.ILearnAndroid.getApiKey() : sessionStorage.getItem('ilearn-api-key') || '';
     function setApiKey(value) {
-        value = value.trim();
-        if (value && (!/^sk-or-[A-Za-z0-9_-]+$/.test(value) || value.length < 20 || value.length > 256)) throw new Error('کلید OpenRouter معتبر نیست.');
+        value = (value || '').trim();
+        if (value && (/[\r\n\0]/.test(value) || value.length < 8 || value.length > 512)) throw new Error('کلید API معتبر نیست.');
         if (window.ILearnAndroid) {
             if (!window.ILearnAndroid.setApiKey(value)) throw new Error('کلید در دستگاه ذخیره نشد؛ دوباره امتحان کن.');
         } else if (value) sessionStorage.setItem('ilearn-api-key', value);
         else sessionStorage.removeItem('ilearn-api-key');
     }
-    return { read, write, readCurriculum, writeCurriculum, fetchCurriculum, showCurriculumError, readChat, appendChat, saveProgress, exportBackup, restoreBackup, apiKey, setApiKey, hasApiKey: () => !!apiKey(), validateBackup: json => { validateBackup(json); } };
+    return {
+        read, write, readCurriculum, writeCurriculum, fetchCurriculum, showCurriculumError,
+        readChat, appendChat, listChatThreads, getChatThread, createChatThread, renameChatThread, deleteChatThread, readThreadTurns, appendThreadTurn,
+        saveProgress, exportBackup, restoreBackup, apiKey, setApiKey, hasApiKey: () => !!apiKey(), validateBackup: json => { validateBackup(json); }
+    };
 })();

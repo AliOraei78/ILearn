@@ -49,7 +49,9 @@ public class StudyFlowTests
     {
         var study = New(minutes);
         var plan = Planner.Plan(study, Date, Now);
-        Assert.InRange(plan.Sum(task => task.Minutes), 0, minutes);
+        if (minutes == 0) Assert.Empty(plan);
+        else if (minutes < 3) Assert.Equal([R001], plan.Select(task => task.Topic));
+        else Assert.InRange(plan.Sum(task => task.Minutes), 0, minutes);
         Assert.DoesNotContain(plan, task => task.Topic == R002 || task.Topic == R003);
         if (minutes >= 30) Assert.Equal([R001, Sql1], plan.Select(task => task.Topic));
     }
@@ -67,6 +69,8 @@ public class StudyFlowTests
         });
         Assert.Equal(Sql1, Assert.Single(Planner.Plan(data.Study, Date, Now)).Topic);
         StudyPlanner.Override(data.Study, Date, 8);
+        Assert.Equal(2, Planner.ProjectDay(data.Study, Date, Now).Count);
+        StudyPlanner.Override(data.Study, Date, 18);
         Assert.Equal([Sql1, R001], Planner.Plan(data.Study, Date, Now).Select(task => task.Topic));
 
         EndLesson(R001, data.Study);
@@ -216,6 +220,123 @@ public class StudyFlowTests
         Assert.False(state.Mastered);
         Assert.Null(state.ReviewOn);
         Assert.False(Planner.Unlocked(R003, study));
+    }
+
+    [Fact]
+    public void OpenSessionCanAlwaysResumeAfterShortOrPartialPauseWithinBudget()
+    {
+        // Case 1: 2-minute placement paused after 10 seconds on a 2-minute budget can still resume.
+        var placementStudy = New(2);
+        var placementState = Engine.Start(placementStudy, R001, Date, Now, placement: true);
+        StudySessionEngine.Pause(placementState, Now.AddSeconds(10));
+        Assert.Equal(1, StudyPlanner.RemainingMinutes(placementStudy, Date, Now.AddSeconds(10)));
+        var resumedPlacement = Engine.Start(placementStudy, R001, Date, Now.AddSeconds(15));
+        Assert.Equal(StudyStage.Placement, resumedPlacement.Stage);
+
+        // Case 2: Lesson part paused partway through on an exact-fit budget still fits and resumes.
+        var partMinutes = Planner.Task(R001, StudyStage.Lesson, 0).Minutes;
+        var lessonStudy = new StudyProgress();
+        Planner.Configure(lessonStudy, new() { DailyMinutes = partMinutes, Paths = [R001.Path] });
+        var lessonState = Engine.Start(lessonStudy, R001, Date, Now);
+        StudySessionEngine.Pause(lessonState, Now.AddSeconds(90));
+        var plan = Planner.Plan(lessonStudy, Date, Now.AddSeconds(95));
+        Assert.Single(plan);
+        Assert.Equal(R001, plan[0].Topic);
+        var resumedLesson = Engine.Start(lessonStudy, R001, Date, Now.AddSeconds(95));
+        Assert.Equal(StudyStage.Lesson, resumedLesson.Stage);
+
+        // Case 3: Pausing even after 60 real minutes on an exact-fit budget never locks out resuming or submitting.
+        StudySessionEngine.Pause(resumedLesson, Now.AddMinutes(60));
+        Assert.Single(Planner.Plan(lessonStudy, Date, Now.AddMinutes(61)));
+        var resumedAfterHour = Engine.Start(lessonStudy, R001, Date, Now.AddMinutes(61));
+        Assert.Equal(StudyStage.Lesson, resumedAfterHour.Stage);
+    }
+
+    [Fact]
+    public void ProjectDayFillsBudgetPriorityFirstAcrossChapterStepsAndPaths()
+    {
+        // Single path with 30-minute budget projects all R001 parts + Practice + Assessment (+ R002 part 1).
+        var single = new StudyProgress();
+        Planner.Configure(single, new() { DailyMinutes = 30, Paths = [Lesson.CSharpSubject] });
+        var singleSteps = Planner.ProjectDay(single, Date, Now);
+        Assert.True(singleSteps.Count >= R001.Source.Sessions.Length + 2);
+        Assert.True(singleSteps[0].ActionableNow);
+        Assert.Equal(R001, singleSteps[0].Task.Topic);
+        Assert.Contains(singleSteps, s => s.Task.Topic == R001 && s.Task.Stage == StudyStage.Practice);
+        Assert.Contains(singleSteps, s => s.Task.Topic == R001 && s.Task.Stage == StudyStage.Assessment);
+        Assert.InRange(singleSteps.Sum(s => s.Task.Minutes), 15, 30);
+
+        // Two paths with priority [sql-fundamentals, csharp] chains SQL001 first, then moves to R001.
+        var multi = new StudyProgress();
+        Planner.Configure(multi, new() { DailyMinutes = 30, Paths = [Lesson.SqlSubject, Lesson.CSharpSubject] });
+        var multiSteps = Planner.ProjectDay(multi, Date, Now);
+        var lastSqlIndex = multiSteps.ToList().FindLastIndex(s => s.Task.Topic == Sql1);
+        var firstCSharpIndex = multiSteps.ToList().FindIndex(s => s.Task.Topic == R001);
+        Assert.True(lastSqlIndex >= 0 && firstCSharpIndex > lastSqlIndex);
+        Assert.True(multiSteps[firstCSharpIndex].ActionableNow);
+    }
+
+    [Fact]
+    public void DiagnoseEmptyPlanExplainsBlockedCoursesSmallBudgetAndRestDay()
+    {
+        // PostgreSQL alone is blocked by SQL036 (sql-fundamentals).
+        var pgOnly = new StudyProgress();
+        Planner.Configure(pgOnly, new() { DailyMinutes = 30, Paths = [Lesson.PostgreSqlSubject] });
+        Assert.Empty(Planner.Plan(pgOnly, Date, Now));
+        var blockedDiag = Planner.DiagnoseEmptyPlan(pgOnly, Date, Now);
+        Assert.Equal(EmptyPlanReason.BlockedByPrerequisites, blockedDiag.Reason);
+        Assert.Contains(blockedDiag.BlockedCourses!, info => info.CourseId == Lesson.PostgreSqlSubject && info.RequiredCourseIds.Contains(Lesson.SqlSubject));
+
+        // Positive budget smaller than first task still guarantees minimum 1 actionable lesson.
+        var tinyBudget = New(2);
+        var tinyPlan = Planner.Plan(tinyBudget, Date, Now);
+        Assert.Single(tinyPlan);
+        Assert.Equal(R001, tinyPlan[0].Topic);
+        var tinyDiag = Planner.DiagnoseEmptyPlan(tinyBudget, Date, Now);
+        Assert.Equal(EmptyPlanReason.None, tinyDiag.Reason);
+        Assert.Equal(R001, tinyDiag.NextTask?.Topic);
+
+        // Rest day reports RestDay.
+        var restDay = New(0);
+        var restDiag = Planner.DiagnoseEmptyPlan(restDay, Date, Now);
+        Assert.Equal(EmptyPlanReason.RestDay, restDiag.Reason);
+    }
+
+    [Fact]
+    public void ChaptersNearTracksFrontierWhenPlanIsEmptyAndDirectOptionsWorkOutsideDailyPlan()
+    {
+        var packPath = Path.GetFullPath(Path.Combine(AppContext.BaseDirectory, "../../../../artifacts/curriculum-study.pack"));
+        var pack = CurriculumSnapshot.ReadPack(File.ReadAllBytes(packPath));
+        var realTopics = StudyCatalog.FromCurriculum(pack);
+        var realPlanner = new StudyPlanner(realTopics);
+
+        var study = new StudyProgress();
+        realPlanner.Configure(study, new() { DailyMinutes = 0, Paths = [Lesson.CSharpSubject] });
+        foreach (var chapter in realTopics.Where(t => t.Path == Lesson.CSharpSubject).Take(10))
+            study.Topics[chapter.Id] = new() { Mastered = true };
+
+        var frontier = realPlanner.ChaptersNear(study, focus: null);
+        Assert.DoesNotContain(frontier, t => t.Id == "R001");
+        Assert.Contains(frontier, t => t.Id == "R011");
+
+        // Starting an unlocked chapter outside active paths & outside budget works with explicit StudyStartOptions.
+        var fixtureStudy = new StudyProgress();
+        Planner.Configure(fixtureStudy, new() { DailyMinutes = 0, Paths = [Lesson.CSharpSubject] });
+        var sqlState = Engine.Start(fixtureStudy, Sql1, Date, Now, new StudyStartOptions(
+            AllowOutsideBudget: true,
+            AllowOutsideActivePaths: true,
+            LessonPosition: 1));
+        Assert.Equal(StudyStage.Lesson, sqlState.Stage);
+        Assert.Equal(1, sqlState.LessonPosition);
+
+        // Opening a lesson without taking an assessment still allows switching to Placement.
+        StudySessionEngine.Pause(sqlState, Now);
+        Assert.True(Engine.CanStartPlacement(Sql1, fixtureStudy, Date));
+        var placement = Engine.Start(fixtureStudy, Sql1, Date, Now, new StudyStartOptions(
+            Placement: true,
+            AllowOutsideBudget: true,
+            AllowOutsideActivePaths: true));
+        Assert.Equal(StudyStage.Placement, placement.Stage);
     }
 
     static StudyProgress New(int minutes = 30)

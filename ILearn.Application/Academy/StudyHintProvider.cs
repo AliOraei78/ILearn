@@ -7,7 +7,12 @@ public static class StudyHintProvider
     public static string[] Hints(StudyTopic topic, StudyTopicProgress state)
     {
         if (!AllowsHelp(state.Stage)) return [];
-        var questions = StudySessionEngine.Questions(topic, state);
+        return HintsFor(StudySessionEngine.Questions(topic, state));
+    }
+
+    public static string[] HintsFor(StudyQuestion[] questions)
+    {
+        if (questions.Length == 0) return [];
         var skills = string.Join(" و ", questions.Select(question => question.Skill));
         var kinds = questions.Select(q => q.EffectiveKind).ToHashSet(StringComparer.Ordinal);
         var step2 = kinds.Contains("bug-line")

@@ -7,11 +7,11 @@
     </div>
 }
 <label>
-    <span>@(CodeAnswer ? "کد راه‌حل" : "پاسخ تو")</span>
+    <span>@FieldLabel</span>
     <textarea rows="@(Activity.Kind is "workshop" or "repair" ? 6 : 5)"
               maxlength="16000"
               dir="@(CodeAnswer ? "ltr" : "auto")"
-              placeholder="@Activity.Placeholder"
+              placeholder="@EffectivePlaceholder"
               disabled="@Disabled"
               value="@Draft"
               @oninput="e => DraftChanged.InvokeAsync(e.Value?.ToString() ?? string.Empty)"></textarea>
@@ -24,4 +24,20 @@
     [Parameter] public bool Disabled { get; set; }
     [Parameter, EditorRequired] public EventCallback<string> DraftChanged { get; set; }
     [Parameter, EditorRequired] public EventCallback OnUseStarter { get; set; }
+
+    string FieldLabel => Activity.Kind == "repair"
+        ? "کد اصلاح‌شده"
+        : CodeAnswer
+            ? "کد راه‌حل"
+            : "پاسخ تو";
+
+    string EffectivePlaceholder => !string.IsNullOrWhiteSpace(Activity.Placeholder)
+        ? Activity.Placeholder
+        : Activity.Kind switch
+        {
+            "repair" when !string.IsNullOrWhiteSpace(Activity.Code) => "کل کد اصلاح‌شده را اینجا بنویس (یا ابتدا روی «شروع از کد مسئله» کلیک کن)",
+            "repair" => "کل کد اصلاح‌شده را اینجا بنویس",
+            "workshop" => "کد یا دستور کامل خواسته‌شده را مطابق صورت تمرین اینجا بنویس",
+            _ => "پاسخ تشریحی خود را با پوشش همهٔ موارد خواسته‌شده اینجا بنویس"
+        };
 }

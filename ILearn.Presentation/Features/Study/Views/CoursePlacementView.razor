@@ -1,0 +1,158 @@
+@inject IAcademyCatalog Content
+
+@{
+    var questions = Course.PlacementQuestions ?? [];
+}
+
+<section class="work placement-card" aria-labelledby="course-placement-title">
+    <div class="study-day-heading">
+        <div>
+            <p class="muted">ارزیابی آغاز دوره · مسیر سریع بازار کار</p>
+            <h2 id="course-placement-title">تعیین سطح پیش از شروع: <LearningText Text="@Course.DisplayTitle" Inline="true" /></h2>
+        </div>
+        <bdi class="study-lesson-id">@questions.Length سؤال</bdi>
+    </div>
+
+    <p>
+        پیش از ورود به اولین جلسهٔ مصاحبه‌ای، این آزمون کوتاه سطح پایهٔ تو را می‌سنجد: اگر امتیاز کمتر از <strong>۷۰٪</strong> باشد، ابتدا جلسهٔ <strong>بیگ‌پیکچر و مقدمات ضروری</strong> باز می‌شود؛ در غیر این صورت مستقیم وارد مباحث مصاحبه‌ای می‌شوی و مباحث قوی‌ترت روی حالت <strong>مرور سریع</strong> قرار می‌گیرند.
+    </p>
+
+    @if (ExistingResult is { } result && !retakeMode)
+    {
+        <div class="placement-result-box" role="status">
+            <div class="study-day-heading">
+                <h3>نتیجهٔ تعیین سطح ثبت‌شده: @PersianDates.ToPersianDigits(result.Score)٪ (@PersianDates.ToPersianDigits(result.CorrectCount) از @PersianDates.ToPersianDigits(result.TotalCount) پاسخ درست)</h3>
+                <span class="exercise-status-badge @(result.NeedsFoundationPrimer ? null : "is-done")">
+                    @(result.NeedsFoundationPrimer ? "مقدمات و بیگ‌پیکچر فعال شد" : "آمادهٔ مباحث مصاحبه‌ای ✓")
+                </span>
+            </div>
+            @if (result.NeedsFoundationPrimer)
+            {
+                <p>برای اینکه در سؤالات مصاحبه‌ای پایهٔ محکم داشته باشی، جلسهٔ <strong>بیگ‌پیکچر و مقدمات ضروری</strong> در ابتدای برنامه‌ات فعال شد.</p>
+            }
+            else
+            {
+                <p>پایهٔ خوبی در این فناوری داری؛ جلسهٔ مقدمات به‌صورت خودکار رد شد تا وقتت صرف عمق مباحث مصاحبه شود.</p>
+            }
+            @if (result.RecommendedNewTopics.Length > 0)
+            {
+                <p class="muted"><strong>موضوعات پیشنهادی برای یادگیری کامل (جدید):</strong> @string.Join("، ", result.RecommendedNewTopics)</p>
+            }
+            @if (result.RecommendedReviewTopics.Length > 0)
+            {
+                <p class="muted"><strong>موضوعات پیشنهادی روی حالت مرور سریع:</strong> @string.Join("، ", result.RecommendedReviewTopics)</p>
+            }
+            <div class="toolbar">
+                @if (OnContinueStudy.HasDelegate)
+                {
+                    <button type="button" class="primary" disabled="@Busy" @onclick="OnContinueStudy">ادامه به برنامهٔ امروز و اولین درس</button>
+                }
+                <button type="button" disabled="@Busy" @onclick="StartRetake">تعیین سطح مجدد</button>
+                @if (OnBrowseReference.HasDelegate)
+                {
+                    <button type="button" disabled="@Busy" @onclick="OnBrowseReference">مرجع کامل (Reference)</button>
+                }
+            </div>
+        </div>
+    }
+    else if (questions.Length > 0)
+    {
+        @if (!string.IsNullOrWhiteSpace(validationError))
+        {
+            <p class="feedback error" role="alert">@validationError</p>
+        }
+
+        <div class="placement-questions">
+            @for (var i = 0; i < questions.Length; i++)
+            {
+                var qIndex = i;
+                var q = questions[qIndex];
+                <fieldset class="study-question placement-question" disabled="@Busy">
+                    <legend><span class="exercise-kind-badge">@q.Skill</span> · سؤال @PersianDates.ToPersianDigits(qIndex + 1) از @PersianDates.ToPersianDigits(questions.Length)</legend>
+                    <LearningText Text="@q.Prompt" />
+                    @if (!string.IsNullOrWhiteSpace(q.Code))
+                    {
+                        <pre dir="ltr" tabindex="0"><code>@q.Code</code></pre>
+                    }
+                    <div class="study-choices" role="radiogroup" aria-label="@($"سؤال {qIndex + 1}")">
+                        @for (var optIdx = 0; optIdx < q.Options.Length; optIdx++)
+                        {
+                            var optionIndex = optIdx;
+                            var chosen = selected[qIndex] == optionIndex;
+                            <label class="study-choice">
+                                <input type="radio"
+                                       name="@($"placement-q-{Course.Id}-{qIndex}")"
+                                       value="@optionIndex"
+                                       checked="@chosen"
+                                       @onchange="() => selected[qIndex] = optionIndex" />
+                                <span><LearningText Text="@q.Options[optionIndex]" Inline="true" /></span>
+                            </label>
+                        }
+                    </div>
+                </fieldset>
+            }
+        </div>
+
+        <div class="toolbar">
+            <button type="button" class="primary" disabled="@Busy" @onclick="SubmitAnswers">ثبت تعیین سطح و چیدمان مسیر</button>
+            @if (ExistingResult is not null)
+            {
+                <button type="button" disabled="@Busy" @onclick="() => retakeMode = false">انصراف</button>
+            }
+            @if (OnBrowseReference.HasDelegate)
+            {
+                <button type="button" disabled="@Busy" @onclick="OnBrowseReference">مشاهدهٔ مرجع کامل (Reference)</button>
+            }
+        </div>
+    }
+    else
+    {
+        <p class="muted">برای این دوره آزمون تعیین سطح تعریف نشده است.</p>
+    }
+</section>
+
+@code {
+    [Parameter, EditorRequired] public Course Course { get; set; } = null!;
+    [Parameter] public CoursePlacementResult? ExistingResult { get; set; }
+    [Parameter] public bool Busy { get; set; }
+    [Parameter] public EventCallback<int[]> OnSubmit { get; set; }
+    [Parameter] public EventCallback OnContinueStudy { get; set; }
+    [Parameter] public EventCallback OnBrowseReference { get; set; }
+
+    string? lastCourseId;
+    int[] selected = [];
+    bool retakeMode;
+    string? validationError;
+
+    protected override void OnParametersSet()
+    {
+        var count = Course.PlacementQuestions?.Length ?? 0;
+        if (lastCourseId != Course.Id || selected.Length != count)
+        {
+            lastCourseId = Course.Id;
+            selected = Enumerable.Repeat(-1, count).ToArray();
+            validationError = null;
+            retakeMode = ExistingResult is null;
+        }
+    }
+
+    void StartRetake()
+    {
+        selected = Enumerable.Repeat(-1, Course.PlacementQuestions?.Length ?? 0).ToArray();
+        validationError = null;
+        retakeMode = true;
+    }
+
+    async Task SubmitAnswers()
+    {
+        validationError = null;
+        var firstMissing = Array.FindIndex(selected, ans => ans < 0);
+        if (firstMissing >= 0)
+        {
+            validationError = $"لطفاً پیش از ثبت، به سؤال {PersianDates.ToPersianDigits(firstMissing + 1)} پاسخ بده.";
+            return;
+        }
+        await OnSubmit.InvokeAsync(selected.ToArray());
+        retakeMode = false;
+    }
+}

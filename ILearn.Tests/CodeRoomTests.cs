@@ -15,12 +15,21 @@ public sealed class CodeRoomTests
         Assert.Equal(curriculum.CodeExercises.Count, curriculum.CodeExercises.Select(exercise => exercise.Key).Distinct().Count());
         var subjects = curriculum.CodeExercises.Select(exercise => exercise.Subject).Distinct().ToHashSet();
         Assert.Contains(Lesson.CSharpSubject, subjects);
+        Assert.Contains(Lesson.GitSubject, subjects);
         Assert.Contains(Lesson.RestApiSubject, subjects);
         Assert.Contains(Lesson.SqlSubject, subjects);
         Assert.Contains(Lesson.PostgreSqlSubject, subjects);
+        Assert.Contains(Lesson.SqlServerSubject, subjects);
+        Assert.Contains(Lesson.EfCoreSubject, subjects);
+        Assert.Contains(Lesson.DapperSubject, subjects);
+        Assert.Contains(Lesson.AuthSecuritySubject, subjects);
+        Assert.Contains(Lesson.DockerSubject, subjects);
+        Assert.Contains(Lesson.DiTestingTddSubject, subjects);
+        Assert.Contains(Lesson.ArchitecturePatternsSubject, subjects);
         Assert.Contains("redis", subjects);
 
-        foreach (var lesson in curriculum.Lessons)
+        var coreSubjects = curriculum.Courses.Where(c => c.IsCore).Select(c => c.Id).ToHashSet(StringComparer.Ordinal);
+        foreach (var lesson in curriculum.Lessons.Where(l => !coreSubjects.Contains(l.Subject)))
         {
             var practice = Assert.Single(curriculum.CodeExercises,
                 exercise => exercise.Subject == lesson.Subject && exercise.LessonId == lesson.Id && exercise.Activity.Id == "workshop");

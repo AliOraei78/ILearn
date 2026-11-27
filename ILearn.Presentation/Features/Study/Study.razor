@@ -1,25 +1,96 @@
 @page "/study"
 @attribute [Microsoft.AspNetCore.Authorization.Authorize]
 <PageTitle>آموزشگاه و کارگاه | ILearn</PageTitle>
-<GameShell AcademyView="@view" Player="player" CompactPlayer="true">
+<GameShell AcademyView="@EffectiveView" Player="player" Xp="@(progress is null ? 0 : ExperienceCalc.Calculate(progress))" CompactPlayer="true" ChatContext="@StudyChatContext">
     <NavigationLock OnBeforeInternalNavigation="BeforeNavigation" ConfirmExternalNavigation="@(Current?.ActiveSince is not null)" />
     <main class="study-main" aria-busy="@(busy ? "true" : "false")">
         <header>
             <h1>آموزشگاه و کارگاه</h1>
-            <AcademyNavigation Active="@view"
+            <AcademyNavigation Active="@EffectiveView"
                                ReturnToToday="@(view == "session" ? EventCallback.Factory.Create(this, () => Show("today")) : default)" />
         </header>
-        @if (error is not null) { <p class="feedback error" role="alert">@error</p> }
-        @if (notice is not null) { <p class="feedback" role="status">@notice</p> }
+        @if (error is not null)
+        {
+            <div class="feedback error" role="alert">
+                <p>@error</p>
+                @if (budgetBlockedStart is { } blocked)
+                {
+                    <div class="toolbar">
+                        <button type="button" class="primary" disabled="@busy" @onclick="RetryOutsideBudget">ادامه خارج از سقف بودجهٔ امروز</button>
+                        <button type="button" disabled="@busy" @onclick='() => Show("calendar")'>تغییر زمان امروز</button>
+                        <button type="button" disabled="@busy" @onclick="() => OpenFree(blocked.Topic, StudyFreeMode.Practice)">تمرین آزاد این فصل</button>
+                    </div>
+                }
+            </div>
+        }
+        @if (notice is not null)
+        {
+            var currentPlan = Plan;
+            var currentDiagnosis = Diagnosis;
+            <div class="feedback" role="status">
+                <p>@notice</p>
+                @if (continueTopic is { } nextTopic && Data is not null && Planner.Unlocked(nextTopic, Data) &&
+                     Planner.Next(nextTopic, Data, today) is { } nextStep && view != "session" &&
+                     (EffectiveView != "today" || (currentPlan.Count > 0
+                         ? currentPlan[0].Topic.Id != nextTopic.Id
+                         : currentDiagnosis?.NextTask?.Topic.Id != nextTopic.Id)))
+                {
+                    var allowOutsidePaths = Data.Settings?.Paths.Contains(nextTopic.Path) != true;
+                    var allowOutsideBudget = currentPlan.All(t => t.Topic.Id != nextTopic.Id);
+                    <div class="toolbar">
+                        <button type="button" class="primary" disabled="@busy"
+                                @onclick="() => Start(nextTopic, new StudyStartOptions(AllowOutsideBudget: allowOutsideBudget, AllowOutsideActivePaths: allowOutsidePaths))">
+                            ادامهٔ فوری: @StageLabel(nextStep.Stage)@(nextStep.Stage == StudyStage.Lesson ? $" (بخش {nextStep.LessonPosition + 1} از {nextTopic.Source.Sessions.Length})" : "")
+                        </button>
+                        <a class="button-link" href="@Chapter(nextTopic.Id)">مرکز فصل</a>
+                    </div>
+                }
+            </div>
+        }
         <StudyReviewPanel Review="lastReview" />
         @if (Data is null)
         {
             if (error is null) { <p role="status">برنامه در حال بارگذاری است…</p> }
             else { <button disabled="@busy" @onclick="Load">تلاش دوباره</button> }
         }
-        else if (view == "settings" || Data.Settings is null && view == "today")
+        else if (view == "settings" || (Data.Settings is null && view is not ("paths" or "reference" or "lesson" or "free" or "calendar" or "progress" or "placement")))
         {
-            <StudySettingsForm Saved="Data.Settings" Paths="PathOptions" Busy="busy" OnSave="SaveSettings" />
+            <StudySettingsForm Saved="Data.Settings" Progress="Data" Planner="Planner"
+                               Paths="PathOptions" CorePaths="CorePathOptions"
+                               PathLimit="Planner.PathLimit" Busy="busy" OnSave="SaveSettings" />
+        }
+        else if (view == "placement")
+        {
+            @if (PlacementCourse is { } placementCourse)
+            {
+                <CoursePlacementView Course="placementCourse"
+                                     ExistingResult="@Data.CoursePlacements.GetValueOrDefault(placementCourse.Id)"
+                                     Busy="busy"
+                                     OnSubmit="selected => SubmitCoursePlacement(placementCourse, selected)"
+                                     OnContinueStudy='() => Show("today")'
+                                     OnBrowseReference='() => Show("reference")' />
+            }
+            else
+            {
+                <section class="work">
+                    <h2>تعیین سطح دوره</h2>
+                    <p class="muted">در این بسته برای مسیر انتخابی آزمون تعیین سطح تعریف نشده است.</p>
+                    <button type="button" class="primary" @onclick='() => Show("today")'>بازگشت به برنامهٔ امروز</button>
+                </section>
+            }
+        }
+        else if (view == "reference")
+        {
+            <ReferenceArchiveView Data="Data" Planner="Planner" ReferencePathOptions="ReferencePathOptions"
+                                  Today="today" Busy="busy"
+                                  OnStart="@(args => Start(args.Topic, new StudyStartOptions(args.Placement, AllowOutsideActivePaths: args.OutsidePaths)))"
+                                  OnOpenFree="@(args => OpenFree(args.Topic, args.Mode))" />
+        }
+        else if (view == "mock")
+        {
+            <StudyMockInterviewView Data="Data" Planner="Planner" Today="today" Busy="busy"
+                                    OnCompleteMock="CompleteBlindMock"
+                                    OnActiveChanged="active => blindMockRunning = active" />
         }
         else if (Data.Settings is null && view is ("calendar" or "progress"))
         {
@@ -31,45 +102,100 @@
         }
         else if (view == "calendar")
         {
-            <StudyCalendar Data="Data" Catalog="Planner.Catalog" Today="today" Busy="busy" @bind-WeekOffset="calendarOffset"
-                           @bind-TodayMinutes="todayDraft" OnSaveOverride="SaveOverride" OnSettings='() => Show("settings")' />
+            <StudyCalendar Data="Data" Planner="Planner" Catalog="Planner.Catalog" Today="today" Busy="busy"
+                           Summary="ProgressSummary"
+                           @bind-WeekOffset="calendarOffset" @bind-MonthOffset="calendarMonthOffset"
+                           @bind-WeeklyView="calendarWeeklyView" @bind-SelectedDate="calendarSelectedDate"
+                           @bind-TodayMinutes="todayDraft"
+                           EmergencyActive="@StudyPlanner.IsEmergencyActive(Data, today)"
+                           EmergencyMinutes="@emergencyMinutesDraft"
+                           OnToggleEmergency="ToggleEmergency"
+                           OnSaveOverride="SaveOverride" OnSettings='() => Show("settings")'
+                           OnStartReview="StartFromReviewOrProgress" />
         }
         else if (view == "lesson" && FeaturedTopic?.Source is { } preview)
         {
             var position = preview.GetSessionPosition(int.TryParse(PreviewSession, out var resumeIndex) ? resumeIndex : 0);
-            <StudyChapterPreview Lesson="preview" Position="position" />
+            <StudyChapterPreview Lesson="preview" Position="position" Topic="FeaturedTopic" Data="Data"
+                                 Planner="Planner" Sessions="Sessions" Today="today" PlayerId="@(player?.Id ?? Guid.Empty)"
+                                 Busy="busy"
+                                 OnStartOfficial="@(args => Start(args.Topic, new StudyStartOptions(args.Placement, AllowOutsideActivePaths: args.OutsidePaths, LessonPosition: args.LessonPosition)))"
+                                 OnOpenFree="@(args => OpenFree(args.Topic, args.Mode))"
+                                 OnSetMode="args => SetTopicStudyMode(args.Topic, args.Mode)"
+                                 OnToggleChecklist="args => ToggleProjectChecklist(args.Topic, args.Index)"
+                                 OnJumpToSimulator="JumpToSimulator"
+                                 OnRecordInterview="args => RecordInterviewSimulation(args.Topic, args.Payload)" />
+        }
+        else if (view == "free" && freeTopic is { } free)
+        {
+            <StudyFreePracticeView Topic="free" State="@Data.Topics.GetValueOrDefault(free.Id)" Mode="freeMode"
+                                   VariantIndex="freeVariantIndex" Questions="FreeQuestions" Answers="freeAnswers"
+                                   PlayerId="@(player?.Id ?? Guid.Empty)" HintLevel="freeHintLevel" Coach="@freeCoach"
+                                   Busy="busy" AskingCoach="askingCoach" ShouldFocus="@focusSession" FocusHandled="() => focusSession = false"
+                                   OnSelectVariant="SelectFreeVariant" OnHint="FreeHint" OnAskCoach="AskFreeCoach"
+                                   OnSubmit="SubmitFree" OnReset="ResetFreeAnswers" OnClose="CloseFree" />
         }
         else if (view == "paths")
         {
-            <StudyPathsView FeaturedTopic="FeaturedTopic" Data="Data" Planner="Planner" PathOptions="PathOptions"
+            <StudyPathsView FeaturedTopic="FeaturedTopic" Data="Data" Planner="Planner" Sessions="Sessions"
+                            PathOptions="PrimaryPathOptions"
                             @bind-BrowsePath="browsePath" @bind-BrowsePhase="browsePhase" @bind-TopicSearch="topicSearch"
-                            Today="today" Busy="busy" OnStart="@(args => Start(args.Topic, args.Placement))" />
+                            Today="today" Busy="busy"
+                            OnStart="@(args => Start(args.Topic, new StudyStartOptions(args.Placement, AllowOutsideActivePaths: args.OutsidePaths)))"
+                            OnJumpToSimulator="JumpToSimulator"
+                            OnStartCoursePlacement="OpenPlacementForCourse"
+                            OnOpenFree="@(args => OpenFree(args.Topic, args.Mode))" />
         }
         else if (view == "progress")
         {
-            <StudyProgressView Data="Data" Planner="Planner" Today="today" Busy="busy"
-                               OnAppeal="@(args => Appeal(args.Topic, args.Index, args.Reason))" />
+            <StudyProgressView Data="Data" Planner="Planner" Today="today" Busy="busy" Summary="ProgressSummary"
+                               OnAppeal="@(args => Appeal(args.Topic, args.Index, args.Reason))"
+                               OnStartOfficial="StartFromReviewOrProgress"
+                               OnOpenFree="@(args => OpenFree(args.Topic, args.Mode))" />
         }
         else if (view == "session" && activeTopic is { } topic && Current is { } current)
         {
             <StudySessionView Topic="topic" Current="current" Planner="Planner" Questions="Questions" Answers="answers"
-                              PlayerId="player!.Id" Coach="@coach" Busy="busy" ShouldFocus="@focusSession"
+                              PlayerId="player!.Id" Today="today" Coach="@coach" Busy="busy" AskingCoach="askingCoach" ShouldFocus="@focusSession"
+                              IsEmergency="@StudyPlanner.IsEmergencyActive(Data, today)"
+                              BudgetMinutes="@StudyPlanner.Budget(Data, today)"
                               FocusHandled="() => focusSession = false" SaveGuided="SaveGuidedResponse"
                               ChangeGuided="ChangeGuidedResponse" OnHint="Hint" OnAskCoach="AskCoach"
-                              OnSubmit="Submit" OnReturnToday='() => Show("today")' />
+                              OnSubmit="Submit" OnReturnToday='() => Show("today")'
+                              OnSetMode="mode => SetTopicStudyMode(topic, mode)"
+                              OnToggleChecklist="idx => ToggleProjectChecklist(topic, idx)"
+                              OnJumpToSimulator="() => JumpToSimulator(topic)"
+                              OnRecordInterview="payload => RecordInterviewSimulation(topic, payload)" />
         }
         else
         {
             var plan = Plan;
-            <StudyToday Plan="plan" Progress="Data" PathChapters="@ChaptersNear(plan.FirstOrDefault()?.Topic)"
-                        DateLabel="@($"{DayName(today.DayOfWeek)}، {DateLabel(today)}")" Budget="@StudyPlanner.Budget(Data, today)"
-                        RemainingMinutes="@RemainingMinutes" Goal="@Data.Settings!.Goal" Busy="@busy"
-                        Begin="@(topic => Start(topic))" OpenCalendar='() => Show("calendar")' Lighten="TooHeavy" />
-            @if ((lighten ? StudyTime.LightenToday(Data, today, DateTimeOffset.UtcNow) : Time.Suggest(Data, today)) is { } suggestion)
+            var dailyPlan = DailyPlan;
+            var projected = ProjectedPlan;
+            var diagnosis = Diagnosis;
+            var emergencyActive = StudyPlanner.IsEmergencyActive(Data, today);
+            var loggedSeconds = StudyTracker.DayStatus(Data, Planner, today, today, DateTimeOffset.UtcNow).LoggedSeconds;
+            <StudyToday Plan="plan" DailyPlan="dailyPlan" ProjectedPlan="projected" Diagnosis="diagnosis" Planner="Planner" Today="today"
+                        Progress="Data" Summary="ProgressSummary" PathChapters="@ChaptersNear(plan.FirstOrDefault()?.Topic)"
+                        DateLabel="@FullDateLabel(today)" Budget="@StudyPlanner.Budget(Data, today)"
+                        RemainingMinutes="@RemainingMinutes" LoggedSeconds="@loggedSeconds" Goal="@Data.Settings!.Goal" Busy="@busy"
+                        EmergencyActive="@emergencyActive" EmergencyMinutes="@emergencyMinutesDraft"
+                        PendingPlacementCourse="PendingPlacementCourse"
+                        OnStartPlacement="OpenPlacementForCourse"
+                        Begin="@(topic => Start(topic))"
+                        BeginOutsideBudget="@(topic => Start(topic, new StudyStartOptions(AllowOutsideBudget: true)))"
+                        QuickOverride="@(minutes => SaveOverride(minutes))"
+                        OnToggleEmergency="ToggleEmergency"
+                        OnSaveEmergencyMinutes="SaveEmergencyMinutes"
+                        OpenCalendar='() => Show("calendar")'
+                        OpenSettings='() => Show("settings")'
+                        OpenPaths='() => Show("paths")'
+                        Lighten="TooHeavy" />
+            @if (!emergencyActive && (lighten ? StudyTime.LightenToday(Data, Planner, today) : Time.Suggest(Data, today)) is { } suggestion)
             {
                 <section class="work">
-                    <h3>پیشنهاد بودجه</h3>
-                    <p>@(suggestion.TodayOnly ? "بودجهٔ امروز را سبک‌تر کن." : "با توجه به عملکرد و بازخورد اخیر، بودجهٔ عادی را تغییر بده.") پیشنهاد @suggestion.Minutes دقیقه است.</p>
+                    <h3>پیشنهاد تنظیم برنامه</h3>
+                    <p>@(suggestion.TodayOnly ? "برنامهٔ درسی امروز را سبک‌تر کن." : "با توجه به عملکرد و بازخورد اخیر، زمان روزانهٔ تخصیص برنامه را تغییر بده.") پیشنهاد @suggestion.Minutes دقیقه است.</p>
                     <div class="toolbar">
                         <button disabled="@busy" @onclick="() => AcceptSuggestion(suggestion)">اعمال @suggestion.Minutes دقیقه</button>
                         <button disabled="@busy" @onclick="KeepBudget">حفظ زمان فعلی</button>

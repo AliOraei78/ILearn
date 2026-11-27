@@ -4,7 +4,7 @@
             aria-expanded="@(open ? "true" : "false")" aria-controls="@(open ? Id + "-panel" : null)"
             @ref="toggle" @onclick="Toggle">
         <span id="@(Id + "-value")"><LearningText Text="@(Items.FirstOrDefault(item => item.Key == Value).Value ?? "انتخاب کن")" Inline="true" /></span>
-        <span aria-hidden="true">⌄</span>
+        <PixelIcon Kind="chevron-down" />
     </button>
     @if (open)
     {

@@ -30,7 +30,7 @@
         <ul>
             @foreach (var course in Content.Courses)
             {
-                <li><bdi>@course.DisplayTitle</bdi></li>
+                <li><LearningText Text="@course.DisplayTitle" Inline="true" /></li>
             }
         </ul>
     </section>

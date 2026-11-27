@@ -107,21 +107,10 @@ public class ArchitectureTests
 
         Assert.Null(typeof(Lesson).GetMethod("SubjectTitle"));
         Assert.False(Directory.Exists(Path.Combine(Root, "ILearn.Offline", "Learning")));
-
-        foreach (var file in Directory.EnumerateFiles(Path.Combine(Root, "ILearn.Presentation", "Features", "CodeRoom"), "*.*", SearchOption.AllDirectories))
-        {
-            var content = File.ReadAllText(file);
-            Assert.DoesNotContain("IInterviewCatalog", content, StringComparison.Ordinal);
-            Assert.DoesNotContain("ICurriculum", content, StringComparison.Ordinal);
-        }
-
-        foreach (var file in Directory.EnumerateFiles(Path.Combine(Root, "ILearn.Presentation", "Features", "Interview"), "*.*", SearchOption.AllDirectories))
-        {
-            var content = File.ReadAllText(file);
-            Assert.DoesNotContain("ICodeRoomCatalog", content, StringComparison.Ordinal);
-            Assert.DoesNotContain("IAcademyCatalog", content, StringComparison.Ordinal);
-            Assert.DoesNotContain("ICurriculum", content, StringComparison.Ordinal);
-        }
+        Assert.False(Directory.Exists(Path.Combine(Root, "ILearn.Presentation", "Features", "CodeRoom")));
+        Assert.False(Directory.Exists(Path.Combine(Root, "ILearn.Presentation", "Features", "Interview")));
+        Assert.True(File.Exists(Path.Combine(Root, "archive", "legacy-practice", "code-room-archive.json")));
+        Assert.True(File.Exists(Path.Combine(Root, "archive", "legacy-practice", "interviews-archive.json")));
     }
 
     [Fact]

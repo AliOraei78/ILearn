@@ -1,16 +1,16 @@
+using ILearn.Application.Reviewing;
 using ILearn.Infrastructure.Reviewing;
-using Microsoft.JSInterop;
 
 namespace ILearn.Offline.Reviewing;
 
-public sealed class MobileReviewer(IJSRuntime js, HttpClient http) : IReviewer, ITutorModel
+public sealed class MobileReviewer(OfflineAiSettingsStore settings, HttpClient http) : IReviewer, ITutorModel
 {
     async Task<Reviewer> Create(CancellationToken ct)
     {
-        var key = await js.InvokeAsync<string>("ilearnOffline.apiKey", ct);
-        if (string.IsNullOrWhiteSpace(key)) throw new InvalidOperationException("کلید OpenRouter را از تنظیمات پروفایل وارد کن.");
-        var config = new ConfigurationBuilder().AddInMemoryCollection(new Dictionary<string, string?> { ["OpenRouter:ApiKey"] = key }).Build();
-        return new(http, config);
+        var profile = await settings.Resolve(ct);
+        if (profile.Provider == AiProviderKind.OpenRouter && string.IsNullOrWhiteSpace(profile.ApiKey))
+            throw new InvalidOperationException("کلید API را از تنظیمات هوش مصنوعی پروفایل وارد کن.");
+        return new(http, profile);
     }
 
     public async Task<string> Answer(Activity activity, CancellationToken ct) => await (await Create(ct)).Answer(activity, ct);
@@ -20,4 +20,7 @@ public sealed class MobileReviewer(IJSRuntime js, HttpClient http) : IReviewer, 
 
     public async Task<Review> Get(Activity activity, string draft, CancellationToken ct, Lesson? lesson = null, string technology = "C#", string? template = null, string? templateDescription = null)
         => await (await Create(ct)).Get(activity, draft, ct, lesson, technology, template, templateDescription);
+
+    public async Task<InterviewEvaluationResult> EvaluateInterview(Lesson lesson, string mainAnswer, string[] followUpAnswers, CancellationToken ct, int scenarioIndex = 0)
+        => await (await Create(ct)).EvaluateInterview(lesson, mainAnswer, followUpAnswers, ct, scenarioIndex);
 }

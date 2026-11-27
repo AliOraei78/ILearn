@@ -1,5 +1,3 @@
-using System.Globalization;
-
 namespace ILearn.Features.Study.Views;
 
 internal static class StudyDates
@@ -15,16 +13,10 @@ internal static class StudyDates
         DayOfWeek.Friday
     ];
 
-    internal static string DateLabel(DateOnly date) => date.ToString("yyyy/MM/dd", CultureInfo.InvariantCulture);
-
-    internal static string DayName(DayOfWeek day) => day switch
-    {
-        DayOfWeek.Saturday => "شنبه",
-        DayOfWeek.Sunday => "یکشنبه",
-        DayOfWeek.Monday => "دوشنبه",
-        DayOfWeek.Tuesday => "سه‌شنبه",
-        DayOfWeek.Wednesday => "چهارشنبه",
-        DayOfWeek.Thursday => "پنجشنبه",
-        _ => "جمعه"
-    };
+    internal static string DateLabel(DateOnly date) => PersianDates.FormatReadable(date);
+    internal static string NumericDateLabel(DateOnly date) => PersianDates.FormatNumeric(date);
+    internal static string FullDateLabel(DateOnly date) => PersianDates.FormatFull(date);
+    internal static string ShortDateLabel(DateOnly date) => PersianDates.FormatShort(date);
+    internal static string DayName(DayOfWeek day) => PersianDates.DayName(day);
+    internal static string ShortDayName(DayOfWeek day) => PersianDates.ShortDayName(day);
 }

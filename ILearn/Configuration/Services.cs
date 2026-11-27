@@ -1,3 +1,4 @@
+using ILearn.Infrastructure.Accounts;
 using ILearn.Infrastructure.Server;
 using ILearn.Infrastructure.Reviewing;
 using ILearn.Presentation;
@@ -40,7 +41,11 @@ public static class Services
         builder.Services.AddScoped<PlayerStore>();
         builder.Services.AddScoped<ExperienceCalculator>();
         builder.Services.AddSingleton(new LearningUiOptions());
-        builder.Services.AddScoped<WebReviewer>();
+        builder.Services.AddScoped<WebReviewer>(sp => new WebReviewer(
+            sp.GetRequiredService<ICurrentPlayer>(),
+            sp.GetRequiredService<ServerAiSettingsStore>(),
+            sp.GetRequiredService<IHttpClientFactory>(),
+            sp.GetRequiredService<System.Threading.RateLimiting.PartitionedRateLimiter<Guid>>()));
         builder.Services.AddScoped<IReviewer>(sp => sp.GetRequiredService<WebReviewer>());
         builder.Services.AddScoped<ITutorModel>(sp => sp.GetRequiredService<WebReviewer>());
         builder.Services.AddScoped<TutorChat>();
@@ -64,7 +69,9 @@ public static class Services
                 return System.Threading.RateLimiting.RateLimitPartition.GetFixedWindowLimiter(context.Connection.RemoteIpAddress?.ToString() ?? "local", _ => new() { PermitLimit = 60, Window = TimeSpan.FromMinutes(1), QueueLimit = 0 });
             });
         });
-        builder.Services.AddHttpClient<Reviewer>(client => client.Timeout = TimeSpan.FromSeconds(90))
+        builder.Services.AddHttpClient("AiModel", client => client.Timeout = TimeSpan.FromSeconds(180))
+            .ConfigurePrimaryHttpMessageHandler(() => new HttpClientHandler { AllowAutoRedirect = false });
+        builder.Services.AddHttpClient<Reviewer>(client => client.Timeout = TimeSpan.FromSeconds(180))
             .ConfigurePrimaryHttpMessageHandler(() => new HttpClientHandler { AllowAutoRedirect = false });
     }
 }

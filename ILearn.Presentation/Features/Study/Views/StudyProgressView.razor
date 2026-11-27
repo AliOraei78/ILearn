@@ -1,29 +1,123 @@
 @{
     var week = StudyTime.Week(Data, Today.AddDays(-6), Today.AddDays(1));
+    var summary = Summary ?? StudyTracker.Summarize(Data, Planner, Today, DateTimeOffset.UtcNow);
+    var activeMastered = Planner.Catalog.Count(t => Data.Settings?.Paths.Contains(t.Path) == true && Planner.Unlocked(t, Data) && Data.Topics.GetValueOrDefault(t.Id)?.Mastered == true);
+    var totalMastered = Planner.Catalog.Count(t => Data.Topics.GetValueOrDefault(t.Id)?.Mastered == true);
+    var dueReviews = Planner.Catalog.Where(t => Data.Topics.GetValueOrDefault(t.Id) is { ReviewOn: { } due } state && (state.Mastered || state.WeakReviewPending) && due <= Today).ToArray();
 }
 <section class="work">
     <h2>پیشرفت و مرور</h2>
     <dl class="study-stats">
         <div>
+            <dt>روزهای طی‌شده</dt>
+            <dd>@PersianDates.ToPersianDigits(summary.CompletedDays) روز</dd>
+        </div>
+        <div>
+            <dt>قدم‌های طی‌شده</dt>
+            <dd>@PersianDates.ToPersianDigits(summary.CompletedSteps) قدم</dd>
+        </div>
+        <div>
+            <dt>استمرار فعلی</dt>
+            <dd>@PersianDates.ToPersianDigits(summary.CurrentStreak) روز</dd>
+        </div>
+        <div>
+            <dt>امتیاز تشویقی مازاد</dt>
+            <dd><bdi dir="ltr">+@PersianDates.ToPersianDigits(summary.TotalBonusXp)</bdi> امتیاز (@PersianDates.ToPersianDigits(summary.TotalExtraPractices) تمرین)</dd>
+        </div>
+        <div>
             <dt>تسلط در مسیرهای فعال</dt>
-            <dd>@Planner.Catalog.Count(t => Data.Settings!.Paths.Contains(t.Path) && Planner.Unlocked(t, Data) && Data.Topics.GetValueOrDefault(t.Id)?.Mastered == true) درس</dd>
+            <dd>@activeMastered درس</dd>
+        </div>
+        <div>
+            <dt>کل فصل‌های تسلط‌یافته</dt>
+            <dd>@totalMastered درس</dd>
+        </div>
+        <div>
+            <dt>مرورهای آمادهٔ امروز</dt>
+            <dd>@dueReviews.Length درس</dd>
         </div>
         <div>
             <dt>استمرار در ۷ روز اخیر</dt>
-            <dd>@week.StudyDays روز با فعالیت کامل</dd>
+            <dd>@PersianDates.ToPersianDigits(summary.RecentCompletedDays) روز از ۷ روز اخیر</dd>
         </div>
         <div>
             <dt>احساس تو دربارهٔ برنامه</dt>
             <dd>@(week.ComfortableDays + week.HardDays == 0 ? "هنوز ثبت نشده" : $"{week.ComfortableDays} روز آسان یا مناسب از {week.ComfortableDays + week.HardDays} بازخورد")</dd>
         </div>
     </dl>
+
+    <section class="study-badges-section" aria-labelledby="study-badges-heading">
+        <h3 id="study-badges-heading">نشان‌ها و تشویق تمرین‌های مازاد</h3>
+        <p class="muted">وقتی فراتر از برنامهٔ روزانه (یا در روز آزاد) تمرین می‌کنی، امتیاز تشویقی و نشان پشتکار می‌گیری.</p>
+        <div class="study-badge-grid">
+            @foreach (var badge in summary.Badges)
+            {
+                var percent = badge.Target > 0 ? (int)Math.Round(badge.Current * 100d / badge.Target) : 0;
+                <article class="study-badge-card @(badge.Earned ? "is-earned" : null)">
+                    <div class="study-badge-head">
+                        <strong>@badge.Title</strong>
+                        <span class="exercise-status-badge @(badge.Earned ? "is-done" : null)">
+                            @(badge.Earned ? "✓ کسب‌شده" : $"{PersianDates.ToPersianDigits(badge.Current)} از {PersianDates.ToPersianDigits(badge.Target)}")
+                        </span>
+                    </div>
+                    <p class="muted">@badge.Description</p>
+                    <progress value="@badge.Current" max="@Math.Max(1, badge.Target)" aria-label="@($"{badge.Title}: {badge.Current} از {badge.Target}")"></progress>
+                </article>
+            }
+        </div>
+    </section>
+
+    @if (dueReviews.Length > 0)
+    {
+        <section class="study-due-reviews" aria-labelledby="due-reviews-heading">
+            <h3 id="due-reviews-heading">مرورهای سررسیدشده</h3>
+            <div class="toolbar">
+                @foreach (var reviewTopic in dueReviews)
+                {
+                    var target = reviewTopic;
+                    var isWeak = Data.Topics.GetValueOrDefault(target.Id)?.WeakReviewPending == true;
+                    <button type="button" class="primary" disabled="@Busy" @onclick="() => OnStartOfficial.InvokeAsync(target)">
+                        شروع مرور@(isWeak ? " تقویتی" : "") @target.Id · <LearningText Text="@target.Title" Inline="true" />
+                    </button>
+                }
+            </div>
+        </section>
+    }
+
     @foreach (var topic in Planner.Catalog.Where(t => Data.Topics.ContainsKey(t.Id)))
     {
         var state = Data.Topics[topic.Id];
+        var nextTask = Planner.Unlocked(topic, Data) ? Planner.Next(topic, Data, Today) : null;
         <details>
-            <summary>@topic.Title @(state.Mastered ? "✓" : "")</summary>
-            @if (state.ReviewOn is { } review) { <p>مرور بعدی <bdi>@DateLabel(review)</bdi></p> }
+            <summary>
+                <bdi class="study-lesson-id">@topic.Id</bdi> · <LearningText Text="@topic.Title" Inline="true" />
+                @(state.Mastered ? " ✓" : state.WeakReviewPending ? " · مرور تقویتی (+۳/+۷)" : "")
+            </summary>
+            <div class="toolbar">
+                <a class="button-link" href="@Chapter(topic.Id)">مرکز فصل</a>
+                @if (nextTask is { Stage: StudyStage.Review })
+                {
+                    <button type="button" class="primary" disabled="@Busy" @onclick="() => OnStartOfficial.InvokeAsync(topic)">شروع مرور رسمی</button>
+                }
+                else if (nextTask is not null && !state.Mastered)
+                {
+                    <button type="button" disabled="@Busy" @onclick="() => OnStartOfficial.InvokeAsync(topic)">ادامهٔ @StageLabel(nextTask.Stage)</button>
+                }
+                <button type="button" disabled="@Busy" @onclick="() => OnOpenFree.InvokeAsync((topic, StudyFreeMode.Practice))">تمرین آزاد</button>
+                <button type="button" disabled="@Busy" @onclick="() => OnOpenFree.InvokeAsync((topic, StudyFreeMode.SelfTest))">@(state.Mastered ? "آزمون مجدد آزاد" : "خودآزمایی آزاد")</button>
+            </div>
+            @if (state.ReviewOn is { } review) { <p>@(state.WeakReviewPending ? "مرور تقویتی بعدی (جبرانی +۳/+۷)" : "مرور بعدی") <bdi>@DateLabel(review)</bdi></p> }
             @if (state.WeakSkills.Length > 0) { <p>نیاز به تمرین: @string.Join("، ", state.WeakSkills)</p> }
+            @if (state.InterviewAttempts.Count > 0)
+            {
+                foreach (var sim in state.InterviewAttempts.AsEnumerable().Reverse())
+                {
+                    <div class="study-attempt">
+                        <p>شبیه‌ساز مصاحبه (@(sim.EvaluationMode == "ai" ? "AI" : "Rubric آفلاین")) · <bdi>@DateLabel(sim.Date)</bdi> · @sim.Score از ۱۰۰ · @(sim.Passed ? "قبول ✓" : "مرور تقویتی")</p>
+                        <p class="muted">@sim.Summary</p>
+                    </div>
+                }
+            }
             @foreach (var entry in state.Attempts.Select((attempt, index) => (attempt, index)).Reverse())
             {
                 <div class="study-attempt">
@@ -32,9 +126,16 @@
                     {
                         <details>
                             <summary>مرور پاسخ‌نامه</summary>
-                            @foreach (var item in rubric)
+                            @for (var qIndex = 0; qIndex < rubric.Length; qIndex++)
                             {
-                                <h4>@item.Skill</h4>
+                                var item = rubric[qIndex];
+                                var given = entry.attempt.Answers.ElementAtOrDefault(qIndex);
+                                var isCorrect = !entry.attempt.WeakSkills.Contains(item.Skill);
+                                <h4>@item.Skill · @(isCorrect ? "درست" : "نیاز به مرور")</h4>
+                                @if (!string.IsNullOrWhiteSpace(given))
+                                {
+                                    <p>پاسخ تو <LearningText Text="@FormatRubricGivenAnswer(item, given)" Inline="true" /></p>
+                                }
                                 @if (item.Reference is { } reference)
                                 {
                                     <p>پاسخ مرجع <LearningText Text="@reference" Inline="true" /></p>
@@ -51,11 +152,11 @@
                     else if (appealTarget == (topic.Id, entry.index))
                     {
                         <label>دلیل درخواست <textarea @bind="appealReason" maxlength="500"></textarea></label>
-                        <button disabled="@Busy" @onclick="() => OnAppeal.InvokeAsync((topic, entry.index, appealReason))">ثبت درخواست</button>
+                        <button type="button" disabled="@Busy" @onclick="() => OnAppeal.InvokeAsync((topic, entry.index, appealReason))">ثبت درخواست</button>
                     }
                     else
                     {
-                        <button disabled="@Busy" @onclick="() => OpenAppeal(topic.Id, entry.index)">درخواست بررسی دوباره</button>
+                        <button type="button" disabled="@Busy" @onclick="() => OpenAppeal(topic.Id, entry.index)">درخواست بررسی دوباره</button>
                     }
                 </div>
             }
@@ -68,7 +169,10 @@
     [Parameter, EditorRequired] public StudyPlanner Planner { get; set; } = null!;
     [Parameter] public DateOnly Today { get; set; }
     [Parameter] public bool Busy { get; set; }
+    [Parameter] public StudyProgressSummary? Summary { get; set; }
     [Parameter, EditorRequired] public EventCallback<(StudyTopic Topic, int Index, string Reason)> OnAppeal { get; set; }
+    [Parameter] public EventCallback<StudyTopic> OnStartOfficial { get; set; }
+    [Parameter] public EventCallback<(StudyTopic Topic, StudyFreeMode Mode)> OnOpenFree { get; set; }
 
     string appealReason = "";
     (string, int) appealTarget;

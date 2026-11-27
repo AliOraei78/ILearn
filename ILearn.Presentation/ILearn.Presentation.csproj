@@ -6,6 +6,10 @@
     <Nullable>enable</Nullable>
   </PropertyGroup>
   <ItemGroup>
+    <InternalsVisibleTo Include="ILearn.Tests" />
+  </ItemGroup>
+
+  <ItemGroup>
     <SupportedPlatform Include="browser" />
     <ProjectReference Include="../ILearn.Application/ILearn.Application.csproj" />
     <PackageReference Include="Microsoft.AspNetCore.Components.Web" Version="10.0.14" />

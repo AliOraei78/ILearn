@@ -15,7 +15,7 @@
         @if (kind == "choice" && item.question.Options is { } options)
         {
             <div class="study-choices">
-                @foreach (var i in item.question.OptionOrder(PlayerId))
+                @foreach (var i in item.question.OptionOrder(PlayerId, Salt))
                 {
                     var value = i.ToString(CultureInfo.InvariantCulture);
                     <label class="study-choice">
@@ -31,7 +31,7 @@
             var selected = SelectedSet(Answers[item.index]);
             <p class="muted">همهٔ گزینه‌های درست را انتخاب کن.</p>
             <div class="study-choices">
-                @foreach (var i in item.question.OptionOrder(PlayerId))
+                @foreach (var i in item.question.OptionOrder(PlayerId, Salt))
                 {
                     var value = i.ToString(CultureInfo.InvariantCulture);
                     <label class="study-choice">
@@ -90,9 +90,9 @@
         else if (kind == "code-fix")
         {
             <label class="study-answer">
-                <span>کد یا عبارت اصلاح‌شده</span>
+                <span>کد یا خط اصلاح‌شده</span>
                 <textarea dir="ltr" rows="3" maxlength="400" autocomplete="off" spellcheck="false"
-                          placeholder="@(item.question.Placeholder ?? "عبارت یا خط اصلاح‌شده را بنویس")"
+                          placeholder="@(string.IsNullOrWhiteSpace(item.question.Placeholder) ? "بخش یا خط اصلاح‌شده را مطابق صورت سؤال بنویس" : item.question.Placeholder)"
                           @bind="Answers[item.index]" @bind:event="oninput"></textarea>
             </label>
         }
@@ -100,18 +100,18 @@
         {
             var isText = kind == "text";
             <label class="study-answer">
-                <span>پاسخ</span>
+                <span>@(isText ? "پاسخ کوتاه" : "بخش جاافتاده")</span>
                 <input dir="@(isText ? "auto" : "ltr")" maxlength="400" autocomplete="off" spellcheck="false"
-                       placeholder="@(item.question.Placeholder ?? (isText ? "پاسخ کوتاه را بنویس" : "بخش جاافتاده را بنویس"))"
+                       placeholder="@(string.IsNullOrWhiteSpace(item.question.Placeholder) ? (isText ? "پاسخ کوتاه را مطابق صورت سؤال بنویس" : "فقط عبارت جای خالی را بنویس") : item.question.Placeholder)"
                        @bind="Answers[item.index]" @bind:event="oninput" />
             </label>
         }
         else
         {
             <label class="study-answer">
-                <span>پاسخ</span>
+                <span>پاسخ عددی</span>
                 <input dir="ltr" maxlength="100" autocomplete="off"
-                       placeholder="@item.question.Placeholder"
+                       placeholder="@(string.IsNullOrWhiteSpace(item.question.Placeholder) ? "فقط عدد پاسخ را بنویس" : item.question.Placeholder)"
                        @bind="Answers[item.index]" @bind:event="oninput" />
             </label>
         }
@@ -122,6 +122,7 @@
     [Parameter, EditorRequired] public IReadOnlyList<StudyQuestion> Questions { get; set; } = [];
     [Parameter, EditorRequired] public string[] Answers { get; set; } = [];
     [Parameter] public Guid PlayerId { get; set; }
+    [Parameter] public int Salt { get; set; }
     [Parameter] public bool Disabled { get; set; }
 
     readonly Dictionary<int, int[]> orderBuffers = [];
@@ -153,7 +154,7 @@
                 if (parsed.Distinct().Count() == parsed.Length) restored = parsed;
             }
         }
-        var result = restored ?? question.ItemOrder(PlayerId);
+        var result = restored ?? question.ItemOrder(PlayerId, Salt);
         orderBuffers[questionIndex] = result;
         return result;
     }

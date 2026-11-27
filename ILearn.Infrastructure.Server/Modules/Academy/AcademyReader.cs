@@ -20,8 +20,33 @@ static class AcademyReader
         await using var command = new NpgsqlCommand(SelectSql, connection, transaction);
         await using var rows = await command.ExecuteReaderAsync(ct);
 
-        var courses = await ReadRows(rows, r =>
-            new Course(r.GetString(0), r.GetString(1), r.GetString(2), r.GetString(3)), ct);
+        var courseRows = await ReadRows(rows, r => (
+            Id: r.GetString(0),
+            Title: r.GetString(1),
+            DisplayTitle: r.GetString(2),
+            Summary: r.GetString(3),
+            Track: r.GetString(4)), ct);
+
+        var placementRows = (await ReadNext(rows, r => (
+            CourseId: r.GetString(0),
+            Question: new CoursePlacementQuestion(
+                r.GetString(1),
+                r.GetString(2),
+                r.GetString(3),
+                r.GetFieldValue<string[]>(4),
+                r.GetFieldValue<string[]>(5),
+                r.GetInt32(6),
+                r.GetString(7),
+                NullableString(r, 8))), ct))
+            .ToLookup(r => r.CourseId, r => r.Question, StringComparer.Ordinal);
+
+        var courses = courseRows
+            .Select(c =>
+            {
+                var placements = placementRows[c.Id].ToArray();
+                return new Course(c.Id, c.Title, c.DisplayTitle, c.Summary, c.Track, placements.Length > 0 ? placements : null);
+            })
+            .ToArray();
 
         var chapters = await ReadNext(rows, r => new Lesson
         {
@@ -90,6 +115,59 @@ static class AcademyReader
         var retired = await ReadNext(rows, r => (Key: r.GetString(0), Xp: r.GetInt32(1)), ct);
         var retiredDict = retired.ToDictionary(r => r.Key, r => r.Xp, StringComparer.Ordinal);
 
+        var jobReadyRows = (await ReadNext(rows, r => (
+            ChapterId: r.GetString(0),
+            IsPrimer: r.GetBoolean(1),
+            ProblemSolved: r.GetString(2),
+            WhenNotToUse: r.GetString(3),
+            PrereqsNote: r.GetString(4),
+            ReviewSummary: r.GetString(5),
+            RedFlags: r.GetFieldValue<string[]>(6),
+            Checklist: r.GetFieldValue<string[]>(7),
+            ScenarioTitle: r.GetString(8),
+            MainQuestion: r.GetString(9),
+            Code: r.GetString(10),
+            ModelAnswer: r.GetString(11),
+            FollowUps: r.GetFieldValue<string[]>(12)), ct))
+            .ToDictionary(r => r.ChapterId, StringComparer.Ordinal);
+
+        var extraScenarios = (await ReadNext(rows, r => (
+            ChapterId: r.GetString(0),
+            ScenarioOrder: r.GetInt32(1),
+            ScenarioTitle: r.GetString(2),
+            MainQuestion: r.GetString(3),
+            Code: r.GetString(4),
+            ModelAnswer: r.GetString(5),
+            FollowUps: r.GetFieldValue<string[]>(6)), ct))
+            .ToLookup(r => r.ChapterId, StringComparer.Ordinal);
+
+        var rubricRows = (await ReadNext(rows, r => (
+            ChapterId: r.GetString(0),
+            ScenarioOrder: r.GetInt32(1),
+            Item: new InterviewRubricItem(r.GetString(2), r.GetInt32(3), r.GetString(4))), ct))
+            .ToLookup(r => (r.ChapterId, r.ScenarioOrder), r => r.Item);
+
+        foreach (var chapter in chapters)
+        {
+            if (!jobReadyRows.TryGetValue(chapter.Id, out var jr)) continue;
+            var primaryRubric = rubricRows[(chapter.Id, 0)].ToArray();
+            var challenge = string.IsNullOrWhiteSpace(jr.MainQuestion)
+                ? null
+                : new InterviewChallenge(jr.ScenarioTitle, jr.MainQuestion, jr.Code, jr.FollowUps, jr.ModelAnswer, primaryRubric);
+            var additional = extraScenarios[chapter.Id]
+                .Select(s => new InterviewChallenge(
+                    s.ScenarioTitle,
+                    s.MainQuestion,
+                    s.Code,
+                    s.FollowUps,
+                    s.ModelAnswer,
+                    rubricRows[(chapter.Id, s.ScenarioOrder)].ToArray()))
+                .ToArray();
+            chapter.JobReady = new JobReadyModuleMeta(
+                jr.IsPrimer, jr.ProblemSolved, jr.WhenNotToUse, jr.PrereqsNote, jr.ReviewSummary,
+                jr.RedFlags, jr.Checklist, challenge, additional.Length > 0 ? additional : null);
+        }
+
         return new AcademyData(
             courses,
             chapters,
@@ -143,7 +221,10 @@ static class AcademyReader
     };
 
     const string SelectSql = """
-        SELECT id, title, display_title, summary FROM curriculum_courses ORDER BY sort_order;
+        SELECT id, title, display_title, summary, track FROM curriculum_courses ORDER BY sort_order;
+        SELECT course_id, skill, prompt, code, options, option_hints, answer_index, feedback, recommended_topic_id
+          FROM curriculum_course_placements
+         ORDER BY course_id, sort_order;
         SELECT chapter.id, chapter.course_id, chapter.title, chapter.summary, phase.number, phase.title,
                chapter.topics, chapter.objective, chapter.example, chapter.example_output
           FROM curriculum_chapters chapter
@@ -171,5 +252,16 @@ static class AcademyReader
           FROM curriculum_assessment_questions
          ORDER BY chapter_id, variant_order, question_order;
         SELECT activity_key, xp FROM curriculum_retired_xp ORDER BY activity_key;
+        SELECT chapter_id, is_foundation_primer, problem_solved, when_not_to_use, essential_prereqs_note,
+               review_deep_summary, red_flags, project_checklist,
+               interview_scenario_title, interview_main_question, interview_code, interview_model_answer, interview_follow_ups
+          FROM curriculum_chapter_job_ready
+         ORDER BY chapter_id;
+        SELECT chapter_id, scenario_order, scenario_title, main_question, code, model_answer, follow_ups
+          FROM curriculum_chapter_interview_scenarios
+         ORDER BY chapter_id, scenario_order;
+        SELECT chapter_id, scenario_order, criterion, weight, red_flag_hint
+          FROM curriculum_chapter_interview_rubric
+         ORDER BY chapter_id, scenario_order, sort_order;
         """;
 }

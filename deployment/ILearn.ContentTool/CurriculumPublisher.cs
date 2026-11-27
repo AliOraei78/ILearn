@@ -59,6 +59,9 @@ public static class CurriculumPublisher
         DELETE FROM code_room_exercise_files;
         DELETE FROM code_room_exercises;
         DELETE FROM code_room_subjects;
+        DELETE FROM curriculum_chapter_interview_rubric;
+        DELETE FROM curriculum_chapter_interview_scenarios;
+        DELETE FROM curriculum_chapter_job_ready;
         DELETE FROM curriculum_assessment_questions;
         DELETE FROM curriculum_session_activities;
         DELETE FROM curriculum_activity_files;
@@ -67,6 +70,7 @@ public static class CurriculumPublisher
         DELETE FROM curriculum_chapter_prerequisites;
         DELETE FROM curriculum_chapters;
         DELETE FROM curriculum_phases;
+        DELETE FROM curriculum_course_placements;
         DELETE FROM curriculum_courses;
         DELETE FROM code_room_templates;
         DELETE FROM curriculum_retired_xp;

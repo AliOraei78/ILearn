@@ -73,6 +73,8 @@ public sealed class InteractiveQuestionTests
 
         Assert.True(AssessmentGrader.Matches(sqlQ, "where   city = 'North'", Lesson.SqlSubject));
         Assert.False(AssessmentGrader.Matches(sqlQ, "where city = 'north'", Lesson.SqlSubject));
+        Assert.True(AssessmentGrader.Matches(sqlQ, "where   city = 'North'", Lesson.SqlServerSubject));
+        Assert.False(AssessmentGrader.Matches(sqlQ, "where city = 'north'", Lesson.SqlServerSubject));
 
         var csharpQ = new StudyQuestion("تکمیل کد", "کلیدواژهٔ خواندن فقط‌خواندنی را بنویس.", "readonly",
             "فیلد readonly فقط هنگام ساخت مقدار می‌گیرد.")
@@ -182,9 +184,13 @@ public sealed class InteractiveQuestionTests
         var pack = CurriculumSnapshot.ReadPack(File.ReadAllBytes(packPath));
         pack.Validate();
 
-        Assert.Equal(4, pack.Courses.Count);
-        Assert.Equal(228, pack.Lessons.Count);
-        Assert.Equal(758, pack.Lessons.Sum(l => l.Sessions.Count()));
+        Assert.Equal(13, pack.Courses.Count);
+        Assert.Equal(1, pack.Courses.Count(c => c.IsCore));
+        Assert.Equal(12, pack.Courses.Count(c => !c.IsCore));
+        Assert.Equal(458, pack.Lessons.Count);
+        var referenceCourses = pack.Courses.Where(c => !c.IsCore).Select(c => c.Id).ToHashSet(StringComparer.Ordinal);
+        Assert.Equal(433, pack.Lessons.Count(l => referenceCourses.Contains(l.Subject)));
+        Assert.Equal(1168, pack.Lessons.Where(l => referenceCourses.Contains(l.Subject)).Sum(l => l.Sessions.Count()));
         Assert.Equal(12, pack.CodeTemplates.Count);
 
         var guidedKinds = pack.Lessons.SelectMany(l => l.Activities).Select(a => a.Kind).ToHashSet(StringComparer.Ordinal);
@@ -193,7 +199,7 @@ public sealed class InteractiveQuestionTests
             Assert.Contains(kind, guidedKinds);
 
         string[] expectedAssess = ["choice", "multi-choice", "number", "text", "code-blank", "bug-line", "order", "code-fix"];
-        foreach (var course in pack.Courses)
+        foreach (var course in pack.Courses.Where(c => !c.IsCore))
         {
             var courseKinds = pack.Lessons
                 .Where(l => l.CourseId == course.Id)
@@ -206,11 +212,11 @@ public sealed class InteractiveQuestionTests
         }
 
         var crSubjects = pack.CodeRoomSamples.Select(s => s.Subject).ToHashSet(StringComparer.Ordinal);
-        foreach (var subject in new[] { "csharp", "rest-api", "sql-fundamentals", "postgresql", "redis" })
+        foreach (var subject in new[] { "csharp", "git", "sql-fundamentals", "rest-api", "postgresql", "sql-server", "ef-core", "dapper", "docker", "auth-security", "di-testing-tdd", "architecture-patterns", "redis" })
             Assert.Contains(subject, crSubjects);
 
         var ivById = pack.Interviews.ToDictionary(i => i.Id, StringComparer.Ordinal);
-        foreach (var subject in new[] { "csharp", "rest-api", "sql-fundamentals", "postgresql" })
+        foreach (var subject in new[] { "csharp", "git", "sql-fundamentals", "rest-api", "postgresql", "sql-server", "ef-core", "dapper", "docker", "auth-security", "di-testing-tdd", "architecture-patterns" })
         {
             Assert.True(ivById.TryGetValue(subject, out var bank), $"Missing interview subject {subject}");
             Assert.True(bank.Questions.Count >= 25, $"Expected >=25 questions for {subject}, found {bank.Questions.Count}");

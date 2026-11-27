@@ -20,9 +20,14 @@ static class CodeRoomValidator
             templateIds.Any(id => !content.CodeExercises.Any(exercise => exercise.Template == id)))
             throw new InvalidDataException("Code room keys must be unique and all templates must have an exercise.");
 
+        var subjectById = content.CodeSubjects.ToDictionary(s => s.Id, StringComparer.Ordinal);
+        var lessonsByCourse = content.Lessons
+            .GroupBy(l => l.Subject, StringComparer.Ordinal)
+            .ToDictionary(g => g.Key, g => g.Select(l => l.Id).ToHashSet(StringComparer.Ordinal), StringComparer.Ordinal);
+
         foreach (var exercise in content.CodeExercises)
         {
-            if (string.IsNullOrWhiteSpace(exercise.Subject) || !subjectIds.Contains(exercise.Subject) ||
+            if (string.IsNullOrWhiteSpace(exercise.Subject) || !subjectById.TryGetValue(exercise.Subject, out var codeSubject) ||
                 string.IsNullOrWhiteSpace(exercise.Technology) ||
                 string.IsNullOrWhiteSpace(exercise.LessonId) || string.IsNullOrWhiteSpace(exercise.LessonTitle) ||
                 string.IsNullOrWhiteSpace(exercise.Activity.Id) || string.IsNullOrWhiteSpace(exercise.Activity.Title) ||
@@ -31,6 +36,10 @@ static class CodeRoomValidator
                 exercise.Preparation is not null && string.IsNullOrWhiteSpace(exercise.Preparation) ||
                 string.IsNullOrWhiteSpace(exercise.Template) || !templateIds.Contains(exercise.Template))
                 throw new InvalidDataException("Incomplete code room exercise: " + exercise.Key);
+
+            if (codeSubject.CourseId is { } activeCourse &&
+                (!lessonsByCourse.TryGetValue(activeCourse, out var validLessonIds) || !validLessonIds.Contains(exercise.LessonId)))
+                throw new InvalidDataException($"Code room exercise '{exercise.Key}' references unknown lesson '{exercise.LessonId}' for active course '{activeCourse}'.");
         }
     }
 }

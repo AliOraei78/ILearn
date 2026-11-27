@@ -1,0 +1,477 @@
+@inject IReviewer Reviewer
+@implements IAsyncDisposable
+
+<section class="work mock-interview" aria-labelledby="mock-interview-title">
+    <div class="study-day-heading">
+        <div>
+            <p class="muted">تمرین درهم‌آمیخته (Interleaving) بدون افشای نام فصل</p>
+            <h2 id="mock-interview-title">مصاحبهٔ آزمایشی کور (Blind Mock Interview)</h2>
+        </div>
+        @if (phase == MockPhase.Active)
+        {
+            <span class="mock-timer-badge @(remainingSeconds == 0 ? "is-expired" : null)" role="timer">
+                @TimerText
+            </span>
+        }
+    </div>
+
+    @if (phase == MockPhase.Setup)
+    {
+        <p>در مصاحبهٔ واقعی هیچ‌کس نام فصل را به تو نمی‌گوید! این آزمون سؤالات را بدون عنوان فصل از مباحث انتخابی کنار هم می‌چیند و نقاط ضعفت را خودکار با مرور <strong>+۳ روزه</strong> روی تقویم قرار می‌دهد.</p>
+
+        <div class="study-fields">
+            <label for="mock-scope-select">محدودهٔ مباحث مصاحبه
+                <select id="mock-scope-select" @bind="scope" disabled="@Busy">
+                    <option value="unlocked">فصل‌های بازشده یا مطالعه‌شده</option>
+                    <option value="mastered">فقط فصل‌های تسلط‌یافته (مرور ترکیبی)</option>
+                    <option value="all">تمام ۲۴ مبحث C# بازار کار</option>
+                    <option value="p1">فاز ۱ (حافظه، نوع‌ها، زمان، GC)</option>
+                    <option value="p2">فاز ۲ (OOP، SOLID، خطا، ژنریک، کلکسیون)</option>
+                    <option value="p3">فاز ۳ (جریان تنبل و LINQ)</option>
+                    <option value="p4">فاز ۴ (Async، لغو، HttpClient، هم‌زمانی، Span)</option>
+                </select>
+            </label>
+
+            <div class="study-budget-presets" role="group" aria-label="تعداد سناریوهای مصاحبه">
+                <button type="button" class="study-preset-btn" aria-pressed="@(requestedCount == 3 ? "true" : "false")" disabled="@Busy" @onclick="() => requestedCount = 3">۳ سناریو (استاندارد)</button>
+                <button type="button" class="study-preset-btn" aria-pressed="@(requestedCount == 5 ? "true" : "false")" disabled="@Busy" @onclick="() => requestedCount = 5">۵ سناریو (چالشی)</button>
+            </div>
+
+            <div class="study-budget-presets" role="group" aria-label="مدت زمان تایمر">
+                <button type="button" class="study-preset-btn" aria-pressed="@(durationMinutes == 15 ? "true" : "false")" disabled="@Busy" @onclick="() => durationMinutes = 15">۱۵ دقیقه</button>
+                <button type="button" class="study-preset-btn" aria-pressed="@(durationMinutes == 25 ? "true" : "false")" disabled="@Busy" @onclick="() => durationMinutes = 25">۲۵ دقیقه</button>
+            </div>
+        </div>
+
+        @if (!string.IsNullOrWhiteSpace(setupError))
+        {
+            <p class="feedback error" role="alert">@setupError</p>
+        }
+
+        <div class="toolbar">
+            <button type="button" class="primary" disabled="@Busy" @onclick="StartMock">
+                شروع مصاحبهٔ آزمایشی کور
+            </button>
+            <a class="button-link" href="/study?section=paths">مشاهدهٔ فصل‌های مسیر</a>
+        </div>
+    }
+    else if (phase == MockPhase.Active && CurrentItem is { } item)
+    {
+        <div class="study-day-heading">
+            <p class="muted"><strong>سؤال @PersianDates.ToPersianDigits(currentIndex + 1) از @PersianDates.ToPersianDigits(items.Count)</strong> · عنوان فصل تا پایان مصاحبه مخفی است</p>
+            <span class="exercise-kind-badge">بدون تقلب (Closed-Book)</span>
+        </div>
+
+        @if (remainingSeconds == 0)
+        {
+            <p class="feedback error" role="status">زمان هدف مصاحبه به پایان رسید؛ همین پاسخ‌ها را جمع‌بندی و ثبت کن.</p>
+        }
+
+        <div class="interview-scenario-box paper-surface">
+            <h3>@item.Challenge.ScenarioTitle</h3>
+            <LearningText Text="@item.Challenge.MainQuestion" />
+            @if (!string.IsNullOrWhiteSpace(item.Challenge.Code))
+            {
+                <pre dir="ltr" tabindex="0"><code>@item.Challenge.Code</code></pre>
+            }
+        </div>
+
+        <div class="interview-structure-guide muted" role="note">
+            <strong>ساختار پاسخ حرفه‌ای:</strong>
+            <span>۱) ریشهٔ خطا یا مسئله · ۲) رفتار CLR / Runtime · ۳) Trade-offها · ۴) راه‌حل استاندارد .NET</span>
+        </div>
+
+        <div class="interview-answer-fields">
+            <label for="@($"mock-main-{currentIndex}")">پاسخ تشریحی تو به سناریو</label>
+            <textarea id="@($"mock-main-{currentIndex}")" rows="6" maxlength="6000" disabled="@(Busy || evaluatingAi)"
+                      @bind="mainAnswer"
+                      placeholder="ریشهٔ مشکل، رفتار Runtime و راه‌حل استاندارد را توضیح بده..."></textarea>
+
+            @for (var i = 0; i < item.Challenge.FollowUps.Length; i++)
+            {
+                var idx = i;
+                <div class="interview-followup-field">
+                    <label for="@($"mock-followup-{currentIndex}-{idx}")">
+                        سؤال پیگیری (Follow-up) @PersianDates.ToPersianDigits(idx + 1): @item.Challenge.FollowUps[idx]
+                    </label>
+                    <textarea id="@($"mock-followup-{currentIndex}-{idx}")" rows="3" maxlength="3000" disabled="@(Busy || evaluatingAi)"
+                              @bind="followUpAnswers[idx]"
+                              placeholder="پاسخ دقیق به سؤال پیگیری..."></textarea>
+                </div>
+            }
+        </div>
+
+        @if (!string.IsNullOrWhiteSpace(localError))
+        {
+            <p class="feedback error" role="alert">@localError</p>
+        }
+
+        <div class="toolbar">
+            <button type="button" class="primary" disabled="@(Busy || evaluatingAi)" aria-busy="@(evaluatingAi ? "true" : "false")" @onclick="EvaluateAndAdvanceAi">
+                @(evaluatingAi ? "در حال ارزیابی توسط AI…" : IsLastQuestion ? "ثبت با AI و پایان مصاحبه" : "ثبت با AI و سؤال بعدی")
+            </button>
+            <button type="button" disabled="@(Busy || evaluatingAi)" @onclick="ToggleRubric">
+                @(showRubric ? "بستن Rubric آفلاین" : "ارزیابی آفلاین با Rubric")
+            </button>
+            <button type="button" disabled="@(Busy || evaluatingAi)" @onclick="CancelMock">انصراف</button>
+        </div>
+
+        @if (showRubric)
+        {
+            var preview = StudySessionEngine.GradeOfflineRubric(item.Challenge, metMask, redFlagMask, isPrimaryScenario: true);
+            <section class="interview-offline-rubric" aria-label="خودارزیابی آفلاین مصاحبه آزمایشی">
+                <details class="interview-model-answer">
+                    <summary>مشاهدهٔ پاسخ نمونهٔ مصاحبه (Model Answer)</summary>
+                    <div class="interview-model-body">
+                        <LearningText Text="@item.Challenge.ModelAnswer" />
+                    </div>
+                </details>
+                <h4>چک‌لیست Rubric (مجموع ۱۰۰ امتیاز)</h4>
+                <div class="rubric-list">
+                    @for (var i = 0; i < item.Challenge.Rubric.Length; i++)
+                    {
+                        var rIdx = i;
+                        var rubric = item.Challenge.Rubric[rIdx];
+                        <div class="rubric-row @(metMask[rIdx] ? "is-met" : null)">
+                            <label class="study-option rubric-check">
+                                <input type="checkbox" disabled="@Busy" checked="@metMask[rIdx]" @onchange="e => metMask[rIdx] = e.Value is true" />
+                                <span>
+                                    <strong>@rubric.Criterion</strong>
+                                    <span class="exercise-kind-badge">@PersianDates.ToPersianDigits(rubric.Weight) امتیاز</span>
+                                </span>
+                            </label>
+                            @if (!string.IsNullOrWhiteSpace(rubric.RedFlagHint))
+                            {
+                                <label class="study-option rubric-redflag-check">
+                                    <input type="checkbox" disabled="@Busy" checked="@redFlagMask[rIdx]" @onchange="e => redFlagMask[rIdx] = e.Value is true" />
+                                    <span class="muted">دام مصاحبه (Red Flag): @rubric.RedFlagHint</span>
+                                </label>
+                            }
+                        </div>
+                    }
+                </div>
+                <div class="rubric-score-bar" role="status">
+                    <span>امتیاز این سؤال: <strong>@PersianDates.ToPersianDigits(preview.Score) از ۱۰۰</strong></span>
+                    <span>@(preview.Score >= 80 && preview.TriggeredRedFlags.Length == 0 ? "✓ قبول" : "نیازمند مرور +۳ روزه در تقویم")</span>
+                </div>
+                <div class="toolbar">
+                    <button type="button" class="primary" disabled="@(Busy || evaluatingAi)" @onclick="SubmitOfflineAndAdvance">
+                        @(IsLastQuestion ? "ثبت نهایی و نمایش کارنامه" : "ثبت و رفتن به سؤال بعدی") (@PersianDates.ToPersianDigits(preview.Score) از ۱۰۰)
+                    </button>
+                </div>
+            </section>
+        }
+    }
+    else if (phase == MockPhase.Summary)
+    {
+        var avg = completed.Count == 0 ? 0 : (int)Math.Round(completed.Average(c => c.Record.Score));
+        var passedCount = completed.Count(c => c.Record.Passed);
+        var weakCount = completed.Count - passedCount;
+        var summaryPass = avg >= 80 && weakCount == 0;
+
+        <div class="interview-eval-card @(summaryPass ? "is-pass" : "is-fail")" role="status">
+            <div class="study-day-heading">
+                <h3>کارنامهٔ نهایی مصاحبهٔ آزمایشی · میانگین @PersianDates.ToPersianDigits(avg) از ۱۰۰</h3>
+                <span class="exercise-status-badge @(summaryPass ? "is-done" : "is-weak")">
+                    @(summaryPass ? "آمادگی عالی ✓" : $"{PersianDates.ToPersianDigits(weakCount)} مبحث زمان‌بندی‌شده (+۳ روز)")
+                </span>
+            </div>
+            <p>
+                از @PersianDates.ToPersianDigits(completed.Count) سناریوی ترکیبی،
+                <strong>@PersianDates.ToPersianDigits(passedCount)</strong> مورد با موفقیت قبول شد.
+                @(weakCount > 0 ? "برای تمام موضوعات زیر ۸۰ یا دارای Red Flag، مرور تقویتی +۳ روزه خودکار در تقویم شمسی ثبت شد." : "")
+            </p>
+        </div>
+
+        <ul class="mock-score-grid">
+            @foreach (var entry in completed)
+            {
+                var iv = entry.Topic.Source.JobReady!.AllInterviews[entry.Record.ScenarioIndex];
+                <li class="mock-card">
+                    <div class="study-day-heading">
+                        <strong><bdi class="study-lesson-id">@entry.Topic.Id</bdi> · <LearningText Text="@entry.Topic.Title" Inline="true" /></strong>
+                        <span class="exercise-status-badge @(entry.Record.Passed ? "is-done" : "is-weak")">
+                            @PersianDates.ToPersianDigits(entry.Record.Score) از ۱۰۰
+                        </span>
+                    </div>
+                    <p class="muted">@iv.ScenarioTitle</p>
+                    @if (entry.Record.DetectedRedFlags.Length > 0)
+                    {
+                        <p class="feedback error">دام‌ها: @string.Join("، ", entry.Record.DetectedRedFlags)</p>
+                    }
+                    <p class="muted">@entry.Record.NextHint</p>
+                    <a class="button-link" href="@Chapter(entry.Topic.Id)">مرور عمیق درس ←</a>
+                </li>
+            }
+        </ul>
+
+        <div class="toolbar">
+            <button type="button" class="primary" @onclick="ResetToSetup">مصاحبهٔ آزمایشی جدید</button>
+            <a class="button-link" href="/study?section=calendar">مشاهدهٔ تقویم مرور</a>
+        </div>
+    }
+</section>
+
+@code {
+    enum MockPhase { Setup, Active, Summary }
+    sealed record MockCandidate(StudyTopic Topic, int ScenarioIndex, InterviewChallenge Challenge);
+
+    [Parameter, EditorRequired] public StudyProgress Data { get; set; } = null!;
+    [Parameter, EditorRequired] public StudyPlanner Planner { get; set; } = null!;
+    [Parameter] public DateOnly Today { get; set; }
+    [Parameter] public bool Busy { get; set; }
+    [Parameter] public EventCallback<IReadOnlyList<(StudyTopic Topic, InterviewSimulationRecord Record)>> OnCompleteMock { get; set; }
+    [Parameter] public EventCallback<bool> OnActiveChanged { get; set; }
+
+    MockPhase phase = MockPhase.Setup;
+    string scope = "unlocked";
+    int requestedCount = 3;
+    int durationMinutes = 15;
+    int remainingSeconds;
+    string? setupError;
+    List<MockCandidate> items = [];
+    int currentIndex;
+    string mainAnswer = "";
+    string[] followUpAnswers = [];
+    bool[] metMask = [];
+    bool[] redFlagMask = [];
+    bool showRubric;
+    bool evaluatingAi;
+    string? localError;
+    readonly List<(StudyTopic Topic, InterviewSimulationRecord Record)> completed = [];
+    CancellationTokenSource? timerCts;
+    readonly CancellationTokenSource disposeCts = new();
+
+    MockCandidate? CurrentItem => phase == MockPhase.Active && currentIndex < items.Count ? items[currentIndex] : null;
+    bool IsLastQuestion => currentIndex >= items.Count - 1;
+    string TimerText => $"{PersianDates.ToPersianDigits((remainingSeconds / 60).ToString("00"))}:{PersianDates.ToPersianDigits((remainingSeconds % 60).ToString("00"))}";
+
+    async Task StartMock()
+    {
+        setupError = null;
+        var candidates = SelectCandidates(scope, requestedCount);
+        if (candidates.Count == 0)
+        {
+            setupError = "در این محدوده هیچ سناریوی مصاحبه‌ای برای شروع یافت نشد؛ دامنهٔ دیگری (مثل تمام ۲۴ مبحث) را انتخاب کن.";
+            return;
+        }
+
+        items = candidates;
+        completed.Clear();
+        currentIndex = 0;
+        remainingSeconds = durationMinutes * 60;
+        phase = MockPhase.Active;
+        PrepareQuestionDraft();
+        await OnActiveChanged.InvokeAsync(true);
+        StartTimerLoop();
+    }
+
+    List<MockCandidate> SelectCandidates(string selectedScope, int count)
+    {
+        var allCore = Planner.Catalog
+            .Where(t => t.Source.JobReady?.AllInterviews is { Count: > 0 })
+            .ToArray();
+
+        StudyTopic[] filtered = selectedScope switch
+        {
+            "mastered" => allCore.Where(t => Data.Topics.GetValueOrDefault(t.Id)?.Mastered == true).ToArray(),
+            "p1" => allCore.Where(t => t.Source.Phase == 1).ToArray(),
+            "p2" => allCore.Where(t => t.Source.Phase == 2).ToArray(),
+            "p3" => allCore.Where(t => t.Source.Phase == 3).ToArray(),
+            "p4" => allCore.Where(t => t.Source.Phase == 4).ToArray(),
+            "unlocked" => allCore.Where(t => Planner.Unlocked(t, Data) || Data.Topics.ContainsKey(t.Id)).ToArray(),
+            _ => allCore
+        };
+
+        if (filtered.Length == 0 && selectedScope == "unlocked")
+            filtered = allCore;
+
+        if (filtered.Length == 0)
+            return [];
+
+        var shuffled = filtered.OrderBy(_ => Random.Shared.Next()).ToArray();
+        var picked = new List<MockCandidate>();
+        foreach (var topic in shuffled)
+        {
+            if (picked.Count >= count) break;
+            var scIdx = StudySessionEngine.SelectReviewScenarioIndex(topic.Source, Data.Topics.GetValueOrDefault(topic.Id));
+            picked.Add(new(topic, scIdx, topic.Source.JobReady!.AllInterviews[scIdx]));
+        }
+
+        if (picked.Count < count)
+        {
+            foreach (var topic in shuffled)
+            {
+                var all = topic.Source.JobReady!.AllInterviews;
+                for (var idx = 0; idx < all.Count && picked.Count < count; idx++)
+                {
+                    if (picked.Any(p => p.Topic.Id == topic.Id && p.ScenarioIndex == idx)) continue;
+                    picked.Add(new(topic, idx, all[idx]));
+                }
+            }
+        }
+
+        return picked;
+    }
+
+    void PrepareQuestionDraft()
+    {
+        if (CurrentItem is not { } item) return;
+        mainAnswer = "";
+        followUpAnswers = new string[item.Challenge.FollowUps.Length];
+        Array.Fill(followUpAnswers, "");
+        metMask = new bool[item.Challenge.Rubric.Length];
+        redFlagMask = new bool[item.Challenge.Rubric.Length];
+        showRubric = false;
+        localError = null;
+    }
+
+    void ToggleRubric()
+    {
+        if (!showRubric && !ValidateDraft())
+            return;
+        showRubric = !showRubric;
+    }
+
+    bool ValidateDraft()
+    {
+        localError = null;
+        if (CurrentItem is not { } item) return false;
+        if (string.IsNullOrWhiteSpace(mainAnswer))
+        {
+            localError = "ابتدا پاسخ خودت را به سناریو بنویس؛ حتی اگر کوتاه باشد باید تحلیل خودت را ثبت کنی.";
+            return false;
+        }
+        for (var i = 0; i < item.Challenge.FollowUps.Length; i++)
+        {
+            if (i >= followUpAnswers.Length || string.IsNullOrWhiteSpace(followUpAnswers[i]))
+            {
+                localError = $"لطفاً به سؤال پیگیری {PersianDates.ToPersianDigits(i + 1)} هم پاسخ کوتاه بنویس.";
+                return false;
+            }
+        }
+        return true;
+    }
+
+    async Task EvaluateAndAdvanceAi()
+    {
+        if (CurrentItem is not { } item || !ValidateDraft() || evaluatingAi || Busy) return;
+        evaluatingAi = true;
+        localError = null;
+        try
+        {
+            var eval = await Reviewer.EvaluateInterview(item.Topic.Source, mainAnswer, followUpAnswers, disposeCts.Token, item.ScenarioIndex);
+            var met = eval.CriterionScores.Where(c => c.Covered).Select(c => c.Criterion).ToArray();
+            var missed = eval.CriterionScores.Where(c => !c.Covered).Select(c => c.Criterion).Concat(eval.MissingPoints).Distinct().ToArray();
+            var record = new InterviewSimulationRecord(
+                Today,
+                mainAnswer.Trim(),
+                followUpAnswers.Select(a => a.Trim()).ToArray(),
+                eval.Score,
+                eval.Passed,
+                "ai",
+                eval.Summary,
+                met,
+                missed,
+                eval.DetectedRedFlags,
+                eval.NextHint,
+                item.ScenarioIndex);
+            await AdvanceWithRecord(item, record);
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException || !disposeCts.IsCancellationRequested)
+        {
+            showRubric = true;
+            localError = $"{ex.Message} — پاسخ تو حفظ شد؛ هم‌اکنون با چک‌لیست آفلاین Rubric در پایین امتیاز این سؤال را ثبت کن.";
+        }
+        finally
+        {
+            evaluatingAi = false;
+        }
+    }
+
+    async Task SubmitOfflineAndAdvance()
+    {
+        if (CurrentItem is not { } item || !ValidateDraft() || evaluatingAi || Busy) return;
+        var graded = StudySessionEngine.GradeOfflineRubric(item.Challenge, metMask, redFlagMask, isPrimaryScenario: true);
+        var passed = graded.Score >= 80 && graded.TriggeredRedFlags.Length == 0;
+        var record = new InterviewSimulationRecord(
+            Today,
+            mainAnswer.Trim(),
+            followUpAnswers.Select(a => a.Trim()).ToArray(),
+            graded.Score,
+            passed,
+            "offline-rubric",
+            graded.Summary,
+            graded.MetCriteria,
+            graded.MissedCriteria,
+            graded.TriggeredRedFlags,
+            graded.NextHint,
+            item.ScenarioIndex);
+        await AdvanceWithRecord(item, record);
+    }
+
+    async Task AdvanceWithRecord(MockCandidate item, InterviewSimulationRecord record)
+    {
+        completed.Add((item.Topic, record));
+        if (currentIndex + 1 < items.Count)
+        {
+            currentIndex++;
+            PrepareQuestionDraft();
+            return;
+        }
+
+        StopTimer();
+        phase = MockPhase.Summary;
+        await OnActiveChanged.InvokeAsync(false);
+        await OnCompleteMock.InvokeAsync(completed);
+    }
+
+    async Task CancelMock()
+    {
+        StopTimer();
+        phase = MockPhase.Setup;
+        items.Clear();
+        completed.Clear();
+        await OnActiveChanged.InvokeAsync(false);
+    }
+
+    Task ResetToSetup() => CancelMock();
+
+    void StartTimerLoop()
+    {
+        StopTimer();
+        timerCts = CancellationTokenSource.CreateLinkedTokenSource(disposeCts.Token);
+        var token = timerCts.Token;
+        _ = RunTimerAsync(token);
+    }
+
+    async Task RunTimerAsync(CancellationToken token)
+    {
+        try
+        {
+            using var ticker = new PeriodicTimer(TimeSpan.FromSeconds(1));
+            while (await ticker.WaitForNextTickAsync(token))
+            {
+                if (remainingSeconds <= 0) break;
+                remainingSeconds--;
+                await InvokeAsync(StateHasChanged);
+            }
+        }
+        catch (OperationCanceledException) { }
+    }
+
+    void StopTimer()
+    {
+        timerCts?.Cancel();
+        timerCts?.Dispose();
+        timerCts = null;
+    }
+
+    public ValueTask DisposeAsync()
+    {
+        StopTimer();
+        disposeCts.Cancel();
+        disposeCts.Dispose();
+        return ValueTask.CompletedTask;
+    }
+}

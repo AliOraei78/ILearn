@@ -10,7 +10,13 @@ public sealed class PostgresCurriculum(NpgsqlDataSource source)
     public Task Initialize(CancellationToken cancellationToken = default) =>
         CurriculumSchema.Initialize(source, cancellationToken);
 
-    public async Task<CurriculumRevision?> Read(long? knownRevision = null, CancellationToken cancellationToken = default)
+    public Task<CurriculumRevision?> Read(long? knownRevision = null, CancellationToken cancellationToken = default) =>
+        ReadCore(knownRevision, validate: true, cancellationToken);
+
+    public Task<CurriculumRevision?> ReadUnvalidated(CancellationToken cancellationToken = default) =>
+        ReadCore(null, validate: false, cancellationToken);
+
+    async Task<CurriculumRevision?> ReadCore(long? knownRevision, bool validate, CancellationToken cancellationToken)
     {
         await using var connection = await source.OpenConnectionAsync(cancellationToken);
         await using var transaction = await connection.BeginTransactionAsync(IsolationLevel.RepeatableRead, cancellationToken);
@@ -36,8 +42,8 @@ public sealed class PostgresCurriculum(NpgsqlDataSource source)
         {
             CodeSubjects = codeRoom.Subjects,
             CodeTemplates = codeRoom.Templates
-        }.Validate();
+        };
 
-        return new CurriculumRevision(revision, snapshot);
+        return new CurriculumRevision(revision, validate ? snapshot.Validate() : snapshot);
     }
 }

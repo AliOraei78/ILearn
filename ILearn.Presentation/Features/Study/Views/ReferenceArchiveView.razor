@@ -1,0 +1,124 @@
+@inject IAcademyCatalog Content
+
+<section class="work reference-archive" aria-labelledby="reference-archive-title">
+    <div class="study-day-heading">
+        <div>
+            <p class="muted">آرشیو آموزشی دست‌نخورده · شامل کل سرفصل‌های عمیق و کامل</p>
+            <h2 id="reference-archive-title">مرجع کامل (Reference)</h2>
+        </div>
+        <a class="button-link" href="/study?section=paths">بازگشت به مسیر سریع بازار کار</a>
+    </div>
+
+    <p class="muted">
+        تمام ۱۲ دورهٔ جامع قبلی (@PersianDates.ToPersianDigits(TotalReferenceChapters) فصل کامل) بدون هیچ حذفی برای مطالعهٔ عمیق و مرجع اینجا نگهداری شده‌اند تا مسیر اصلی بازار کار فشرده و هدفمند باقی بماند.
+    </p>
+
+    @if (ReferencePathOptions.Count == 0)
+    {
+        <p class="muted">در این بسته دورهٔ مرجع جداگانه‌ای ثبت نشده است.</p>
+    }
+    else
+    {
+        <div class="study-path-filters">
+            <label>دورهٔ مرجع
+                <select id="reference-path-filter" value="@SelectedPath" @onchange="OnPathChanged">
+                    @foreach (var path in ReferencePathOptions)
+                    {
+                        var count = Planner.Catalog.Count(t => t.Path == path);
+                        <option value="@path">@Content.CourseTitle(path) (@PersianDates.ToPersianDigits(count) فصل)</option>
+                    }
+                </select>
+            </label>
+            <label>فاز
+                <select id="reference-phase-filter" @bind="browsePhase">
+                    <option value="-1">همهٔ فازها</option>
+                    @foreach (var phase in Phases)
+                    {
+                        <option value="@phase">@PhaseName(phase)</option>
+                    }
+                </select>
+            </label>
+            <label>جست‌وجو در مرجع
+                <input id="reference-topic-search" type="search" value="@searchText" @oninput="e => searchText = e.Value?.ToString() ?? string.Empty" placeholder="مثلاً async یا R050..." />
+            </label>
+        </div>
+
+        @if (SelectedCourse is { } course)
+        {
+            <div class="paper-surface reference-course-banner">
+                <h3><LearningText Text="@course.DisplayTitle" Inline="true" /></h3>
+                @if (!string.IsNullOrWhiteSpace(course.Summary))
+                {
+                    <p class="muted"><LearningText Text="@course.Summary" Inline="true" /></p>
+                }
+            </div>
+        }
+
+        <ul class="study-list reference-archive-list">
+            @foreach (var topic in FilteredTopics)
+            {
+                var state = Data.Topics.GetValueOrDefault(topic.Id);
+                <li @key="topic.Id" data-reference-unit="@topic.Id">
+                    <strong><bdi class="study-lesson-id">@topic.Id</bdi> · <LearningText Text="@topic.Title" Inline="true" /></strong>
+                    <span class="muted">@topic.Source.PhaseTitle · @topic.Source.Sessions.Length بخش</span>
+                    <span><LearningText Text="@topic.Goal" Inline="true" /></span>
+                    <div class="toolbar">
+                        <a class="button-link primary" href="@Chapter(topic.Id)">مطالعه در مرکز فصل</a>
+                        <button type="button" disabled="@Busy" @onclick="() => OnOpenFree.InvokeAsync((topic, StudyFreeMode.Practice))">تمرین آزاد</button>
+                        <button type="button" disabled="@Busy" @onclick="() => OnOpenFree.InvokeAsync((topic, StudyFreeMode.SelfTest))">@(state?.Mastered == true ? "آزمون مجدد آزاد" : "خودآزمایی آزاد")</button>
+                        @if (Data.Settings is not null && Planner.Unlocked(topic, Data))
+                        {
+                            <button type="button" disabled="@Busy" @onclick="() => OnStart.InvokeAsync((topic, false, !Data.Settings.Paths.Contains(topic.Path)))">شروع رسمی از این فصل</button>
+                        }
+                    </div>
+                </li>
+            }
+        </ul>
+    }
+</section>
+
+@code {
+    [Parameter, EditorRequired] public StudyProgress Data { get; set; } = null!;
+    [Parameter, EditorRequired] public StudyPlanner Planner { get; set; } = null!;
+    [Parameter, EditorRequired] public IReadOnlyList<string> ReferencePathOptions { get; set; } = [];
+    [Parameter] public DateOnly Today { get; set; }
+    [Parameter] public bool Busy { get; set; }
+    [Parameter, EditorRequired] public EventCallback<(StudyTopic Topic, bool Placement, bool OutsidePaths)> OnStart { get; set; }
+    [Parameter, EditorRequired] public EventCallback<(StudyTopic Topic, StudyFreeMode Mode)> OnOpenFree { get; set; }
+
+    string selectedPath = "";
+    int browsePhase = -1;
+    string searchText = "";
+
+    string SelectedPath => !string.IsNullOrWhiteSpace(selectedPath) && ReferencePathOptions.Contains(selectedPath)
+        ? selectedPath
+        : ReferencePathOptions.FirstOrDefault() ?? "";
+
+    int TotalReferenceChapters => Planner.Catalog.Count(t => ReferencePathOptions.Contains(t.Path));
+
+    Course? SelectedCourse => Content.Courses.FirstOrDefault(c => c.Id == SelectedPath);
+
+    int[] Phases => Planner.Catalog
+        .Where(t => t.Path == SelectedPath)
+        .Select(t => t.Source.Phase)
+        .Distinct()
+        .Order()
+        .ToArray();
+
+    string PhaseName(int phase) =>
+        Planner.Catalog.First(t => t.Path == SelectedPath && t.Source.Phase == phase).Source.PhaseTitle;
+
+    IEnumerable<StudyTopic> FilteredTopics => Planner.Catalog.Where(t =>
+        t.Path == SelectedPath &&
+        (browsePhase == -1 || t.Source.Phase == browsePhase) &&
+        (string.IsNullOrWhiteSpace(searchText) ||
+         t.Id.Contains(searchText.Trim(), StringComparison.OrdinalIgnoreCase) ||
+         t.Title.Contains(searchText.Trim(), StringComparison.CurrentCultureIgnoreCase)));
+
+    void OnPathChanged(ChangeEventArgs e)
+    {
+        selectedPath = e.Value?.ToString() ?? ReferencePathOptions.FirstOrDefault() ?? "";
+        browsePhase = -1;
+        searchText = "";
+    }
+}

@@ -24,7 +24,9 @@ builder.Services.AddScoped<IPlayerRepository>(sp => sp.GetRequiredService<Offlin
 builder.Services.AddScoped<ICurrentPlayer, OfflineCurrentPlayer>();
 builder.Services.AddScoped<PlayerStore>();
 builder.Services.AddSingleton(new LearningUiOptions { LocalProfile = true });
-builder.Services.AddScoped(_ => new HttpClient { Timeout = TimeSpan.FromSeconds(90) });
+builder.Services.AddScoped(_ => new HttpClient { Timeout = TimeSpan.FromSeconds(180) });
+builder.Services.AddScoped<OfflineAiSettingsStore>();
+builder.Services.AddScoped<IAiSettingsStore>(sp => sp.GetRequiredService<OfflineAiSettingsStore>());
 builder.Services.AddScoped<MobileReviewer>();
 builder.Services.AddScoped<IReviewer>(sp => sp.GetRequiredService<MobileReviewer>());
 builder.Services.AddScoped<ITutorModel>(sp => sp.GetRequiredService<MobileReviewer>());

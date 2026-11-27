@@ -19,7 +19,9 @@ public static class LearningService
             .Where(activity => progress.Entries.GetValueOrDefault(lesson.ActivityKey(activity.Id))?.Complete == true)
             .Sum(activity => activity.Xp)) +
         (codeExercises?.Where(exercise => progress.Entries.GetValueOrDefault(exercise.Key)?.Complete == true)
-            .Sum(exercise => exercise.Xp) ?? 0);
+            .Sum(exercise => exercise.Xp) ?? 0) +
+        StudyTracker.TotalBonusXp(progress.Study) +
+        StudyTracker.TotalStudyXp(progress.Study);
 
     public static void Complete(Entry entry)
     {

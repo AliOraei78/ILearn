@@ -30,10 +30,10 @@
             <div class="code-room-filters">
                 <div>
                     <label for="interview-subject">موضوع مصاحبه</label>
-                    <select id="interview-subject" dir="auto" value="@subject?.Id" @onchange="ChangeSubject">
+                    <select id="interview-subject" value="@subject?.Id" @onchange="ChangeSubject">
                         @foreach (var item in InterviewCatalog.Interviews)
                         {
-                            <option value="@item.Id">@item.Title</option>
+                            <option value="@item.Id">@LearningText.Isolate(item.Title)</option>
                         }
                     </select>
                 </div>
@@ -117,7 +117,7 @@
                     </section>
                     <section class="work" aria-labelledby="interview-answer-title" aria-busy="@(busy ? "true" : "false")">
                         <h2 id="interview-answer-title">پاسخ تو و بازخورد</h2>
-                        <CodeAnswerEditor Value="@entry!.Draft" Technology="@subject.Title" CodeAnswer="false" ReadOnly="@sessionExpired" Changed="DraftChanged" />
+                        <CodeAnswerEditor Value="@entry!.Draft" Technology="@subject.Title" CodeAnswer="false" Placeholder="@question.Activity.Placeholder" ReadOnly="@sessionExpired" Changed="DraftChanged" />
                         <div class="toolbar">
                             <button class="primary" disabled="@(busy || sessionExpired || string.IsNullOrWhiteSpace(entry.Draft))" @onclick="AskAi">بررسی پاسخ با هوش مصنوعی</button>
                             @if (Experience.LocalProfile)
@@ -130,10 +130,7 @@
                                 <span role="status">در حال بررسی پاسخ…</span>
                             }
                         </div>
-                        @if (Experience.LocalProfile)
-                        {
-                            <p class="muted">بررسی AI به اینترنت و کلید نیاز دارد. <a href="/profile#ai-settings">تنظیمات هوش مصنوعی</a></p>
-                        }
+                        <p class="muted">@(Experience.LocalProfile ? "بررسی آنلاین به اینترنت یا سرویس محلی Ollama نیاز دارد." : "سرویس پیش‌فرض فعال است؛ برای تغییر مدل یا اتصال به Ollama محلی:") <a href="/profile#ai-settings">تنظیمات هوش مصنوعی</a></p>
                         @if (entry.Feedback.Length > 0)
                         {
                             <div class="@(entry.FeedbackError ? "feedback error" : "feedback")" role="status"><LearningText Text="@entry.Feedback" /></div>

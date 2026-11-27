@@ -48,6 +48,9 @@ const server = require('./offline-server.cjs');
         await page.locator('#profile-name').fill('آزمون ذخیرهٔ آموزشی');
         await page.getByRole('button', { name: 'ساخت پروفایل و شروع' }).click();
         await expect(page).toHaveURL(/\/study$/);
+        await page.locator('.study-reference-picker summary').click();
+        await page.locator('.study-course-card[data-course-id="csharp-core"]').click();
+        await page.locator('.study-course-card[data-course-id="csharp"]').click();
         await page.getByRole('button', { name: 'ذخیرهٔ برنامه', exact: true }).click();
         await expect(page.getByRole('heading', { name: /^امروز/ })).toBeVisible();
         const exports = /\/curriculum\.(pack|version)(?:\?|$)/;
@@ -58,12 +61,11 @@ const server = require('./offline-server.cjs');
         await expect(page.getByText(first.Title, { exact: true }).first()).toBeVisible({ timeout: 30000 });
         await expect(page).toHaveURL(/\/study\?section=lesson&unit=R001&session=0$/);
         await page.goto(base + '/code-room');
-        await expect(page.locator('#code-template option[value="implement"]'))
-            .toHaveText(content.CodeTemplates.find(template => template.Id === 'implement').Title);
+        await expect(page).toHaveURL(/\/study$/);
         await page.goto(base + '/study?section=lesson&unit=R001&session=0');
         await page.unroute(exports);
         allowExpected404 = false;
-        console.log('PASS IndexedDB v2 upgrade, content bootstrap, and session reload with unavailable export');
+        console.log('PASS IndexedDB v2 upgrade, content bootstrap, archived /code-room redirect, and session reload with unavailable export');
 
         const installedVersion = await page.evaluate(async () => (await ilearnOffline.readCurriculum()).version);
         await page.route(exports, route => route.fulfill({ body: route.request().url().includes('.version') ? 'a'.repeat(64) : 'invalid pack' }));
@@ -73,15 +75,13 @@ const server = require('./offline-server.cjs');
         await page.unroute(exports);
         console.log('PASS invalid export leaves the installed curriculum intact');
 
-        await page.goto(base + '/code-room?exercise=' + encodeURIComponent('code-room/csharp/R008/complete-even-condition'));
-        await page.getByText('مثال حل‌شده پیش از تمرین', { exact: true }).click();
-        await expect(page.locator('code').getByText('6:6', { exact: true })).toBeVisible();
+        await page.goto(base + '/study?section=lesson&unit=R008');
+        await expect(page.locator('#chapter-preview-title')).toBeVisible();
         await page.goto(base + '/interview?question=C053-02');
-        const preparation = page.getByRole('link', { name: 'مرور درس و مثال مرتبط' });
-        await expect(preparation).toHaveAttribute('href', '/study?section=lesson&unit=R049&session=2');
-        await preparation.click();
+        await expect(page).toHaveURL(/\/study$/);
+        await page.goto(base + '/study?section=lesson&unit=R049&session=2');
         await expect(page.locator('.lesson-reading h3')).toContainText('capture');
-        console.log('PASS code room worked example and interview preparation open before answering');
+        console.log('PASS archived /interview redirect and direct Reference lesson navigation');
 
         const seats = content.Lessons.find(chapter => chapter.Id === 'R012');
         const reservation = seats.Activities.find(activity => activity.Id === 'workshop');
@@ -94,9 +94,7 @@ const server = require('./offline-server.cjs');
         await seatPractice.locator('textarea').fill(reservation.SolutionCode);
         await seatPractice.getByRole('button', { name: 'مقایسه با پاسخ مرجع' }).click();
         await expect(seatPractice.getByText('پاسخ و معیار بررسی', { exact: true })).toBeVisible();
-        await page.goto(base + '/code-room?exercise=' + encodeURIComponent('code-room/csharp/R012/workshop'));
-        await expect(page.locator('.code-room-question')).toContainText('False,5,5');
-        console.log('PASS public contract examples appear before reference in both workshop views');
+        console.log('PASS public contract examples appear before reference in lesson workshop');
 
         const firstChapter = content.Lessons.find(chapter => chapter.Id === 'R001');
         const buildWorkshop = firstChapter.Activities.find(activity => activity.Id === 'workshop-02');
@@ -155,7 +153,7 @@ const server = require('./offline-server.cjs');
                 await expect(practice.getByText('پاسخ و معیار بررسی', { exact: true })).toHaveCount(0);
                 await expect(practice.getByRole('button', { name: 'ذخیره و دیدن پاسخ مرجع' })).toBeDisabled();
                 await practice.locator('textarea').fill(draft);
-                await page.getByRole('button', { name: 'ذخیره و ادامه در زمان دیگر' }).click();
+                await page.getByRole('button', { name: 'بازگشت / ذخیره و ادامه در زمان دیگر', exact: true }).click();
                 await expect(page).toHaveURL(/\/study$/);
                 await page.goto(chapter);
                 await startLesson();
@@ -209,7 +207,7 @@ const server = require('./offline-server.cjs');
         await guidedExplain.getByRole('button', { name: 'ذخیره و دیدن پاسخ مرجع', exact: true }).click();
         await expect.poll(async () => (await saved()).GuidedResponses['workshop-02']?.Checked).toBe(true);
         await guidedExplain.locator('textarea').fill('رفتن به پوشه و ذخیرهٔ برنامه پیش از ساخت لازم است.');
-        await page.getByRole('button', { name: 'ذخیره و ادامه در زمان دیگر', exact: true }).click();
+        await page.getByRole('button', { name: 'بازگشت / ذخیره و ادامه در زمان دیگر', exact: true }).click();
         await expect(page).toHaveURL(/\/study$/);
         await page.goto(chapter);
         await startLesson();
@@ -358,28 +356,22 @@ const server = require('./offline-server.cjs');
         assert.equal(await page.evaluate(async () => JSON.parse(await ilearnOffline.read('progress')).Study.Topics.R014?.Mastered), true);
         console.log('PASS all 8 assessment kinds (multi-choice, code-fix, code-blank, order, bug-line, text, choice, number) grade live');
 
-        // Verify Code Room all 5 subjects & Interview all 4 subjects
-        await page.goto(base + '/code-room');
-        for (const subj of ['csharp', 'rest-api', 'sql-fundamentals', 'postgresql', 'redis']) {
-            await expect(page.locator(`#code-subject option[value="${subj}"]`)).toHaveCount(1);
+        // Verify Reference Archive exposes all 12 full courses in canonical order & Core Paths exposes csharp-core
+        await page.goto(base + '/study?section=reference');
+        await expect(page.locator('#reference-path-filter')).toBeVisible({ timeout: 30000 });
+        const expectedRefCourses = ['csharp', 'git', 'sql-fundamentals', 'rest-api', 'postgresql', 'sql-server', 'ef-core', 'dapper', 'docker', 'auth-security', 'di-testing-tdd', 'architecture-patterns'];
+        const actualRefCourses = await page.locator('#reference-path-filter option').evaluateAll(els => els.map(e => e.value));
+        assert.deepEqual(actualRefCourses, expectedRefCourses);
+        for (const subj of expectedRefCourses) {
+            await page.locator('#reference-path-filter').selectOption(subj);
+            await expect(page.locator('.reference-archive-list li').first()).toBeVisible();
         }
-        await page.locator('#code-subject').selectOption('postgresql');
-        await expect(page.locator('.code-room-source code')).toBeVisible();
-        await page.getByText('مثال حل‌شده پیش از تمرین', { exact: true }).click();
-        await expect(page.locator('main pre code').first()).toBeVisible();
-
-        await page.goto(base + '/interview');
-        for (const subj of ['csharp', 'rest-api', 'sql-fundamentals', 'postgresql']) {
-            await expect(page.locator(`#interview-subject option[value="${subj}"]`)).toHaveCount(1);
-            await page.locator('#interview-subject').selectOption(subj);
-            await expect(page.locator('#interview-progress')).toContainText('سؤال');
-            await expect(page.getByRole('link', { name: 'مرور درس و مثال مرتبط' })).toBeVisible();
-            const ansSummary = page.locator('details summary').filter({ hasText: 'پاسخ مرجع' }).first();
-            await ansSummary.click();
-            await expect(ansSummary.locator('..').locator('.summary')).toBeVisible();
-            await expect(page.locator('details summary').filter({ hasText: 'منابع این سؤال' })).toBeVisible();
-        }
-        console.log('PASS Code Room 5 subjects and Interview 4 subjects with rubric and prep links');
+        await page.goto(base + '/study?section=paths');
+        await expect(page.locator('#study-path-filter')).toBeVisible({ timeout: 30000 });
+        await expect(page.locator('#study-path-filter option[value="csharp-core"]')).toHaveCount(1);
+        await page.locator('#study-path-filter').selectOption('csharp-core');
+        await expect(page.locator('li[data-study-unit="CSJ01"]')).toBeVisible();
+        console.log('PASS Reference Archive 12 courses in canonical order and Core paths CSJ modules render cleanly');
 
         const subject = content.Lessons.find(lesson => lesson.Id === 'R063');
         const prerequisites = new Set(subject.Prerequisites);

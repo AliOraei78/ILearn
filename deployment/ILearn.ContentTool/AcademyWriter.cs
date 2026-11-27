@@ -8,15 +8,32 @@ static class AcademyWriter
 {
     public static void AppendCore(NpgsqlBatch batch, CurriculumSnapshot content)
     {
-        AddRows(batch, "curriculum_courses", "id, sort_order, title, display_title, summary",
+        AddRows(batch, "curriculum_courses", "id, sort_order, title, display_title, summary, track",
             content.Courses.Select((course, index) => new
             {
                 id = course.Id,
                 sort_order = index,
                 title = course.Title,
                 display_title = course.DisplayTitle,
-                summary = course.Summary
+                summary = course.Summary,
+                track = course.Track
             }));
+
+        AddRows(batch, "curriculum_course_placements",
+            "course_id, sort_order, skill, prompt, code, options, option_hints, answer_index, feedback, recommended_topic_id",
+            content.Courses.SelectMany(course => (course.PlacementQuestions ?? []).Select((q, index) => new
+            {
+                course_id = course.Id,
+                sort_order = index,
+                skill = q.Skill,
+                prompt = q.Prompt,
+                code = q.Code,
+                options = q.Options,
+                option_hints = q.OptionHints,
+                answer_index = q.AnswerIndex,
+                feedback = q.Feedback,
+                recommended_topic_id = q.RecommendedTopicId
+            })));
 
         AddRows(batch, "curriculum_phases", "course_id, number, title",
             content.Lessons
@@ -141,5 +158,59 @@ static class AcademyWriter
 
         AddRows(batch, "curriculum_retired_xp", "activity_key, xp",
             content.RetiredActivityXp.Select(entry => new { activity_key = entry.Key, xp = entry.Value }));
+
+        AddRows(batch, "curriculum_chapter_job_ready",
+            "chapter_id, is_foundation_primer, problem_solved, when_not_to_use, essential_prereqs_note, " +
+            "review_deep_summary, red_flags, project_checklist, " +
+            "interview_scenario_title, interview_main_question, interview_code, interview_model_answer, interview_follow_ups",
+            content.Lessons.Where(c => c.JobReady is not null).Select(c =>
+            {
+                var jr = c.JobReady!;
+                var iv = jr.Interview;
+                return new
+                {
+                    chapter_id = c.Id,
+                    is_foundation_primer = jr.IsFoundationPrimer,
+                    problem_solved = jr.ProblemSolved,
+                    when_not_to_use = jr.WhenNotToUse,
+                    essential_prereqs_note = jr.EssentialPrerequisitesNote,
+                    review_deep_summary = jr.ReviewDeepSummary,
+                    red_flags = jr.RedFlags,
+                    project_checklist = jr.ProjectChecklist,
+                    interview_scenario_title = iv?.ScenarioTitle ?? "",
+                    interview_main_question = iv?.MainQuestion ?? "",
+                    interview_code = iv?.Code ?? "",
+                    interview_model_answer = iv?.ModelAnswer ?? "",
+                    interview_follow_ups = iv?.FollowUps ?? []
+                };
+            }));
+
+        AddRows(batch, "curriculum_chapter_interview_scenarios",
+            "chapter_id, scenario_order, scenario_title, main_question, code, model_answer, follow_ups",
+            content.Lessons.Where(c => c.JobReady?.AdditionalInterviews is { Length: > 0 }).SelectMany(c =>
+                c.JobReady!.AdditionalInterviews!.Select((iv, idx) => new
+                {
+                    chapter_id = c.Id,
+                    scenario_order = idx + 1,
+                    scenario_title = iv.ScenarioTitle,
+                    main_question = iv.MainQuestion,
+                    code = iv.Code,
+                    model_answer = iv.ModelAnswer,
+                    follow_ups = iv.FollowUps
+                })));
+
+        AddRows(batch, "curriculum_chapter_interview_rubric",
+            "chapter_id, scenario_order, sort_order, criterion, weight, red_flag_hint",
+            content.Lessons.Where(c => c.JobReady is not null).SelectMany(c =>
+                c.JobReady!.AllInterviews.SelectMany((iv, scenarioOrder) =>
+                    iv.Rubric.Select((r, idx) => new
+                    {
+                        chapter_id = c.Id,
+                        scenario_order = c.JobReady.Interview is not null ? scenarioOrder : scenarioOrder + 1,
+                        sort_order = idx,
+                        criterion = r.Criterion,
+                        weight = r.Weight,
+                        red_flag_hint = r.RedFlagHint
+                    }))));
     }
 }

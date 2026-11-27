@@ -14,6 +14,10 @@ public sealed class PostgresCurriculumIntegrationTests(PostgresTestCluster clust
         "curriculum_phases",
         "curriculum_chapters",
         "curriculum_chapter_prerequisites",
+        "curriculum_course_placements",
+        "curriculum_chapter_job_ready",
+        "curriculum_chapter_interview_scenarios",
+        "curriculum_chapter_interview_rubric",
         "curriculum_sessions",
         "curriculum_activities",
         "curriculum_activity_files",
@@ -96,7 +100,21 @@ public sealed class PostgresCurriculumIntegrationTests(PostgresTestCluster clust
     [Fact]
     public async Task LegacyJsonSchemaMigratesAtomicallyToEntityCentricV2()
     {
-        var original = CurriculumTestBuilder.Build();
+        var full = CurriculumTestBuilder.Build();
+        var coreIds = full.Courses.Where(c => c.IsCore).Select(c => c.Id).ToHashSet(StringComparer.Ordinal);
+        var original = new CurriculumSnapshot(
+            [.. full.Courses.Where(c => !c.IsCore)],
+            [.. full.Lessons.Where(l => !coreIds.Contains(l.Subject))],
+            full.CodeRoomSamples,
+            full.Interviews,
+            full.StudyAssessments
+                .Where(kv => full.Lessons.Any(l => l.Id == kv.Key && !coreIds.Contains(l.Subject)))
+                .ToDictionary(kv => kv.Key, kv => kv.Value, StringComparer.Ordinal),
+            full.RetiredActivityXp)
+        {
+            CodeSubjects = full.CodeSubjects,
+            CodeTemplates = full.CodeTemplates
+        }.Validate().RequirePublishedEdition();
         await using var source = NpgsqlDataSource.Create(cluster.MigrationConnection);
 
         await using (var conn = await source.OpenConnectionAsync())
@@ -423,6 +441,7 @@ public sealed class PostgresCurriculumIntegrationTests(PostgresTestCluster clust
         {
             Assert.Equal(expLesson.Title, actLesson.Title);
             Assert.Equal(expLesson.Prerequisites, actLesson.Prerequisites);
+            Assert.Equal(expLesson.JobReady, actLesson.JobReady);
             Assert.Equal(expLesson.Sessions.Length, actLesson.Sessions.Length);
             for (var i = 0; i < expLesson.Sessions.Length; i++)
             {

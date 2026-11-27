@@ -9,7 +9,7 @@
         @foreach (var exercise in Exercises)
         {
             var id = exercise.Id;
-            <StudyGuidedExercise @key="(id, exercise.ContentVersion)" Activity="exercise" Lesson="Lesson" Saved="Responses?.GetValueOrDefault(id)" Disabled="Busy"
+            <StudyGuidedExercise @key="(id, exercise.ContentVersion)" Activity="exercise" Lesson="Lesson" PlayerId="PlayerId" Saved="Responses?.GetValueOrDefault(id)" Disabled="Busy"
                                  Save="@(Save is null ? null : response => Save(id, response))"
                                  Changed="@(Changed is null ? null : response => Changed(id, response))" />
         }
@@ -19,6 +19,7 @@
 @code {
     [Parameter, EditorRequired] public Lesson Lesson { get; set; } = null!;
     [Parameter] public int Position { get; set; }
+    [Parameter] public Guid PlayerId { get; set; }
     [Parameter] public bool Busy { get; set; }
     [Parameter] public IReadOnlyDictionary<string, StudyGuidedResponse>? Responses { get; set; }
     [Parameter] public Func<string, StudyGuidedResponse, Task<bool>>? Save { get; set; }
@@ -30,7 +31,7 @@
     {
         get
         {
-            if (Part.Practice is { } practice) yield return practice.AsExercise(Lesson.GetSessionResumeIndex(Position));
+            if (Part.Practice is { } practice) yield return practice.AsExercise(Lesson.GetSessionResumeIndex(Position), Lesson.Subject);
             foreach (var id in Part.ActivityIds) yield return Lesson.Activities.Single(activity => activity.Id == id);
         }
     }

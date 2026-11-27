@@ -6,6 +6,15 @@ public sealed class Lesson
     public const string RestApiSubject = "rest-api";
     public const string SqlSubject = "sql-fundamentals";
     public const string PostgreSqlSubject = "postgresql";
+    public const string SqlServerSubject = "sql-server";
+    public const string EfCoreSubject = "ef-core";
+    public const string DapperSubject = "dapper";
+    public const string AuthSecuritySubject = "auth-security";
+    public const string DockerSubject = "docker";
+    public const string DiTestingTddSubject = "di-testing-tdd";
+    public const string ArchitecturePatternsSubject = "architecture-patterns";
+    public const string GitSubject = "git";
+    public const string CSharpCoreSubject = "csharp-core";
 
     public string Id { get; set; } = "";
     public string Title { get; set; } = "";
@@ -20,6 +29,7 @@ public sealed class Lesson
     public LessonSession[] Sessions { get; set; } = [];
     public List<Activity> Activities { get; set; } = [];
     public string? CourseId { get; init; }
+    public JobReadyModuleMeta? JobReady { get; set; }
 
     public string Subject => string.IsNullOrWhiteSpace(CourseId) ? SubjectFor(Id) : CourseId;
     public string SaveKey => $"{Subject}/{Id}";
@@ -27,7 +37,16 @@ public sealed class Lesson
 
     public static string SubjectFor(string id) => id.StartsWith("API", StringComparison.Ordinal) ? RestApiSubject
         : id.StartsWith("SQL", StringComparison.Ordinal) ? SqlSubject
-        : id.StartsWith("PG", StringComparison.Ordinal) ? PostgreSqlSubject : CSharpSubject;
+        : id.StartsWith("PG", StringComparison.Ordinal) ? PostgreSqlSubject
+        : id.StartsWith("TSQL", StringComparison.Ordinal) ? SqlServerSubject
+        : id.StartsWith("EF", StringComparison.Ordinal) ? EfCoreSubject
+        : id.StartsWith("DAP", StringComparison.Ordinal) ? DapperSubject
+        : id.StartsWith("AUTH", StringComparison.Ordinal) ? AuthSecuritySubject
+        : id.StartsWith("DOC", StringComparison.Ordinal) ? DockerSubject
+        : id.StartsWith("TST", StringComparison.Ordinal) ? DiTestingTddSubject
+        : id.StartsWith("ARC", StringComparison.Ordinal) ? ArchitecturePatternsSubject
+        : id.StartsWith("GIT", StringComparison.Ordinal) ? GitSubject
+        : id.StartsWith("CSJ", StringComparison.Ordinal) ? CSharpCoreSubject : CSharpSubject;
 
     public static string ProgressKey(string id) => $"{SubjectFor(id)}/{id}";
 

@@ -1,0 +1,378 @@
+@inject IReviewer Reviewer
+@implements IDisposable
+
+<section class="interview-simulator" aria-labelledby="interview-sim-title">
+    <div class="study-day-heading">
+        <div>
+            <p class="muted">شبیه‌ساز سخت‌گیرانهٔ مصاحبه · حد نصاب تسلط: ۸۰٪ بدون Red Flag</p>
+            <h3 id="interview-sim-title">@ActiveChallenge.ScenarioTitle</h3>
+        </div>
+        <span class="exercise-status-badge @(State?.Mastered == true ? "is-done" : State?.WeakReviewPending == true ? "is-weak" : null)">
+            @StatusLabel
+        </span>
+    </div>
+
+    @if (AllChallenges.Count > 1)
+    {
+        <div class="interview-scenario-tabs" role="group" aria-label="انتخاب سناریوی مصاحبه">
+            @for (var i = 0; i < AllChallenges.Count; i++)
+            {
+                var idx = i;
+                var scenarioPassed = State?.InterviewAttempts.Any(a => a.ScenarioIndex == idx && a.Passed) == true;
+                var tabLabel = idx == 0
+                    ? "سناریوی ۱ (اصلی)"
+                    : $"سناریوی {PersianDates.ToPersianDigits(idx + 1)} (تکمیلی)";
+                <button type="button"
+                        class="study-preset-btn interview-scenario-tab @(activeScenarioIndex == idx ? "is-active" : null)"
+                        data-scenario-index="@idx"
+                        aria-pressed="@(activeScenarioIndex == idx ? "true" : "false")"
+                        disabled="@(Busy || evaluatingAi)"
+                        @onclick="() => SelectScenario(idx)">
+                    @tabLabel@(scenarioPassed ? " ✓" : "")
+                </button>
+            }
+        </div>
+        <p class="muted interview-scenario-role">
+            @if (OfficialReviewMode)
+            {
+                <span>مرور دوره‌ای رسمی (چرخش خودکار روی سناریوی @PersianDates.ToPersianDigits(activeScenarioIndex + 1)): این سناریو تاریخ مرور بعدی فصل را ثبت می‌کند.</span>
+            }
+            else if (activeScenarioIndex == 0)
+            {
+                <span>سناریوی اصلی: تسلط فصل، تیک تقویم و زمان‌بندی مرور تقویتی بر اساس همین سناریو ثبت می‌شود.</span>
+            }
+            else
+            {
+                <span>سناریوی تکمیلی (اختیاری): برای تمرین عمیق‌تر مصاحبه است و وضعیت تسلط اصلی فصل را تغییر نمی‌دهد.</span>
+            }
+        </p>
+    }
+
+    <div class="interview-scenario-box paper-surface">
+        <h4>سؤال سناریوی مصاحبه</h4>
+        <LearningText Text="@ActiveChallenge.MainQuestion" />
+        @if (!string.IsNullOrWhiteSpace(ActiveChallenge.Code))
+        {
+            <pre dir="ltr" tabindex="0"><code>@ActiveChallenge.Code</code></pre>
+        }
+    </div>
+
+    <div class="interview-structure-guide muted" role="note">
+        <strong>ساختار پاسخ حرفه‌ای:</strong>
+        <span>۱) ریشهٔ خطا یا مسئله · ۲) رفتار CLR / Runtime · ۳) Trade-offها · ۴) راه‌حل استاندارد .NET</span>
+    </div>
+
+    <div class="interview-answer-fields">
+        <label for="@($"sim-main-{Topic.Id}")">پاسخ تشریحی تو به سناریو (چرایی، رفتار زمان اجرا و trade-offها را بنویس)</label>
+        <textarea id="@($"sim-main-{Topic.Id}")" rows="6" maxlength="6000" disabled="@(Busy || evaluatingAi)"
+                  @bind="mainAnswer"
+                  placeholder="توضیح بده دقیقاً چه اتفاقی در .NET می‌افتد، چرا مشکل رخ می‌دهد و راه‌حل استاندارد چیست..."></textarea>
+
+        @for (var i = 0; i < ActiveChallenge.FollowUps.Length; i++)
+        {
+            var idx = i;
+            <div class="interview-followup-field">
+                <label for="@($"sim-followup-{Topic.Id}-{idx}")">
+                    سؤال پیگیری (Follow-up) @PersianDates.ToPersianDigits(idx + 1): @ActiveChallenge.FollowUps[idx]
+                </label>
+                <textarea id="@($"sim-followup-{Topic.Id}-{idx}")" rows="3" maxlength="3000" disabled="@(Busy || evaluatingAi)"
+                          @bind="followUpAnswers[idx]"
+                          placeholder="پاسخ کوتاه و دقیق به سؤال پیگیری مصاحبه‌گر..."></textarea>
+            </div>
+        }
+    </div>
+
+    @if (!string.IsNullOrWhiteSpace(localError))
+    {
+        <p class="feedback error" role="alert">@localError</p>
+    }
+
+    <div class="toolbar">
+        <button type="button" class="primary" disabled="@(Busy || evaluatingAi)" aria-busy="@(evaluatingAi ? "true" : "false")" @onclick="EvaluateWithAi">
+            @(evaluatingAi ? "در حال ارزیابی سخت‌گیرانه توسط AI…" : "ارزیابی سخت‌گیرانه با AI (Ollama / مدل)")
+        </button>
+        <button type="button" disabled="@(Busy || evaluatingAi)" @onclick="ToggleOfflineRubric">
+            @(showOfflineRubric ? "بستن بخش خودارزیابی آفلاین Rubric" : "ارزیابی آفلاین با چک‌لیست Rubric (بدون اینترنت)")
+        </button>
+    </div>
+
+    @if (aiResult is { } aiEval)
+    {
+        <div class="interview-eval-card @(aiEval.Passed ? "is-pass" : "is-fail")" role="status">
+            <div class="study-day-heading">
+                <h4>نتیجهٔ ارزیابی هوش مصنوعی: @aiEval.Verdict · @PersianDates.ToPersianDigits(aiEval.Score) از ۱۰۰</h4>
+                <span class="exercise-status-badge @(aiEval.Passed ? "is-done" : "is-weak")">@(aiEval.Passed ? "قبول ✓" : "مرور زمان‌بندی‌شده")</span>
+            </div>
+            <p>@aiEval.Summary</p>
+            <ul class="interview-criterion-breakdown">
+                @foreach (var c in aiEval.CriterionScores)
+                {
+                    <li>
+                        <strong>@c.Criterion</strong> (@PersianDates.ToPersianDigits(c.EarnedPoints) از @PersianDates.ToPersianDigits(c.MaxPoints))
+                        — <span class="muted">@c.Note</span>
+                    </li>
+                }
+            </ul>
+            @if (aiEval.DetectedRedFlags.Length > 0)
+            {
+                <div class="feedback error">
+                    <strong>دام‌های مصاحبه (Red Flags) مشاهده‌شده:</strong>
+                    <ul>
+                        @foreach (var flag in aiEval.DetectedRedFlags)
+                        {
+                            <li>@flag</li>
+                        }
+                    </ul>
+                </div>
+            }
+            <p><strong>بازخورد پیگیری:</strong> @aiEval.FollowUpFeedback</p>
+            <p class="muted"><strong>قدم بعدی:</strong> @aiEval.NextHint</p>
+        </div>
+    }
+
+    @if (showOfflineRubric)
+    {
+        var preview = StudySessionEngine.GradeOfflineRubric(ActiveChallenge, metMask, redFlagMask);
+        <section class="interview-offline-rubric" aria-label="خودارزیابی آفلاین بر پایه Rubric">
+            <details class="interview-model-answer">
+                <summary>مشاهدهٔ پاسخ نمونهٔ کامل و استاندارد مصاحبه (Model Answer)</summary>
+                <div class="interview-model-body">
+                    <LearningText Text="@ActiveChallenge.ModelAnswer" />
+                </div>
+            </details>
+
+            <h4>چک‌لیست امتیازدهی آفلاین (Rubric — مجموع ۱۰۰ امتیاز)</h4>
+            <p class="muted">ابتدا پاسخ خودت را بنویس، سپس پاسخ نمونه را باز کن و با سخت‌گیری بررسی کن کدام معیارها در پاسخت وجود داشته‌اند و آیا دام مصاحبه‌ای رخ داده است یا نه:</p>
+
+            <div class="rubric-list">
+                @for (var i = 0; i < ActiveChallenge.Rubric.Length; i++)
+                {
+                    var idx = i;
+                    var item = ActiveChallenge.Rubric[idx];
+                    <div class="rubric-row @(metMask[idx] ? "is-met" : null)">
+                        <label class="study-option rubric-check">
+                            <input type="checkbox" disabled="@Busy" checked="@metMask[idx]" @onchange="e => metMask[idx] = e.Value is true" />
+                            <span>
+                                <strong>@item.Criterion</strong>
+                                <span class="exercise-kind-badge">@PersianDates.ToPersianDigits(item.Weight) امتیاز</span>
+                            </span>
+                        </label>
+                        @if (!string.IsNullOrWhiteSpace(item.RedFlagHint))
+                        {
+                            <label class="study-option rubric-redflag-check">
+                                <input type="checkbox" disabled="@Busy" checked="@redFlagMask[idx]" @onchange="e => redFlagMask[idx] = e.Value is true" />
+                                <span class="muted">دام مصاحبه (Red Flag) در پاسخم بود: @item.RedFlagHint</span>
+                            </label>
+                        }
+                    </div>
+                }
+            </div>
+
+            <div class="rubric-score-bar" role="status">
+                <span>برآورد فعلی: <strong>@PersianDates.ToPersianDigits(preview.Score) از ۱۰۰</strong></span>
+                <span>@(preview.Score >= 80 && preview.TriggeredRedFlags.Length == 0 ? "✓ حد نصاب تسلط" : (activeScenarioIndex == 0 || OfficialReviewMode) ? "زیر ۸۰ یا دارای Red Flag → ثبت خودکار مرور +۳/+۷ روز" : "زیر ۸۰ یا دارای Red Flag → تمرین تکمیلی نیازمند مرور")</span>
+            </div>
+
+            <div class="toolbar">
+                <button type="button" class="primary" disabled="@(Busy || evaluatingAi)" @onclick="SubmitOfflineEvaluation">
+                    ثبت نتیجهٔ ارزیابی آفلاین (@PersianDates.ToPersianDigits(preview.Score) از ۱۰۰)
+                </button>
+            </div>
+        </section>
+    }
+
+    @if (State?.InterviewAttempts.LastOrDefault(a => a.ScenarioIndex == activeScenarioIndex) is { } lastAttempt)
+    {
+        <div class="interview-last-record" role="status">
+            <p>
+                <strong>@(activeScenarioIndex == 0 ? "آخرین ثبت سناریوی اصلی:" : $"آخرین ثبت سناریوی {PersianDates.ToPersianDigits(activeScenarioIndex + 1)}:")</strong>
+                <bdi>@DateLabel(lastAttempt.Date)</bdi> ·
+                @PersianDates.ToPersianDigits(lastAttempt.Score) از ۱۰۰ ·
+                @(lastAttempt.EvaluationMode == "ai" ? "ارزیابی AI" : "خودارزیابی آفلاین Rubric") ·
+                @(lastAttempt.Passed ? "قبول ✓" : "نیازمند مرور تقویتی")
+            </p>
+            <p class="muted">@lastAttempt.Summary</p>
+            @if ((activeScenarioIndex == 0 || OfficialReviewMode) && State.WeakReviewPending && State.ReviewOn is { } nextReview)
+            {
+                <p class="feedback error">
+                    مرور تقویتی این مبحث به‌صورت خودکار برای تاریخ <bdi>@DateLabel(nextReview)</bdi> روی تقویم شمسی ثبت شد (گام @PersianDates.ToPersianDigits(State.WeakReviewStep) از ۳).
+                </p>
+            }
+        </div>
+    }
+</section>
+
+@code {
+    [Parameter, EditorRequired] public StudyTopic Topic { get; set; } = null!;
+    [Parameter, EditorRequired] public Lesson Lesson { get; set; } = null!;
+    [Parameter, EditorRequired] public InterviewChallenge Challenge { get; set; } = null!;
+    [Parameter] public StudyTopicProgress? State { get; set; }
+    [Parameter] public DateOnly Today { get; set; }
+    [Parameter] public bool Busy { get; set; }
+    [Parameter] public int InitialScenarioIndex { get; set; }
+    [Parameter] public bool OfficialReviewMode { get; set; }
+    [Parameter, EditorRequired] public EventCallback<InterviewSubmissionPayload> OnRecordResult { get; set; }
+
+    readonly CancellationTokenSource disposeCts = new();
+    string? loadedTopicId;
+    int loadedInitialScenario = -1;
+    int activeScenarioIndex;
+    DateTimeOffset draftStartedAt = DateTimeOffset.UtcNow;
+    string mainAnswer = "";
+    string[] followUpAnswers = [];
+    bool[] metMask = [];
+    bool[] redFlagMask = [];
+    bool showOfflineRubric;
+    bool evaluatingAi;
+    string? localError;
+    InterviewEvaluationResult? aiResult;
+
+    IReadOnlyList<InterviewChallenge> AllChallenges => Lesson.JobReady?.AllInterviews is { Count: > 0 } all ? all : [Challenge];
+
+    InterviewChallenge ActiveChallenge => AllChallenges[Math.Clamp(activeScenarioIndex, 0, AllChallenges.Count - 1)];
+
+    string StatusLabel => State?.Mastered == true
+        ? "تسلط تأییدشده ✓"
+        : State?.WeakReviewPending == true
+            ? "مرور تقویتی در تقویم"
+            : "آمادهٔ ارزیابی مصاحبه";
+
+    protected override void OnParametersSet()
+    {
+        var clampedInitial = Math.Clamp(InitialScenarioIndex, 0, Math.Max(0, AllChallenges.Count - 1));
+        if (loadedTopicId != Topic.Id || loadedInitialScenario != clampedInitial)
+        {
+            loadedTopicId = Topic.Id;
+            loadedInitialScenario = clampedInitial;
+            activeScenarioIndex = clampedInitial;
+            showOfflineRubric = false;
+            LoadScenarioDraft();
+        }
+        else if (activeScenarioIndex >= AllChallenges.Count ||
+                 followUpAnswers.Length != ActiveChallenge.FollowUps.Length ||
+                 metMask.Length != ActiveChallenge.Rubric.Length)
+        {
+            activeScenarioIndex = Math.Clamp(activeScenarioIndex, 0, Math.Max(0, AllChallenges.Count - 1));
+            showOfflineRubric = false;
+            LoadScenarioDraft();
+        }
+    }
+
+    void SelectScenario(int index)
+    {
+        var clamped = Math.Clamp(index, 0, AllChallenges.Count - 1);
+        if (clamped == activeScenarioIndex) return;
+        activeScenarioIndex = clamped;
+        showOfflineRubric = false;
+        LoadScenarioDraft();
+    }
+
+    void LoadScenarioDraft()
+    {
+        var active = ActiveChallenge;
+        var latest = State?.InterviewAttempts.LastOrDefault(a => a.ScenarioIndex == activeScenarioIndex);
+        draftStartedAt = DateTimeOffset.UtcNow;
+        mainAnswer = latest?.MainAnswer ?? "";
+        followUpAnswers = Enumerable.Range(0, active.FollowUps.Length)
+            .Select(i => latest is not null && i < latest.FollowUpAnswers.Length ? latest.FollowUpAnswers[i] : "")
+            .ToArray();
+        metMask = new bool[active.Rubric.Length];
+        redFlagMask = new bool[active.Rubric.Length];
+        aiResult = null;
+        localError = null;
+    }
+
+    void ToggleOfflineRubric()
+    {
+        if (!showOfflineRubric && !ValidateDraft())
+            return;
+        showOfflineRubric = !showOfflineRubric;
+    }
+
+    bool ValidateDraft()
+    {
+        localError = null;
+        if (string.IsNullOrWhiteSpace(mainAnswer))
+        {
+            localError = "ابتدا پاسخ خودت را به سناریوی مصاحبه بنویس؛ حتی اگر کوتاه باشد باید ایده‌ات را ثبت کنی.";
+            return false;
+        }
+        for (var i = 0; i < ActiveChallenge.FollowUps.Length; i++)
+        {
+            if (i >= followUpAnswers.Length || string.IsNullOrWhiteSpace(followUpAnswers[i]))
+            {
+                localError = $"پیش از باز کردن معیارها یا ثبت نهایی، به سؤال پیگیری {PersianDates.ToPersianDigits(i + 1)} هم پاسخ کوتاه و فنی بنویس.";
+                return false;
+            }
+        }
+        return true;
+    }
+
+    int ElapsedDraftSeconds() =>
+        (int)Math.Clamp((DateTimeOffset.UtcNow - draftStartedAt).TotalSeconds, 1, 3600);
+
+    async Task EvaluateWithAi()
+    {
+        if (!ValidateDraft() || evaluatingAi || Busy) return;
+        evaluatingAi = true;
+        localError = null;
+        var scenarioIdx = activeScenarioIndex;
+        try
+        {
+            var result = await Reviewer.EvaluateInterview(Lesson, mainAnswer, followUpAnswers, disposeCts.Token, scenarioIdx);
+            aiResult = result;
+            var met = result.CriterionScores.Where(c => c.Covered).Select(c => c.Criterion).ToArray();
+            var missed = result.CriterionScores.Where(c => !c.Covered).Select(c => c.Criterion).Concat(result.MissingPoints).Distinct().ToArray();
+            await OnRecordResult.InvokeAsync(new InterviewSubmissionPayload(
+                mainAnswer,
+                [.. followUpAnswers],
+                result.Score,
+                "ai",
+                result.Summary,
+                met,
+                missed,
+                result.DetectedRedFlags,
+                result.NextHint,
+                scenarioIdx,
+                ElapsedDraftSeconds(),
+                OfficialReviewMode));
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException || !disposeCts.IsCancellationRequested)
+        {
+            showOfflineRubric = true;
+            localError = $"{ex.Message} — نگران نباش؛ متن پاسخت حفظ شده و هم‌اکنون می‌توانی با چک‌لیست آفلاین Rubric در پایین همین بخش امتیازت را ثبت کنی.";
+        }
+        finally
+        {
+            evaluatingAi = false;
+        }
+    }
+
+    async Task SubmitOfflineEvaluation()
+    {
+        if (!ValidateDraft() || Busy || evaluatingAi) return;
+        var scenarioIdx = activeScenarioIndex;
+        var isPrimary = scenarioIdx == 0 || OfficialReviewMode;
+        var graded = StudySessionEngine.GradeOfflineRubric(ActiveChallenge, metMask, redFlagMask, isPrimary);
+        await OnRecordResult.InvokeAsync(new InterviewSubmissionPayload(
+            mainAnswer,
+            [.. followUpAnswers],
+            graded.Score,
+            "offline-rubric",
+            graded.Summary,
+            graded.MetCriteria,
+            graded.MissedCriteria,
+            graded.TriggeredRedFlags,
+            graded.NextHint,
+            scenarioIdx,
+            ElapsedDraftSeconds(),
+            OfficialReviewMode));
+        showOfflineRubric = false;
+    }
+
+    public void Dispose()
+    {
+        disposeCts.Cancel();
+        disposeCts.Dispose();
+    }
+}

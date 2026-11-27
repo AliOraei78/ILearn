@@ -74,6 +74,30 @@ public class StudyTimeTests
         Assert.Equal(new StudyTimeSuggestion(45, false), Engine.Suggest(data, Today));
     }
 
+    [Fact]
+    public void SuggestionsPauseWhenEveryWeekdayHasCustomBudgetOverride()
+    {
+        var data = Stable(60, 35);
+        foreach (var day in Enum.GetValues<DayOfWeek>())
+            data.Settings!.WeekdayMinutes[day] = 45;
+        Assert.Null(Engine.Suggest(data, Today));
+    }
+
+    [Fact]
+    public void LightenTodayWorksEvenWhenElapsedWallClockExceedsDailyBudget()
+    {
+        var data = New(30);
+        data.Topics["R001"] = new()
+        {
+            Open = true,
+            Stage = StudyStage.Lesson,
+            ActiveOn = Today,
+            ActiveSince = DateTimeOffset.UtcNow.AddMinutes(-50)
+        };
+        var suggestion = StudyTime.LightenToday(data, Today, DateTimeOffset.UtcNow);
+        Assert.Equal(new StudyTimeSuggestion(15, true), suggestion);
+    }
+
     static StudyProgress New(int minutes) => new()
     {
         Settings = new() { DailyMinutes = minutes, Paths = [Lesson.CSharpSubject] }

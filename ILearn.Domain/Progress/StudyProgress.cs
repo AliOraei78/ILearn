@@ -2,15 +2,26 @@ namespace ILearn.Domain.Progress;
 
 public enum StudyStage { Lesson, Practice, Assessment, Recovery, Review, Placement }
 public enum StudyFeeling { Easy, Good, Hard, Exhausted }
+public enum TopicStudyMode { New, Review }
 
 public sealed class StudyProgress
 {
     public StudySettings? Settings { get; set; }
     public Dictionary<string, StudyTopicProgress> Topics { get; set; } = [];
+    public Dictionary<string, CoursePlacementResult> CoursePlacements { get; set; } = [];
     public Dictionary<DateOnly, StudyDay> Days { get; set; } = [];
     public Dictionary<DateOnly, int> Overrides { get; set; } = [];
     public DateOnly? SuggestAfter { get; set; }
 }
+
+public sealed record CoursePlacementResult(
+    DateOnly Date,
+    int Score,
+    int CorrectCount,
+    int TotalCount,
+    bool NeedsFoundationPrimer,
+    string[] RecommendedReviewTopics,
+    string[] RecommendedNewTopics);
 
 public sealed class StudySettings
 {
@@ -19,6 +30,7 @@ public sealed class StudySettings
     public Dictionary<DayOfWeek, int> WeekdayMinutes { get; set; } = [];
     public int? GrowthLimit { get; set; }
     public bool Suggestions { get; set; } = true;
+    public int EmergencyMinutes { get; set; } = 2;
     public string Goal { get; set; } = "";
     public string LongTermGoal { get; set; } = "";
 }
@@ -28,7 +40,13 @@ public sealed class StudyDay
     public int PlannedMinutes { get; set; }
     public List<string> Planned { get; set; } = [];
     public StudyFeeling? Feeling { get; set; }
+    public bool EmergencyMode { get; set; }
+    public int? EmergencyMinutes { get; set; }
+    public bool Completed { get; set; }
+    public List<StudyExtraRecord> ExtraPractices { get; set; } = [];
 }
+
+public sealed record StudyExtraRecord(string Key, string Kind, string TopicId, string Title, int Xp);
 
 public sealed class StudyTopicProgress
 {
@@ -47,11 +65,30 @@ public sealed class StudyTopicProgress
     public int ReviewStep { get; set; }
     public bool Mastered { get; set; }
     public string[] WeakSkills { get; set; } = [];
+    public TopicStudyMode? PreferredMode { get; set; }
+    public HashSet<int> CheckedProjectItems { get; set; } = [];
+    public int WeakReviewStep { get; set; }
+    public bool WeakReviewPending { get; set; }
+    public List<InterviewSimulationRecord> InterviewAttempts { get; set; } = [];
     public List<StudyAttempt> Attempts { get; set; } = [];
     public List<StudySession> Sessions { get; set; } = [];
     public DateTimeOffset? ActiveSince { get; set; }
     public DateOnly? ActiveOn { get; set; }
 }
+
+public sealed record InterviewSimulationRecord(
+    DateOnly Date,
+    string MainAnswer,
+    string[] FollowUpAnswers,
+    int Score,
+    bool Passed,
+    string EvaluationMode,
+    string Summary,
+    string[] MetCriteria,
+    string[] MissedCriteria,
+    string[] DetectedRedFlags,
+    string NextHint,
+    int ScenarioIndex = 0);
 
 public sealed record StudyGuidedResponse(string Draft, string[] Choices, bool Checked)
 {

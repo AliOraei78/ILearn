@@ -32,6 +32,7 @@ public sealed class ServiceRegistrationTests
         Assert.IsType<PlayerRepository>(services.GetRequiredService<IPlayerRepository>());
         Assert.IsType<WebReviewer>(services.GetRequiredService<IReviewer>());
         Assert.Same(services.GetRequiredService<IReviewer>(), services.GetRequiredService<ITutorModel>());
+        Assert.IsType<ServerAiSettingsStore>(services.GetRequiredService<IAiSettingsStore>());
         Assert.IsType<TutorChatStore>(services.GetRequiredService<ITutorChatStore>());
         Assert.NotNull(services.GetRequiredService<TutorChat>());
         Assert.NotNull(services.GetRequiredService<PlayerStore>());

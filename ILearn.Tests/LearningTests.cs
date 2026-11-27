@@ -15,7 +15,9 @@ public sealed class LearningTests
         })
         .Build();
 
-    static Activity SampleWorkshop => CurriculumFixture.Load().Lessons[0].Activities.Single(a => a.Id == "workshop");
+    static Activity SampleWorkshop => CurriculumFixture.Load().Lessons
+        .First(l => l.Activities.Any(a => a.Id == "workshop"))
+        .Activities.Single(a => a.Id == "workshop");
 
     [Theory]
     [InlineData(0, "غلط")]

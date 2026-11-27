@@ -8,7 +8,30 @@ static class AcademySchema
             sort_order integer NOT NULL UNIQUE DEFERRABLE CHECK (sort_order >= 0),
             title text NOT NULL CHECK (btrim(title) <> ''),
             display_title text NOT NULL CHECK (btrim(display_title) <> ''),
-            summary text NOT NULL
+            summary text NOT NULL,
+            track text NOT NULL DEFAULT 'reference' CHECK (track IN ('core', 'reference'))
+        );
+
+        ALTER TABLE curriculum_courses ADD COLUMN IF NOT EXISTS track text NOT NULL DEFAULT 'reference';
+        DO $$
+        BEGIN
+            IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'curriculum_courses_track_check') THEN
+                ALTER TABLE curriculum_courses ADD CONSTRAINT curriculum_courses_track_check CHECK (track IN ('core', 'reference'));
+            END IF;
+        END $$;
+
+        CREATE TABLE IF NOT EXISTS curriculum_course_placements (
+            course_id text REFERENCES curriculum_courses(id) ON DELETE CASCADE,
+            sort_order integer NOT NULL CHECK (sort_order >= 0),
+            skill text NOT NULL,
+            prompt text NOT NULL,
+            code text NOT NULL DEFAULT '',
+            options text[] NOT NULL DEFAULT '{}',
+            option_hints text[] NOT NULL DEFAULT '{}',
+            answer_index integer NOT NULL CHECK (answer_index >= 0),
+            feedback text NOT NULL,
+            recommended_topic_id text,
+            PRIMARY KEY (course_id, sort_order)
         );
 
         CREATE TABLE IF NOT EXISTS curriculum_phases (
@@ -134,14 +157,75 @@ static class AcademySchema
             activity_key text PRIMARY KEY,
             xp integer NOT NULL CHECK (xp > 0)
         );
+
+        CREATE TABLE IF NOT EXISTS curriculum_chapter_job_ready (
+            chapter_id text PRIMARY KEY REFERENCES curriculum_chapters(id) ON DELETE CASCADE,
+            is_foundation_primer boolean NOT NULL DEFAULT false,
+            problem_solved text NOT NULL,
+            when_not_to_use text NOT NULL,
+            essential_prereqs_note text NOT NULL DEFAULT '',
+            review_deep_summary text NOT NULL,
+            red_flags text[] NOT NULL DEFAULT '{}',
+            project_checklist text[] NOT NULL DEFAULT '{}',
+            interview_scenario_title text NOT NULL DEFAULT '',
+            interview_main_question text NOT NULL DEFAULT '',
+            interview_code text NOT NULL DEFAULT '',
+            interview_model_answer text NOT NULL DEFAULT '',
+            interview_follow_ups text[] NOT NULL DEFAULT '{}'
+        );
+
+        CREATE TABLE IF NOT EXISTS curriculum_chapter_interview_scenarios (
+            chapter_id text REFERENCES curriculum_chapter_job_ready(chapter_id) ON DELETE CASCADE,
+            scenario_order integer NOT NULL CHECK (scenario_order >= 1),
+            scenario_title text NOT NULL,
+            main_question text NOT NULL,
+            code text NOT NULL DEFAULT '',
+            model_answer text NOT NULL,
+            follow_ups text[] NOT NULL DEFAULT '{}',
+            PRIMARY KEY (chapter_id, scenario_order)
+        );
+
+        CREATE TABLE IF NOT EXISTS curriculum_chapter_interview_rubric (
+            chapter_id text REFERENCES curriculum_chapter_job_ready(chapter_id) ON DELETE CASCADE,
+            scenario_order integer NOT NULL DEFAULT 0 CHECK (scenario_order >= 0),
+            sort_order integer NOT NULL CHECK (sort_order >= 0),
+            criterion text NOT NULL,
+            weight integer NOT NULL CHECK (weight > 0),
+            red_flag_hint text NOT NULL DEFAULT '',
+            PRIMARY KEY (chapter_id, scenario_order, sort_order)
+        );
+
+        ALTER TABLE curriculum_chapter_interview_rubric
+            ADD COLUMN IF NOT EXISTS scenario_order integer NOT NULL DEFAULT 0 CHECK (scenario_order >= 0);
+
+        DO $$
+        DECLARE
+            pk_name text;
+            pk_cols integer;
+        BEGIN
+            SELECT c.conname, array_length(c.conkey, 1)
+              INTO pk_name, pk_cols
+              FROM pg_constraint c
+             WHERE c.conrelid = 'public.curriculum_chapter_interview_rubric'::regclass
+               AND c.contype = 'p';
+            IF pk_name IS NOT NULL AND pk_cols = 2 THEN
+                EXECUTE format('ALTER TABLE public.curriculum_chapter_interview_rubric DROP CONSTRAINT %I', pk_name);
+                ALTER TABLE public.curriculum_chapter_interview_rubric ADD PRIMARY KEY (chapter_id, scenario_order, sort_order);
+            END IF;
+        END;
+        $$;
         """;
 
     public static readonly string[] TableNames =
     [
         "curriculum_courses",
+        "curriculum_course_placements",
         "curriculum_phases",
         "curriculum_chapters",
         "curriculum_chapter_prerequisites",
+        "curriculum_chapter_job_ready",
+        "curriculum_chapter_interview_scenarios",
+        "curriculum_chapter_interview_rubric",
         "curriculum_sessions",
         "curriculum_activities",
         "curriculum_activity_files",

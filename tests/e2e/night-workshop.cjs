@@ -68,6 +68,9 @@ async function audit(page, base) {
     await page.locator('#profile-name').fill('بازیکن بررسی کارگاه شبانه');
     await page.getByRole('button', { name: 'ساخت پروفایل و شروع' }).click();
     await expect(page).toHaveURL(base + '/study');
+    await page.locator('.study-reference-picker summary').click();
+    await page.locator('.study-course-card[data-course-id="csharp-core"]').click();
+    await page.locator('.study-course-card[data-course-id="csharp"]').click();
     await inspect('study-settings', true);
     const dailyMinutes = page.locator('.study-settings .study-budget input').first();
     const saveSettings = page.getByRole('button', { name: 'ذخیرهٔ برنامه' });
@@ -109,6 +112,14 @@ async function audit(page, base) {
 
     await go('/study?section=calendar', '.study-calendar');
     const calendarToday = page.locator('.study-calendar [aria-current=date]');
+    const dayDetail = page.locator('.calendar-day-detail');
+    await expect(calendarToday).toBeVisible();
+    await expect(dayDetail).toContainText('27 دقیقه');
+    await page.getByRole('button', { name: 'ماه بعد' }).click();
+    await expect(calendarToday).toHaveCount(0);
+    await page.getByRole('button', { name: 'ماه جاری' }).click();
+    await expect(calendarToday).toBeVisible();
+    await page.getByRole('button', { name: 'نمای هفتگی' }).click();
     await expect(calendarToday).toContainText('27 دقیقه');
     await page.getByRole('button', { name: 'هفتهٔ بعد' }).click();
     await expect(calendarToday).toHaveCount(0);
@@ -119,56 +130,58 @@ async function audit(page, base) {
     await page.reload();
     await expect(page.locator('#study-today-minutes')).toHaveValue('0');
     await page.getByRole('button', { name: 'بازگشت به بودجهٔ عادی' }).click();
-    await expect(calendarToday).toContainText('27 دقیقه');
     await expect(page.locator('#study-today-minutes')).toHaveValue('27');
-    record('navigate calendar weeks and persist or remove the daily override');
+    await expect(dayDetail).toContainText('27 دقیقه');
+    record('navigate Shamsi monthly and weekly calendar and persist or remove the daily override');
 
     await go('/study', '.study-next .primary');
     await page.setViewportSize(mobile);
     const toggle = page.locator('.sidebar-toggle');
     await toggle.press('Enter');
     await expect(toggle).toHaveAttribute('aria-expanded', 'true');
-    const code = page.locator('#game-navigation a[href="/code-room"]');
-    await code.focus();
+    const referenceLink = page.locator('#game-navigation a[href="/study?section=reference"]');
+    await referenceLink.focus();
     await page.keyboard.press('Escape');
     await expect(toggle).toHaveAttribute('aria-expanded', 'false');
     await expect(toggle).toBeFocused();
     await toggle.press('Space');
-    await code.press('Enter');
-    await expect(page.locator('#code-problem-title')).toBeVisible();
-    await expect(code).toHaveAttribute('aria-current', 'page');
+    await referenceLink.press('Enter');
+    await expect(page.locator('#reference-archive-title')).toBeVisible();
+    await expect(referenceLink).toHaveAttribute('aria-current', 'page');
     await expect(page.locator('#game-navigation')).toBeHidden();
     record('mobile menu keyboard open, Escape focus return, and path selection');
 
-    await page.locator('#code-chapter').click();
-    await expect(page.locator('#code-chapter-search')).toBeFocused();
-    await inspect('code-picker');
-    await page.keyboard.press('Escape');
-    await expect(page.locator('#code-chapter')).toBeFocused();
-    await expect(page.locator('#draft')).toHaveAttribute('dir', 'ltr');
-    await expect(page.locator('.code-lines')).toBeVisible();
-    await expect(page.locator('.code-room-workspace .paper-surface #code-problem-title')).toBeVisible();
-    await inspect('code-room', true);
+    await page.locator('#reference-topic-search').fill('R001');
+    await expect(page.locator('.reference-archive-list li[data-reference-unit="R001"]')).toBeVisible();
+    await inspect('reference-archive', true);
+
+    await go('/study?section=lesson&unit=R001', '#chapter-preview-title');
     const tutor = page.getByRole('button', { name: 'گفت‌وگو با مربی هوش مصنوعی' });
     await tutor.click();
     await expect(page.locator('#tutor-chat-panel:modal')).toBeVisible();
     await inspect('tutor', true);
     await page.keyboard.press('Escape');
     await expect(tutor).toBeFocused();
-    record('search picker, code editor and native tutor dialog keyboard behavior');
+    record('reference archive search and native tutor dialog keyboard behavior');
 
-    await go('/interview', '#interview-question-title');
-    await expect(page.locator('#draft')).toHaveAttribute('dir', 'rtl');
-    await expect(page.locator('.code-lines')).toHaveCount(0);
-    await expect(page.locator('.interview-workspace .paper-surface #interview-question-title')).toBeVisible();
-    await inspect('interview', true);
+    await page.goto(base + '/code-room');
+    await expect(page).toHaveURL(base + '/study');
+    await page.goto(base + '/interview');
+    await expect(page).toHaveURL(base + '/study');
+
+    await go('/study?section=lesson&unit=CSJ01', '#chapter-preview-title');
+    await page.locator('.chapter-simulator-details > summary').click();
+    await expect(page.locator('#sim-main-CSJ01')).toBeVisible();
+    assert.equal(await page.locator('#sim-main-CSJ01').evaluate(el => getComputedStyle(el).direction), 'rtl');
+    await inspect('interview-sim', true);
+
     await go('/study?section=lesson&unit=R001', '#chapter-preview-title');
     await expect(page.locator('.study-lesson-nav [aria-current=page]')).toHaveCount(1);
     await page.locator('.study-lesson-nav a').nth(1).click();
     await expect(page.locator('.study-lesson-nav a').nth(1)).toHaveAttribute('aria-current', 'page');
     await expect(page.locator('.lesson-note.paper-surface')).toBeVisible();
     await inspect('lesson', true);
-    record('RTL interview editor and lesson section navigation');
+    record('RTL interview simulator editor and lesson section navigation');
 }
 
 (async () => {

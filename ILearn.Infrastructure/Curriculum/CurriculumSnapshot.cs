@@ -83,7 +83,7 @@ public sealed record CurriculumSnapshot(
         using var input = new MemoryStream(bytes, writable: false);
         using var compressed = new GZipStream(input, CompressionMode.Decompress);
         var pack = JsonSerializer.Deserialize<Pack>(compressed, Serialization);
-        if (pack is not { Version: 1 or 2, Content: { } content })
+        if (pack is not { Version: 1 or 2 or 3, Content: { } content })
             throw new InvalidDataException("Unsupported curriculum pack.");
         return content.NormalizeCodeSubjects().Validate();
     }
@@ -94,18 +94,21 @@ public sealed record CurriculumSnapshot(
         IReadOnlyList<CodeExercise> samples)
     {
         var courseTitles = courses.ToDictionary(c => c.Id, c => c.Title, StringComparer.Ordinal);
+        var coreCourses = courses.Where(c => c.IsCore).Select(c => c.Id).ToHashSet(StringComparer.Ordinal);
         return Array.AsReadOnly<CodeExercise>(
-            [.. samples, .. lessons.SelectMany(lesson => lesson.Activities
-                .Where(activity => activity.Kind == "workshop")
-                .Select(activity => new CodeExercise
-                {
-                    Subject = lesson.Subject,
-                    Technology = courseTitles.GetValueOrDefault(lesson.Subject) ?? lesson.Subject,
-                    LessonId = lesson.Id,
-                    LessonTitle = lesson.Title,
-                    Template = string.IsNullOrWhiteSpace(activity.CodeRoomTemplate) ? "implement" : activity.CodeRoomTemplate,
-                    Activity = activity
-                }))]);
+            [.. samples, .. lessons
+                .Where(lesson => !coreCourses.Contains(lesson.Subject))
+                .SelectMany(lesson => lesson.Activities
+                    .Where(activity => activity.Kind == "workshop")
+                    .Select(activity => new CodeExercise
+                    {
+                        Subject = lesson.Subject,
+                        Technology = courseTitles.GetValueOrDefault(lesson.Subject) ?? lesson.Subject,
+                        LessonId = lesson.Id,
+                        LessonTitle = lesson.Title,
+                        Template = string.IsNullOrWhiteSpace(activity.CodeRoomTemplate) ? "implement" : activity.CodeRoomTemplate,
+                        Activity = activity
+                    }))]);
     }
 
     sealed record Pack(int Version, CurriculumSnapshot Content);

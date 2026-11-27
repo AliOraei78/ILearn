@@ -53,7 +53,7 @@ return await RunWithDatabase(async source =>
         await store.Initialize();
         if (args[0] == "publish-pack")
         {
-            var previous = (await store.Read())!;
+            var previous = (await store.ReadUnvalidated())!;
             content = CurriculumPublisher.KeepEarnedRewards(content, previous.Content).Validate();
             await CurriculumPublisher.Write(source, content, previous.Number);
         }

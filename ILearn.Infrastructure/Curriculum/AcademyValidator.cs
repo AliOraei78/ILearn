@@ -12,8 +12,12 @@ static class AcademyValidator
         var activeCourses = lessons.Select(lesson => lesson.Subject);
         if (courseIds.Count == 0 || courseIds.Count != courses.Count || !courseIds.SetEquals(activeCourses) ||
             courses.Any(course => string.IsNullOrWhiteSpace(course.Id) || string.IsNullOrWhiteSpace(course.Title) ||
-                string.IsNullOrWhiteSpace(course.DisplayTitle)))
-            throw new InvalidDataException("Each curriculum course must have a title and at least one active chapter.");
+                string.IsNullOrWhiteSpace(course.DisplayTitle) ||
+                course.Track is not (Course.CoreTrack or Course.ReferenceTrack)))
+            throw new InvalidDataException("Each curriculum course must have a title, valid track, and at least one active chapter.");
+
+        foreach (var course in courses)
+            ValidateCoursePlacement(course);
 
         foreach (var lesson in lessons)
             ValidateLesson(lesson, ids, courseIds);
@@ -55,6 +59,62 @@ static class AcademyValidator
             ? string.IsNullOrWhiteSpace(practice.Prompt) || string.IsNullOrWhiteSpace(practice.Criteria)
             : s.ActivityIds.Length == 0))
             throw new InvalidDataException("Incomplete independent practice in " + lesson.Id);
+
+        ValidateJobReadyMetadata(lesson);
+    }
+
+    static void ValidateCoursePlacement(Course course)
+    {
+        if (course.PlacementQuestions is not { Length: > 0 } questions) return;
+        foreach (var q in questions)
+        {
+            if (string.IsNullOrWhiteSpace(q.Skill) || string.IsNullOrWhiteSpace(q.Prompt) ||
+                string.IsNullOrWhiteSpace(q.Feedback) || q.Options is not { Length: >= 2 } ||
+                q.Options.Any(string.IsNullOrWhiteSpace) || q.OptionHints.Length != q.Options.Length ||
+                q.AnswerIndex < 0 || q.AnswerIndex >= q.Options.Length)
+                throw new InvalidDataException($"Invalid placement question in course {course.Id}: {q.Skill}");
+        }
+    }
+
+    static void ValidateJobReadyMetadata(Lesson lesson)
+    {
+        if (lesson.JobReady is not { } meta) return;
+        if (string.IsNullOrWhiteSpace(meta.ProblemSolved) ||
+            string.IsNullOrWhiteSpace(meta.WhenNotToUse) ||
+            string.IsNullOrWhiteSpace(meta.ReviewDeepSummary))
+            throw new InvalidDataException($"Incomplete JobReady overview on chapter {lesson.Id}.");
+
+        if (!meta.IsFoundationPrimer)
+        {
+            if (meta.RedFlags.Length == 0 || meta.RedFlags.Any(string.IsNullOrWhiteSpace))
+                throw new InvalidDataException($"JobReady chapter {lesson.Id} must define at least one Red Flag.");
+            if (meta.ProjectChecklist.Length < 2 || meta.ProjectChecklist.Any(string.IsNullOrWhiteSpace))
+                throw new InvalidDataException($"JobReady chapter {lesson.Id} must define at least 2 project checklist items.");
+        }
+
+        if (meta.Interview is { } iv)
+            ValidateInterviewChallenge(lesson.Id, iv);
+        else if (!meta.IsFoundationPrimer)
+            throw new InvalidDataException($"Non-primer JobReady chapter {lesson.Id} must include an interview challenge.");
+
+        if (meta.AdditionalInterviews is { Length: > 0 } extra)
+        {
+            foreach (var bonus in extra)
+                ValidateInterviewChallenge(lesson.Id, bonus);
+        }
+    }
+
+    static void ValidateInterviewChallenge(string lessonId, InterviewChallenge iv)
+    {
+        if (string.IsNullOrWhiteSpace(iv.ScenarioTitle) ||
+            string.IsNullOrWhiteSpace(iv.MainQuestion) ||
+            string.IsNullOrWhiteSpace(iv.ModelAnswer) ||
+            iv.FollowUps.Length is < 1 or > 2 ||
+            iv.FollowUps.Any(string.IsNullOrWhiteSpace) ||
+            iv.Rubric.Length == 0 ||
+            iv.Rubric.Any(r => string.IsNullOrWhiteSpace(r.Criterion) || r.Weight <= 0) ||
+            iv.Rubric.Sum(r => r.Weight) != 100)
+            throw new InvalidDataException($"Invalid JobReady interview challenge/rubric on chapter {lessonId}.");
     }
 
     static void ValidateActivity(Lesson lesson, Activity activity)
@@ -96,7 +156,7 @@ static class AcademyValidator
             activity.Answers.Length == activity.Rows.Length &&
             IsValidMatchPairs(activity.Answers, activity.Rows.Length, activity.Options.Length),
         "repair" => !string.IsNullOrWhiteSpace(activity.Code) && !string.IsNullOrWhiteSpace(activity.SolutionCode) &&
-            activity.AnswerFormat == "code",
+            activity.AnswerFormat is "code" or "sql" or "http",
         _ => true
     };
 

@@ -10,11 +10,15 @@ public sealed class StudyTime(int weeklyDays = 7, int growthPercent = 10, int co
 {
     public static StudyWeek Week(StudyProgress progress, DateOnly start, DateOnly end)
     {
-        var days = progress.Days.Where(x => x.Key >= start && x.Key < end).Select(x => x.Value).ToArray();
+        var emergencyDates = progress.Days
+            .Where(x => x.Key >= start && x.Key < end && x.Value.EmergencyMode)
+            .Select(x => x.Key)
+            .ToHashSet();
+        var days = progress.Days.Where(x => x.Key >= start && x.Key < end && !x.Value.EmergencyMode).Select(x => x.Value).ToArray();
         var sessions = progress.Topics.Values.SelectMany(topic => topic.Sessions)
-            .Where(session => session.Date >= start && session.Date < end).ToArray();
+            .Where(session => session.Date >= start && session.Date < end && !emergencyDates.Contains(session.Date)).ToArray();
         var attempts = progress.Topics.Values.SelectMany(topic => topic.Attempts)
-            .Where(attempt => attempt.Date >= start && attempt.Date < end).ToArray();
+            .Where(attempt => attempt.Date >= start && attempt.Date < end && !emergencyDates.Contains(attempt.Date)).ToArray();
         return new(days.Count(day => day.Planned.Count > 0), sessions.Where(s => s.Completed).Select(s => s.Date).Distinct().Count(),
             days.Sum(day => day.Planned.Count), sessions.Count(s => s.Completed), sessions.Sum(s => s.Seconds) / 60,
             days.Sum(day => day.PlannedMinutes), attempts.Length, attempts.Count(a => a.Passed),
@@ -26,6 +30,7 @@ public sealed class StudyTime(int weeklyDays = 7, int growthPercent = 10, int co
     public StudyTimeSuggestion? Suggest(StudyProgress progress, DateOnly date)
     {
         if (progress.Settings is not { Suggestions: true } settings || progress.SuggestAfter > date) return null;
+        if (settings.WeekdayMinutes.Count == 7) return null;
         var recent = Week(progress, date.AddDays(-weeklyDays), date);
         var prior = Week(progress, date.AddDays(-2 * weeklyDays), date.AddDays(-weeklyDays));
         if (recent.HardDays >= 2 || (recent.Assessments >= 3 && recent.Passed * 2 < recent.Assessments) ||
@@ -41,11 +46,23 @@ public sealed class StudyTime(int weeklyDays = 7, int growthPercent = 10, int co
         return proposed > settings.DailyMinutes ? new(proposed, false) : null;
     }
 
+    public static StudyTimeSuggestion? LightenToday(StudyProgress progress, StudyPlanner planner, DateOnly date)
+    {
+        var daily = planner.BuildDailyPlan(progress, date);
+        if (daily.IsRestDay || daily.IsCompleted) return null;
+        var completedEstimated = daily.CompletedEstimatedMinutes;
+        var proposed = Math.Max(completedEstimated, daily.BudgetMinutes / 2);
+        return proposed < daily.BudgetMinutes ? new(proposed, true) : null;
+    }
+
     public static StudyTimeSuggestion? LightenToday(StudyProgress progress, DateOnly date, DateTimeOffset now)
     {
         var budget = StudyPlanner.Budget(progress, date);
-        var used = (int)Math.Ceiling(StudyPlanner.SecondsUsed(progress, date, now) / 60d);
-        return budget > used ? new(Math.Max(used, budget / 2), true) : null;
+        var completedEstimated = progress.Topics.Values
+            .SelectMany(t => t.Sessions)
+            .Where(s => s.Date == date && s.Completed)
+            .Sum(s => StudyPlanner.FallbackStageMinutes(s.Stage));
+        return budget > completedEstimated ? new(Math.Max(completedEstimated, budget / 2), true) : null;
     }
 
     public void Decide(StudyProgress progress, DateOnly date, StudyTimeDecision decision, int? agreedMinutes = null)

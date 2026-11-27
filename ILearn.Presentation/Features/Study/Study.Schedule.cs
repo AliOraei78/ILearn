@@ -7,8 +7,19 @@ public partial class Study
         if (!await Update((data, now) =>
         {
             Planner.Configure(data, settings);
-            Remember(data, now);
+            if (StudyPlanner.IsEmergencyActive(data, today))
+                StudyPlanner.SetEmergencyMinutes(data, today, settings.EmergencyMinutes);
+            Planner.SyncDayPlan(data, today);
         })) return;
+        todayDraft = StudyPlanner.Budget(Data!, today);
+        emergencyMinutesDraft = StudyPlanner.EffectiveEmergencyMinutes(Data!.Settings);
+        if (PendingPlacementCourse is { } placementCourse)
+        {
+            placementCourseId = placementCourse.Id;
+            SetView("placement");
+            notice = "پیش از شروع اولین جلسه، آزمون تعیین سطح این مسیر را انجام بده تا در صورت نیاز جلسهٔ مقدمات و بیگ‌پیکچر فعال شود.";
+            return;
+        }
         SetView("today");
         notice = "برنامه به‌روز شد.";
     }
@@ -18,11 +29,43 @@ public partial class Study
         if (!await Update((data, now) =>
         {
             StudyPlanner.Override(data, today, minutes);
-            Remember(data, now);
+            Planner.SyncDayPlan(data, today);
         })) return;
         todayDraft = StudyPlanner.Budget(Data!, today);
         lighten = false;
-        notice = "برنامهٔ امروز به‌روز شد.";
+        notice = "برنامهٔ درسی امروز متناسب با زمان جدید به‌روز شد.";
+    }
+
+    async Task ToggleEmergency()
+    {
+        if (Data is null) return;
+        var wasActive = StudyPlanner.IsEmergencyActive(Data, today);
+        if (!await Update((data, now) =>
+        {
+            if (StudyPlanner.IsEmergencyActive(data, today))
+                StudyPlanner.DeactivateEmergency(data, today);
+            else
+                StudyPlanner.ActivateEmergency(data, today);
+            Planner.SyncDayPlan(data, today);
+        })) return;
+        todayDraft = StudyPlanner.Budget(Data!, today);
+        emergencyMinutesDraft = StudyPlanner.EffectiveEmergencyMinutes(Data!.Settings);
+        lighten = false;
+        notice = wasActive
+            ? "برنامهٔ عادی دوباره فعال شد و درس‌های امروز متناسب با زمان معمول به‌روز شد."
+            : $"تایم اضطراری ({todayDraft} دقیقه) فعال شد و درس اضطراری امروز مشخص شد.";
+    }
+
+    async Task SaveEmergencyMinutes(int minutes)
+    {
+        if (!await Update((data, now) =>
+        {
+            StudyPlanner.SetEmergencyMinutes(data, today, minutes);
+            Planner.SyncDayPlan(data, today);
+        })) return;
+        emergencyMinutesDraft = StudyPlanner.EffectiveEmergencyMinutes(Data!.Settings);
+        todayDraft = StudyPlanner.Budget(Data!, today);
+        notice = $"تایم اضطراری روی {emergencyMinutesDraft} دقیقه تنظیم شد و برنامهٔ امروز به‌روز شد.";
     }
 
     async Task Feel(StudyFeeling feeling) => await Update((data, now) =>
@@ -56,6 +99,7 @@ public partial class Study
             Time.Decide(data, today, decision, agreedMinutes);
             Remember(data, now);
         })) return;
+        todayDraft = StudyPlanner.Budget(Data!, today);
         notice = "انتخابت ذخیره شد.";
     }
 }

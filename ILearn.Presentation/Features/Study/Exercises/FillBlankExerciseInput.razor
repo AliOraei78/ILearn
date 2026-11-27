@@ -1,10 +1,10 @@
 <label class="study-answer">
-    <span>@(CodeAnswer ? "کد یا عبارت جاافتاده" : "پاسخ کوتاه")</span>
+    <span>@FieldLabel</span>
     <input dir="@(CodeAnswer || AnswerFormat is "sql" or "http" or "number" ? "ltr" : "auto")"
            maxlength="400"
            autocomplete="off"
            spellcheck="false"
-           placeholder="@(Placeholder ?? "بخش جاافتاده را بنویس")"
+           placeholder="@EffectivePlaceholder"
            disabled="@Disabled"
            value="@Draft"
            @oninput="e => DraftChanged.InvokeAsync(e.Value?.ToString() ?? string.Empty)" />
@@ -17,4 +17,18 @@
     [Parameter] public bool CodeAnswer { get; set; }
     [Parameter] public bool Disabled { get; set; }
     [Parameter, EditorRequired] public EventCallback<string> DraftChanged { get; set; }
+
+    string FieldLabel => AnswerFormat == "number"
+        ? "پاسخ عددی"
+        : CodeAnswer
+            ? "کد یا عبارت پاسخ"
+            : "پاسخ کوتاه";
+
+    string EffectivePlaceholder => !string.IsNullOrWhiteSpace(Placeholder)
+        ? Placeholder
+        : AnswerFormat == "number"
+            ? "فقط عدد پاسخ را بنویس"
+            : CodeAnswer
+                ? "بخش یا عبارت خواسته‌شده را بنویس"
+                : "پاسخ کوتاه را بنویس";
 }

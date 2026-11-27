@@ -141,18 +141,136 @@ public class AcademyStudyTests
     }
 
     [Fact]
-    public void ExhaustedQuestionBankNeverReusesAnIndependentQuestion()
+    public void IndependentAssessmentsAvoidRepetitionFirstAndCycleAfterRecoveryWithoutDeadlocking()
     {
         var topic = Topic("SQL001");
         var study = new StudyProgress();
         Planner.Configure(study, new() { DailyMinutes = 60, Paths = [topic.Path] });
         var state = study.Topics[topic.Id] = new() { Stage = StudyStage.Assessment };
-        for (var attempt = 0; attempt < topic.AssessmentVariants; attempt++)
-            state.Attempts.Add(new(StudyStage.Assessment, Date, ["bad", "bad"], 0, ["weak"]));
 
-        Assert.Null(Planner.Next(topic, study, Date));
-        Assert.Throws<InvalidOperationException>(() => Sessions.Start(study, topic, Date, Now));
-        Assert.Empty(StudySessionEngine.Questions(topic, state));
+        var seenPrompts = new HashSet<string>(StringComparer.Ordinal);
+        for (var attempt = 0; attempt < topic.AssessmentVariants; attempt++)
+        {
+            Assert.True(topic.HasFreshAssessment(state.Attempts.Count));
+            Assert.Equal(0, topic.AssessmentCycle(state.Attempts.Count));
+            var questions = StudySessionEngine.Questions(topic, state);
+            Assert.All(questions, q => Assert.True(seenPrompts.Add(q.Prompt)));
+            state.Attempts.Add(new(StudyStage.Assessment, Date, ["bad", "bad"], 0, [questions[0].Skill]));
+        }
+
+        Assert.False(topic.HasFreshAssessment(state.Attempts.Count));
+        Assert.Equal(1, topic.AssessmentCycle(state.Attempts.Count));
+        Assert.True(topic.CanAssess(state.Attempts.Count));
+
+        // After exhausting fresh variants, the learner is never permanently locked out: cycling continues cleanly.
+        var nextTask = Planner.Next(topic, study, Date);
+        Assert.NotNull(nextTask);
+        Assert.Equal(StudyStage.Assessment, nextTask!.Stage);
+        var started = Sessions.Start(study, topic, Date, Now);
+        var recycled = StudySessionEngine.Questions(topic, started);
+        Assert.NotEmpty(recycled);
+        StudySessionEngine.Draft(topic, started, recycled.Select(q => q.Answer).ToArray());
+        var passed = Sessions.Submit(topic, study, Date, Now)!;
+        Assert.True(passed.Passed);
+        Assert.True(started.Mastered);
+    }
+
+    [Fact]
+    public void CourseReadinessReportsExternalPrerequisitesForAllTwelveCourses()
+    {
+        var packPath = Path.GetFullPath(Path.Combine(AppContext.BaseDirectory, "../../../../artifacts/curriculum-study.pack"));
+        var pack = CurriculumSnapshot.ReadPack(File.ReadAllBytes(packPath));
+        var realPlanner = new StudyPlanner(StudyCatalog.FromCurriculum(pack));
+
+        var study = new StudyProgress();
+        Assert.True(realPlanner.CourseReadiness(Lesson.CSharpSubject, study).AvailableChapters > 0);
+        Assert.True(realPlanner.CourseReadiness(Lesson.GitSubject, study).AvailableChapters > 0);
+        Assert.True(realPlanner.CourseReadiness(Lesson.SqlSubject, study).AvailableChapters > 0);
+        Assert.True(realPlanner.CourseReadiness(Lesson.RestApiSubject, study).AvailableChapters > 0);
+
+        var pg = realPlanner.CourseReadiness(Lesson.PostgreSqlSubject, study);
+        Assert.Equal(0, pg.AvailableChapters);
+        Assert.Equal("PG01", pg.FirstBlockedChapter?.Id);
+        Assert.Equal([Lesson.SqlSubject], pg.RequiredCourseIds);
+        Assert.Contains(pg.RootPrerequisites, t => t.Id == "SQL001");
+
+        var tsql = realPlanner.CourseReadiness(Lesson.SqlServerSubject, study);
+        Assert.Equal(0, tsql.AvailableChapters);
+        Assert.Equal([Lesson.SqlSubject], tsql.RequiredCourseIds);
+
+        var ef = realPlanner.CourseReadiness(Lesson.EfCoreSubject, study);
+        Assert.Equal(0, ef.AvailableChapters);
+        Assert.Contains(Lesson.RestApiSubject, ef.RequiredCourseIds);
+        Assert.Contains(Lesson.SqlSubject, ef.RequiredCourseIds);
+
+        var dapper = realPlanner.CourseReadiness(Lesson.DapperSubject, study);
+        Assert.Equal(0, dapper.AvailableChapters);
+        Assert.Equal("DAP01", dapper.FirstBlockedChapter?.Id);
+        Assert.Contains(Lesson.SqlSubject, dapper.RequiredCourseIds);
+        Assert.Contains(Lesson.RestApiSubject, dapper.RequiredCourseIds);
+
+        var auth = realPlanner.CourseReadiness(Lesson.AuthSecuritySubject, study);
+        Assert.Equal(0, auth.AvailableChapters);
+        Assert.Equal("AUTH01", auth.FirstBlockedChapter?.Id);
+        Assert.Contains(Lesson.RestApiSubject, auth.RequiredCourseIds);
+        Assert.Contains(Lesson.EfCoreSubject, auth.RequiredCourseIds);
+
+        var docker = realPlanner.CourseReadiness(Lesson.DockerSubject, study);
+        Assert.Equal(0, docker.AvailableChapters);
+        Assert.Equal("DOC01", docker.FirstBlockedChapter?.Id);
+        Assert.Contains(Lesson.RestApiSubject, docker.RequiredCourseIds);
+        Assert.Contains(Lesson.EfCoreSubject, docker.RequiredCourseIds);
+
+        var testing = realPlanner.CourseReadiness(Lesson.DiTestingTddSubject, study);
+        Assert.Equal(0, testing.AvailableChapters);
+        Assert.Equal("TST01", testing.FirstBlockedChapter?.Id);
+        Assert.Contains(Lesson.EfCoreSubject, testing.RequiredCourseIds);
+        Assert.Contains(Lesson.DockerSubject, testing.RequiredCourseIds);
+
+        var arch = realPlanner.CourseReadiness(Lesson.ArchitecturePatternsSubject, study);
+        Assert.Equal(0, arch.AvailableChapters);
+        Assert.Equal("ARC01", arch.FirstBlockedChapter?.Id);
+        Assert.Contains(Lesson.DiTestingTddSubject, arch.RequiredCourseIds);
+
+        // Mastering API001..API005 reaches API006 which requires R020 from C#.
+        foreach (var id in new[] { "API001", "API002", "API003", "API004", "API005" })
+            study.Topics[id] = new() { Mastered = true };
+        var api = realPlanner.CourseReadiness(Lesson.RestApiSubject, study);
+        Assert.Equal(0, api.AvailableChapters);
+        Assert.Equal("API006", api.FirstBlockedChapter?.Id);
+        Assert.Equal([Lesson.CSharpSubject], api.RequiredCourseIds);
+    }
+
+    [Fact]
+    public void FreePracticeAndSelfTestWorkForAllChaptersWithoutMutatingProgressOrLeakingUnseenExams()
+    {
+        var locked = Topic("EF01");
+        var snapshotBefore = JsonSerializer.Serialize(new StudyProgress());
+        var study = new StudyProgress();
+
+        // Free practice and free self-test work even on locked chapters with zero configuration.
+        Assert.Equal(2, StudySessionEngine.FreeVariantCount(locked, null, StudyFreeMode.Practice));
+        Assert.Equal(2, StudySessionEngine.FreeVariantCount(locked, null, StudyFreeMode.SelfTest));
+
+        var freePractice = StudySessionEngine.FreeQuestions(locked, null, StudyFreeMode.Practice, 0);
+        Assert.Equal(5, StudyHintProvider.HintsFor(freePractice).Length);
+
+        var freeSelfUnmastered = StudySessionEngine.FreeQuestions(locked, null, StudyFreeMode.SelfTest, 1);
+        var officialUnseen = Content.StudyAssessments[locked.Id][2];
+        Assert.NotEqual(officialUnseen[0].Prompt, freeSelfUnmastered[0].Prompt);
+
+        var graded = StudySessionEngine.GradeFree(locked, freeSelfUnmastered,
+            freeSelfUnmastered.Select(q => q.Answer).ToArray(), StudyFreeMode.SelfTest, Date);
+        Assert.True(graded.Passed);
+        Assert.Equal(100, graded.Score);
+        Assert.NotNull(graded.Rubric);
+        Assert.Equal(snapshotBefore, JsonSerializer.Serialize(study));
+
+        // Once mastered, free self-test unlocks all independent exam variants for review without altering mastery.
+        var masteredState = new StudyTopicProgress { Mastered = true };
+        Assert.Equal(locked.AssessmentVariants, StudySessionEngine.FreeVariantCount(locked, masteredState, StudyFreeMode.SelfTest));
+        var masteredFreeExam = StudySessionEngine.FreeQuestions(locked, masteredState, StudyFreeMode.SelfTest, 0);
+        Assert.Equal(officialUnseen[0].Prompt, masteredFreeExam[0].Prompt);
     }
 
     [Fact]

@@ -10,10 +10,11 @@ public static class GuidedResponseValidator
             throw new InvalidOperationException("این تمرین را از بخش فعال درس باز کن.");
 
         var chapter = topic.Source;
-        var part = chapter.Sessions[state.LessonPosition];
+        var position = Math.Clamp(state.LessonPosition, 0, chapter.Sessions.Length - 1);
+        var part = chapter.Sessions[position];
         var activity = part.ActivityIds.Contains(id)
             ? chapter.Activities.Single(item => item.Id == id)
-            : part.Practice?.AsExercise(chapter.GetSessionResumeIndex(state.LessonPosition));
+            : part.Practice?.AsExercise(chapter.GetSessionResumeIndex(position), chapter.Subject);
         if (activity is null || activity.Id != id)
             throw new InvalidOperationException("این تمرین را از بخش فعال درس باز کن.");
 

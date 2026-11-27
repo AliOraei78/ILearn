@@ -46,7 +46,7 @@ async function auditWidth(browser, base, width, selected, sections) {
             await inspect(page, portion, width);
             inspected[width] = (inspected[width] ?? 0) + 1;
         }
-        for (const unit of selected.filter(unit => ['R001', 'R123', 'SQL036', 'PG27', 'API042'].includes(unit.Id))) {
+        for (const unit of selected.filter(unit => ['R001', 'GIT20', 'R123', 'SQL036', 'API042', 'PG27', 'TSQL30', 'EF30', 'DAP18', 'DOC20', 'AUTH22', 'TST20', 'ARC20'].includes(unit.Id))) {
             const url = `/study?section=paths&unit=${unit.Id}`;
             await page.evaluate(path => Blazor.navigateTo(path), url);
             await expect(page.locator('[data-study-unit]')).toHaveAttribute('data-study-unit', unit.Id);

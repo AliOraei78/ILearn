@@ -42,7 +42,7 @@ public sealed class Activity
         static string Normalize(string value) => value.Replace("\r\n", "\n").Trim();
         var clean = Normalize(draft);
         if (string.IsNullOrWhiteSpace(clean)) return false;
-        if (AnswerFormat == "code")
+        if (AnswerFormat is "code" or "sql" or "http")
         {
             if (ReferenceFiles.Count != 0) return false;
             return !string.IsNullOrWhiteSpace(SolutionCode) && clean == Normalize(SolutionCode) ||

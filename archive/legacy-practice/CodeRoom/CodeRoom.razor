@@ -31,10 +31,10 @@
             <div class="code-room-filters">
                 <div>
                     <label for="code-subject">موضوع</label>
-                    <select id="code-subject" dir="auto" value="@subject" @onchange="ChangeSubject">
+                    <select id="code-subject" value="@subject" @onchange="ChangeSubject">
                         @foreach (var item in SubjectOptions)
                         {
-                            <option value="@item.Id">@item.Title</option>
+                            <option value="@item.Id">@LearningText.Isolate(item.Title)</option>
                         }
                     </select>
                 </div>
@@ -72,7 +72,7 @@
                     <section class="work paper-surface" aria-labelledby="code-problem-title">
                         <p class="code-room-meta"><span>@Format!.Title</span><bdi>@exercise.Technology</bdi><span>@exercise.Xp امتیاز تجربه</span></p>
                         <h2 id="code-problem-title"><LearningText Text="@exercise.Activity.Title" Inline="true" /></h2>
-                        <p class="muted"><bdi>@exercise.LessonId</bdi> · <LearningText Text="@exercise.LessonTitle" Inline="true" /></p>
+                        <p class="muted"><bdi>@exercise.LessonId</bdi> · <LearningText Text="@exercise.LessonTitle" Inline="true" />@(IsPreviewSubject ? " · تمرین مستقل پیش‌نمایش (پیش از انتشار دوره)" : "")</p>
                         <p class="muted">@Format.Description</p>
                         @if (exercise.Preparation is { } preparation)
                         {
@@ -118,7 +118,7 @@
                         {
                             <div class="toolbar"><button disabled="@(busy || sessionExpired || entry!.Draft.Length > 0)" @onclick="UseStarter">شروع از کد مسئله</button></div>
                         }
-                        <CodeAnswerEditor Value="@entry!.Draft" Technology="@exercise.Technology" CodeAnswer="@Format.CodeAnswer" ReadOnly="@sessionExpired" Changed="DraftChanged" />
+                        <CodeAnswerEditor Value="@entry!.Draft" Technology="@exercise.Technology" CodeAnswer="@Format.CodeAnswer" Placeholder="@exercise.Activity.Placeholder" ReadOnly="@sessionExpired" Changed="DraftChanged" />
                         <div class="toolbar">
                             <button class="primary" disabled="@(busy || sessionExpired || string.IsNullOrWhiteSpace(entry.Draft))" @onclick="AskAi">بررسی پاسخ با هوش مصنوعی</button>
                             @if (Experience.LocalProfile)
@@ -131,10 +131,7 @@
                                 <span role="status">در حال بررسی…</span>
                             }
                         </div>
-                        @if (Experience.LocalProfile)
-                        {
-                            <p class="muted">بررسی AI به اینترنت و کلید نیاز دارد. <a href="/profile#ai-settings">تنظیمات هوش مصنوعی</a></p>
-                        }
+                        <p class="muted">@(Experience.LocalProfile ? "بررسی آنلاین به اینترنت یا سرویس محلی Ollama نیاز دارد." : "سرویس پیش‌فرض فعال است؛ برای تغییر مدل یا اتصال به Ollama محلی:") <a href="/profile#ai-settings">تنظیمات هوش مصنوعی</a></p>
                         @if (!string.IsNullOrWhiteSpace(entry.Feedback))
                         {
                             <div class="@(entry.FeedbackError ? "feedback error" : "feedback")" role="status"><LearningText Text="@entry.Feedback" /></div>

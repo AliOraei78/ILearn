@@ -3,7 +3,14 @@
 @inject IReviewer Reviewer
 
 <details class="study-question" data-activity-kind="@Activity.Kind">
-    <summary><LearningText Text="@Activity.Title" Inline="true" /> <span class="exercise-kind-badge">@KindLabel</span></summary>
+    <summary>
+        <LearningText Text="@Activity.Title" Inline="true" />
+        <span class="exercise-kind-badge">@KindLabel</span>
+        @if (SavedStateLabel is { } statusLabel)
+        {
+            <span class="exercise-status-badge @(Saved?.Checked == true ? "is-done" : null)">@statusLabel</span>
+        }
+    </summary>
     <LearningText Text="@Activity.Prompt" />
     @if (!string.IsNullOrWhiteSpace(Activity.Code) && Activity.Kind != "bug-line")
     {
@@ -71,6 +78,7 @@
 @code {
     [Parameter, EditorRequired] public Activity Activity { get; set; } = null!;
     [Parameter] public Lesson? Lesson { get; set; }
+    [Parameter] public Guid PlayerId { get; set; }
     [Parameter] public StudyGuidedResponse? Saved { get; set; }
     [Parameter] public Func<StudyGuidedResponse, Task<bool>>? Save { get; set; }
     [Parameter] public Action<StudyGuidedResponse>? Changed { get; set; }
@@ -115,12 +123,23 @@
         _ => Activity.Multiple ? "چندانتخابی" : "انتخابی"
     };
 
+    string? SavedStateLabel
+    {
+        get
+        {
+            if (Saved is not { } response || response.ContentVersion != Activity.ContentVersion) return null;
+            if (response.Checked) return "✓ ثبت‌شده";
+            if (!string.IsNullOrWhiteSpace(response.Draft) || response.Choices.Length > 0) return "پیش‌نویس";
+            return null;
+        }
+    }
+
     protected override void OnInitialized()
     {
         if (Activity.Kind == "order" && Activity.Options.Length > 0)
         {
             var expected = Activity.Answers.Select(v => int.TryParse(v, out var i) ? i : 0).ToArray();
-            orderItems = ActivityEvaluation.OrderSeed(Activity.Options.Length, Guid.Empty, Activity.Id, expected);
+            orderItems = ActivityEvaluation.OrderSeed(Activity.Options.Length, PlayerId, Activity.Id, expected);
         }
         if (Activity.Kind == "match" && Activity.Rows.Length > 0)
             matchValues = new string[Activity.Rows.Length];
@@ -205,7 +224,7 @@
         reviewed = false;
         aiFeedback = null;
         aiError = false;
-        if (!UsesChoices || HasAnswer)
+        if (!UsesChoices || HasAnswer || (Activity.Kind == "choice" && selected.Count == 0))
             Changed?.Invoke(CurrentResponse(false));
     }
 

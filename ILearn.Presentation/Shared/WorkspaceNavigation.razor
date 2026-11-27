@@ -13,12 +13,9 @@
         <span class="workspace-nav-label">یادگیری</span>
         @foreach (var (key, url, label) in AcademyLinks)
         {
-            var selected = AcademyView == key || (AcademyView, key) is ("session", "today") or ("lesson", "paths");
+            var selected = AcademyView == key || (AcademyView, key) is ("session", "today") or ("lesson" or "free", "paths");
             <a href="@url" class="@(selected ? "active" : null)" aria-current="@(selected ? "page" : null)" @onclick="Close">@label</a>
         }
-        <span class="workspace-nav-label">تمرین</span>
-        <NavLink href="/code-room" aria-current="@Current("/code-room")" @onclick="Close"><span class="workspace-code-icon" aria-hidden="true"></span>کُد روم</NavLink>
-        <NavLink href="/interview" aria-current="@Current("/interview")" @onclick="Close"><PixelIcon Kind="chat" />شبیه‌ساز مصاحبه</NavLink>
     </nav>
 </aside>
 
@@ -27,8 +24,10 @@
 
     static readonly (string Key, string Url, string Label)[] AcademyLinks =
     [
-        ("today", "/study", "آموزشگاه و کارگاه"),
-        ("paths", "/study?section=paths", "مسیرها و درس‌ها"),
+        ("today", "/study", "آموزشگاه و برنامهٔ امروز"),
+        ("paths", "/study?section=paths", "مسیر بازار کار"),
+        ("mock", "/study?section=mock", "مصاحبهٔ آزمایشی"),
+        ("reference", "/study?section=reference", "مرجع کامل (Reference)"),
         ("calendar", "/study?section=calendar", "تقویم"),
         ("progress", "/study?section=progress", "پیشرفت و مرور"),
         ("settings", "/study?section=settings", "تنظیمات")
@@ -37,7 +36,6 @@
     bool open;
     ElementReference toggle;
 
-    string? Current(string path) => new Uri(Navigation.Uri).AbsolutePath == path ? "page" : null;
     void Close() => open = false;
 
     async Task CloseWithEscape(KeyboardEventArgs args)

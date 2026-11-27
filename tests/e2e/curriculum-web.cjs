@@ -58,6 +58,9 @@ const publish = path.resolve(process.env.ILEARN_QA_WEB_ROOT || 'artifacts/curric
         await page.getByLabel('تکرار رمز تازه', { exact: true }).fill('Curriculum-local-QA-2026!');
         await click('ذخیره رمز');
         await expect(page).toHaveURL(/\/study$/);
+        await page.locator('.study-reference-picker summary').click();
+        await page.locator('.study-course-card[data-course-id="csharp-core"]').click();
+        await page.locator('.study-course-card[data-course-id="csharp"]').click();
         await click('ذخیرهٔ برنامه');
         await expect.poll(() => sql(`SELECT p.data->'Study'->'Settings'->>'DailyMinutes' FROM progress p JOIN profiles a ON a.id = p.profile_id WHERE a.email = '${email}'`)).toBe('15');
 
@@ -71,10 +74,11 @@ const publish = path.resolve(process.env.ILEARN_QA_WEB_ROOT || 'artifacts/curric
         await expect(practice.getByText('پاسخ و معیار بررسی', { exact: true })).toBeVisible();
         await expect.poll(() => sql(`SELECT p.data->'Study'->'Topics'->'R001'->'GuidedResponses'->'section-practice/0'->>'Checked'
             FROM progress p JOIN profiles a ON a.id = p.profile_id WHERE a.email = '${email}'`)).toBe('true');
-        await click('ذخیره و ادامه در زمان دیگر');
+        await click('بازگشت / ذخیره و ادامه در زمان دیگر');
         await page.goto(base + '/interview?question=C053-02');
-        await expect(page.getByRole('link', { name: 'مرور درس و مثال مرتبط' }))
-            .toHaveAttribute('href', '/study?section=lesson&unit=R049&session=2');
+        await expect(page).toHaveURL(/\/study$/);
+        await page.goto(base + '/code-room');
+        await expect(page).toHaveURL(/\/study$/);
 
         const old = '/lobby?lesson=R001&view=intro&session=1';
         await page.goto(base + old);
@@ -84,33 +88,19 @@ const publish = path.resolve(process.env.ILEARN_QA_WEB_ROOT || 'artifacts/curric
         await expect(sessionTitle).toHaveText(original);
         await expect(page.getByText(/ابزار ساخت و اجرای پروژه هم از مجموعه‌ای/)).toBeVisible();
         const changed = 'بازخوانی جلسه از PostgreSQL';
-        const templateTitle = sql("SELECT title FROM code_room_templates WHERE id = 'implement'");
-        const changedTemplate = 'قالب کُد روم از PostgreSQL';
-        const template = page.locator('#code-template option[value="implement"]');
-        await page.goto(base + '/code-room');
-        await expect(template).toHaveText(templateTitle);
-        await page.goto(base + old);
         assert.ok(original && original !== changed);
-        sql(`BEGIN;
-            UPDATE curriculum_sessions SET title = '${changed}' WHERE chapter_id = 'R001' AND resume_index = 0;
-            UPDATE code_room_templates SET title = '${changedTemplate}' WHERE id = 'implement';
-            COMMIT`);
+        sql(`UPDATE curriculum_sessions SET title = '${changed}' WHERE chapter_id = 'R001' AND resume_index = 0;`);
         try {
             await expect.poll(async () => {
                 await page.reload();
                 await sessionTitle.waitFor({ timeout: 10000 });
                 return (await sessionTitle.textContent())?.trim();
             }, { timeout: 45000, intervals: [2000] }).toBe(changed);
-            await page.goto(base + '/code-room');
-            await expect(template).toHaveText(changedTemplate);
         } finally {
-            sql(`BEGIN;
-                UPDATE curriculum_sessions SET title = '${original.replaceAll("'", "''")}' WHERE chapter_id = 'R001' AND resume_index = 0;
-                UPDATE code_room_templates SET title = '${templateTitle.replaceAll("'", "''")}' WHERE id = 'implement';
-                COMMIT`);
+            sql(`UPDATE curriculum_sessions SET title = '${original.replaceAll("'", "''")}' WHERE chapter_id = 'R001' AND resume_index = 0;`);
         }
         assert.deepEqual(errors, []);
-        console.log('PASS PostgreSQL-backed session and Code Room template, saved plan, and live refresh after a database edit');
+        console.log('PASS PostgreSQL-backed session, archived route redirects, saved plan, and live refresh after a database edit');
     } catch (error) {
         console.error(output);
         throw error;

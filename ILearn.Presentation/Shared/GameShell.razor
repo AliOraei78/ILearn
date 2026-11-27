@@ -8,6 +8,24 @@
             @if (Player is not null)
             {
                 <PlayerBar Player="Player" Xp="Xp" ShowTutor="@(ChatContext is not null)" Compact="CompactPlayer" />
+                @if (ChatContext is not null && Tutor.IsMinimized)
+                {
+                    var barClass = $"tutor-minimized-bar{(Tutor.HasUnreadReply ? " has-unread" : "")}{(Tutor.IsSending ? " is-sending" : "")}";
+                    var statusSuffix = Tutor.IsSending
+                        ? " · در حال نوشتن پاسخ…"
+                        : Tutor.HasUnreadReply
+                            ? " · پاسخ تازه آماده است"
+                            : string.IsNullOrWhiteSpace(Tutor.ActiveThreadTitle)
+                                ? ""
+                                : $" · {Shorten(Tutor.ActiveThreadTitle, 32)}";
+                    <div id="tutor-minimized-bar" class="@barClass" role="region" aria-label="گفت‌وگوی کوچک‌شده">
+                        <button type="button" class="tutor-restore-btn" @onclick="() => Tutor.Restore()">
+                            <PixelIcon Kind="chat" />
+                            <span>بازگردانی گفت‌وگو@(statusSuffix)</span>
+                        </button>
+                        <button type="button" class="tutor-minimized-close" aria-label="بستن گفت‌وگو" @onclick="() => Tutor.Close()">×</button>
+                    </div>
+                }
             }
             @ChildContent
         </div>
@@ -22,11 +40,26 @@
     [Parameter] public TutorContext? ChatContext { get; set; }
     [Parameter, EditorRequired] public RenderFragment ChildContent { get; set; } = null!;
 
+    protected override void OnInitialized() => Tutor.Changed += TutorChanged;
+    void TutorChanged() => _ = InvokeAsync(StateHasChanged);
+
     protected override void OnParametersSet()
     {
         if (Player is not null && ChatContext is { } context) Tutor.Set(this, context);
         else Tutor.Clear(this);
     }
 
-    public void Dispose() => Tutor.Clear(this);
+    static string Shorten(string text, int max)
+    {
+        if (string.IsNullOrEmpty(text) || text.Length <= max) return text;
+        var cut = max - 1;
+        if (cut > 0 && char.IsHighSurrogate(text[cut - 1])) cut--;
+        return text[..cut] + "…";
+    }
+
+    public void Dispose()
+    {
+        Tutor.Changed -= TutorChanged;
+        Tutor.Clear(this);
+    }
 }

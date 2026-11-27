@@ -1,0 +1,446 @@
+@inject IAiSettingsStore AiSettings
+@inject LearningUiOptions Experience
+
+<section class="work ai-settings-panel" id="ai-settings" aria-labelledby="ai-settings-heading">
+    <div class="ai-settings-head">
+        <div>
+            <h2 id="ai-settings-heading">تنظیمات هوش مصنوعی</h2>
+            <p class="muted">پیش‌فرض از OpenRouter و مدل فعلی (<bdi dir="ltr">@AiDefaults.OpenRouterModel</bdi>) استفاده می‌کند؛ می‌توانی API دلخواه یا مدل محلی Ollama را جایگزین کنی.</p>
+        </div>
+    </div>
+
+    @if (loading)
+    {
+        <p role="status" class="muted">در حال خواندن تنظیمات هوش مصنوعی…</p>
+    }
+    else
+    {
+        <div class="ai-provider-grid" role="group" aria-label="انتخاب سرویس‌دهندهٔ هوش مصنوعی">
+            @foreach (var item in Providers)
+            {
+                <button type="button"
+                        class="ai-provider-btn"
+                        data-ai-provider="@AiDefaults.FormatProvider(item.Kind)"
+                        aria-pressed="@(provider == item.Kind ? "true" : "false")"
+                        disabled="@busy"
+                        @onclick="() => SelectProvider(item.Kind)">
+                    <strong>@item.Title</strong>
+                    <span class="muted">@item.Subtitle</span>
+                </button>
+            }
+        </div>
+
+        <form class="ai-settings-form" @onsubmit="SaveSettings" @onsubmit:preventDefault>
+            <div class="ai-field">
+                <label for="ai-endpoint">@(provider == AiProviderKind.Ollama ? "آدرس سرور محلی Ollama" : "آدرس Endpoint")</label>
+                <input id="ai-endpoint" type="url" dir="ltr" maxlength="500"
+                       placeholder="@EndpointPlaceholder"
+                       disabled="@busy"
+                       @bind="endpoint" />
+                @if (provider == AiProviderKind.Ollama)
+                {
+                    <p class="muted ai-hint">
+                        @(Experience.LocalProfile
+                            ? "پیش‌فرض http://localhost:11434 است. مطمئن شو سرویس Ollama روی سیستم روشن باشد (در صورت نیاز به CORS مقدار OLLAMA_ORIGINS=\"*\" را تنظیم کن)."
+                            : "پیش‌فرض http://localhost:11434 است؛ در اجرای داکر به‌صورت خودکار به سرویس Ollama روی سیستم میزبان متصل می‌شود.")
+                    </p>
+                }
+                else if (provider == AiProviderKind.CustomOpenAi)
+                {
+                    <p class="muted ai-hint">آدرس پایهٔ API (مثل <bdi dir="ltr">.../v1</bdi>) یا نشانی کامل <bdi dir="ltr">.../chat/completions</bdi> قابل قبول است.</p>
+                }
+            </div>
+
+            @if (provider == AiProviderKind.Ollama)
+            {
+                <div class="ai-field">
+                    <div class="ai-model-header">
+                        <label for="@(ShowManualOllamaInput ? "ai-model" : "ai-ollama-model-select")">مدل محلی (Ollama)</label>
+                        <button type="button" id="ai-refresh-models" class="ai-refresh-btn"
+                                disabled="@(busy || loadingModels)"
+                                @onclick="() => RefreshOllamaModels(announce: true)">
+                            @(loadingModels ? "در حال دریافت…" : "به‌روزرسانی لیست مدل‌ها")
+                        </button>
+                    </div>
+
+                    @if (ollamaModels.Length > 0 && !manualOllamaModel)
+                    {
+                        <select id="ai-ollama-model-select" dir="ltr" disabled="@busy" value="@model" @onchange="OnOllamaModelSelected">
+                            @if (!string.IsNullOrWhiteSpace(model) && !ollamaModels.Contains(model, StringComparer.OrdinalIgnoreCase))
+                            {
+                                <option value="@model">@model</option>
+                            }
+                            else if (string.IsNullOrWhiteSpace(model))
+                            {
+                                <option value="">یک مدل نصب‌شده را انتخاب کن…</option>
+                            }
+                            @foreach (var item in ollamaModels)
+                            {
+                                <option value="@item">@item</option>
+                            }
+                        </select>
+                    }
+                    else
+                    {
+                        <input id="ai-model" type="text" dir="ltr" maxlength="200"
+                               placeholder="qwen2.5-coder:7b"
+                               disabled="@busy"
+                               @bind="model" />
+                    }
+
+                    @if (ollamaModels.Length > 0)
+                    {
+                        <label class="study-option ai-manual-toggle">
+                            <input type="checkbox" disabled="@busy" @bind="manualOllamaModel" />
+                            <span>ورود دستی نام مدل</span>
+                        </label>
+                    }
+                    @if (!string.IsNullOrWhiteSpace(ollamaNote))
+                    {
+                        <p class="muted ai-hint" role="status">@ollamaNote</p>
+                    }
+                </div>
+            }
+            else
+            {
+                <div class="ai-field">
+                    <label for="ai-model">نام مدل (Model)</label>
+                    <input id="ai-model" type="text" dir="ltr" maxlength="200"
+                           placeholder="@ModelPlaceholder"
+                           disabled="@busy"
+                           @bind="model" />
+                </div>
+
+                <div class="ai-field">
+                    <label for="ai-api-key">کلید API</label>
+                    <input id="ai-api-key" type="password" dir="ltr" autocomplete="off" spellcheck="false" maxlength="512"
+                           placeholder="@ApiKeyPlaceholder"
+                           disabled="@busy"
+                           @bind="apiKeyDraft" />
+                    <div class="ai-key-status">
+                        <span class="muted">@ApiKeyHelpText</span>
+                        @if (hasCustomKey)
+                        {
+                            <button type="button" class="ai-clear-key-btn" disabled="@busy" @onclick="ClearCustomKey">حذف کلید اختصاصی</button>
+                        }
+                    </div>
+                </div>
+            }
+
+            <div class="ai-field">
+                <span class="ai-field-label" id="ai-reasoning-label">سطح تحلیل مدل (Reasoning)</span>
+                <div class="ai-reasoning-group" role="group" aria-labelledby="ai-reasoning-label">
+                    @foreach (var option in ReasoningOptions)
+                    {
+                        <button type="button"
+                                class="ai-reasoning-btn"
+                                data-reasoning="@AiDefaults.FormatReasoning(option.Level)"
+                                aria-pressed="@(reasoning == option.Level ? "true" : "false")"
+                                disabled="@busy"
+                                @onclick="() => reasoning = option.Level">
+                            @option.Title
+                        </button>
+                    }
+                </div>
+                <p class="muted ai-hint">در حالت «خاموش» پاسخ سریع‌تر است؛ برای مدل‌های استدلالی (مثل Qwen3، DeepSeek-R1 و مدل‌های Reasoning) می‌توانی سطح دلخواه را فعال کنی.</p>
+            </div>
+
+            @if (!string.IsNullOrWhiteSpace(error))
+            {
+                <p class="feedback error" role="alert">@error</p>
+            }
+            @if (!string.IsNullOrWhiteSpace(status))
+            {
+                <p class="feedback" role="status">@status</p>
+            }
+
+            <div class="toolbar ai-actions">
+                <button type="submit" class="primary" disabled="@busy">ذخیرهٔ تنظیمات هوش مصنوعی</button>
+                <button type="button" disabled="@busy" @onclick="TestConnection">@(testing ? "در حال تست اتصال…" : "تست اتصال")</button>
+                <button type="button" disabled="@busy" @onclick="ResetToDefault">بازگشت به پیش‌فرض OpenRouter</button>
+            </div>
+        </form>
+    }
+</section>
+
+@code {
+    static readonly (AiProviderKind Kind, string Title, string Subtitle)[] Providers =
+    [
+        (AiProviderKind.OpenRouter, "OpenRouter (پیش‌فرض)", "مدل فعلی و کلید پیش‌فرض"),
+        (AiProviderKind.CustomOpenAi, "API سازگار با OpenAI", "Endpoint، مدل و کلید دلخواه"),
+        (AiProviderKind.Ollama, "Ollama (مدل محلی)", "مدل‌های سیستم با Reasoning")
+    ];
+
+    static readonly (AiReasoningLevel Level, string Title)[] ReasoningOptions =
+    [
+        (AiReasoningLevel.Off, "خاموش"),
+        (AiReasoningLevel.Low, "کم"),
+        (AiReasoningLevel.Medium, "متوسط"),
+        (AiReasoningLevel.High, "زیاد")
+    ];
+
+    AiProviderKind provider = AiProviderKind.OpenRouter;
+    AiReasoningLevel reasoning = AiReasoningLevel.Off;
+    string endpoint = AiDefaults.OpenRouterEndpoint;
+    string model = AiDefaults.OpenRouterModel;
+    string apiKeyDraft = "";
+    string defaultOpenRouterEndpoint = AiDefaults.OpenRouterEndpoint;
+    string defaultOpenRouterModel = AiDefaults.OpenRouterModel;
+    bool loading = true, busy, loadingModels, testing, hasCustomKey, hasServerDefaultKey, manualOllamaModel;
+    string? error, status, ollamaNote;
+    string[] ollamaModels = [];
+
+    bool ShowManualOllamaInput => manualOllamaModel || ollamaModels.Length == 0;
+
+    string EndpointPlaceholder => provider switch
+    {
+        AiProviderKind.Ollama => AiDefaults.OllamaEndpoint,
+        AiProviderKind.CustomOpenAi => "https://api.openai.com/v1/chat/completions",
+        _ => defaultOpenRouterEndpoint
+    };
+
+    string ModelPlaceholder => provider switch
+    {
+        AiProviderKind.OpenRouter => defaultOpenRouterModel,
+        AiProviderKind.CustomOpenAi => "gpt-4o-mini",
+        _ => "qwen2.5-coder:7b"
+    };
+
+    string ApiKeyPlaceholder => hasCustomKey
+        ? "برای جایگزینی کلید ذخیره شده، کلید جدید وارد کن"
+        : provider == AiProviderKind.OpenRouter && hasServerDefaultKey
+            ? "کلید پیش‌فرض سرور فعال است (اختیاری)"
+            : "کلید API را وارد کن";
+
+    string ApiKeyHelpText => hasCustomKey
+        ? "کلید اختصاصی ذخیره شده است؛ در هر تغییر، بدون وارد کردن دوباره هم حفظ می‌شود."
+        : provider == AiProviderKind.OpenRouter && hasServerDefaultKey
+            ? "در حال حاضر کلید پیش‌فرض سرور برای OpenRouter فعال است."
+            : provider == AiProviderKind.OpenRouter
+                ? "کلید OpenRouter روی همین دستگاه ذخیره می‌شود و وارد فایل پشتیبان نمی‌شود."
+                : "در صورت نیاز سرویس‌دهنده به توکن احراز هویت، کلید API را وارد کن.";
+
+    protected override async Task OnInitializedAsync()
+    {
+        try
+        {
+            var loaded = await AiSettings.Load();
+            ApplyView(loaded);
+            if (provider == AiProviderKind.Ollama)
+                await RefreshOllamaModels(announce: false);
+        }
+        catch (Exception ex) when (ex is not UnauthorizedAccessException)
+        {
+            error = "تنظیمات هوش مصنوعی باز نشد.";
+        }
+        finally
+        {
+            loading = false;
+        }
+    }
+
+    async Task SelectProvider(AiProviderKind target)
+    {
+        if (provider == target || busy) return;
+        error = null;
+        status = null;
+        ollamaNote = null;
+        manualOllamaModel = false;
+        provider = target;
+
+        if (target == AiProviderKind.OpenRouter)
+        {
+            if (string.IsNullOrWhiteSpace(endpoint) || IsOllamaUrl(endpoint))
+                endpoint = defaultOpenRouterEndpoint;
+            if (string.IsNullOrWhiteSpace(model) || ollamaModels.Contains(model, StringComparer.OrdinalIgnoreCase))
+                model = defaultOpenRouterModel;
+        }
+        else if (target == AiProviderKind.CustomOpenAi)
+        {
+            if (string.Equals(endpoint, defaultOpenRouterEndpoint, StringComparison.OrdinalIgnoreCase) || IsOllamaUrl(endpoint))
+                endpoint = "";
+            if (string.Equals(model, defaultOpenRouterModel, StringComparison.OrdinalIgnoreCase))
+                model = "";
+        }
+        else if (target == AiProviderKind.Ollama)
+        {
+            if (string.IsNullOrWhiteSpace(endpoint) || !IsOllamaUrl(endpoint))
+                endpoint = AiDefaults.OllamaEndpoint;
+            if (string.Equals(model, defaultOpenRouterModel, StringComparison.OrdinalIgnoreCase))
+                model = "";
+            await RefreshOllamaModels(announce: false);
+        }
+    }
+
+    void OnOllamaModelSelected(ChangeEventArgs e) =>
+        model = e.Value?.ToString() ?? "";
+
+    async Task RefreshOllamaModels(bool announce)
+    {
+        if (loadingModels) return;
+        loadingModels = true;
+        ollamaNote = null;
+        error = null;
+        try
+        {
+            var models = await AiSettings.ListOllamaModels(endpoint, string.IsNullOrWhiteSpace(apiKeyDraft) ? null : apiKeyDraft);
+            ollamaModels = models;
+            if (models.Length > 0)
+            {
+                if (string.IsNullOrWhiteSpace(model))
+                    model = models[0];
+                if (announce)
+                    ollamaNote = $"{models.Length} مدل از Ollama دریافت شد.";
+            }
+            else
+            {
+                ollamaNote = "اتصال برقرار شد اما هیچ مدلی در Ollama پیدا نشد. با دستور ollama pull یک مدل نصب کن یا نام مدل را دستی بنویس.";
+            }
+        }
+        catch (Exception ex) when (ex is OperationCanceledException == false)
+        {
+            ollamaModels = [];
+            ollamaNote = ex is ArgumentException
+                ? ex.Message
+                : "لیست مدل‌های Ollama دریافت نشد؛ روشن بودن سرویس و آدرس بالا را بررسی کن یا نام مدل را دستی بنویس.";
+        }
+        finally
+        {
+            loadingModels = false;
+        }
+    }
+
+    async Task SaveSettings()
+    {
+        if (busy) return;
+        busy = true;
+        error = null;
+        status = null;
+        try
+        {
+            var saved = await AiSettings.Save(new(provider, endpoint, model, reasoning, apiKeyDraft, ClearApiKey: false));
+            ApplyView(saved);
+            apiKeyDraft = "";
+            status = "✓ تنظیمات هوش مصنوعی ذخیره شد و از همین لحظه فعال است.";
+        }
+        catch (ArgumentException ex)
+        {
+            error = ex.Message;
+        }
+        catch (Exception ex) when (ex is not UnauthorizedAccessException)
+        {
+            error = "ذخیرهٔ تنظیمات هوش مصنوعی انجام نشد؛ دوباره امتحان کن.";
+        }
+        finally
+        {
+            busy = false;
+        }
+    }
+
+    async Task ClearCustomKey()
+    {
+        if (busy) return;
+        busy = true;
+        error = null;
+        status = null;
+        try
+        {
+            var saved = await AiSettings.Save(new(provider, endpoint, model, reasoning, null, ClearApiKey: true));
+            ApplyView(saved);
+            apiKeyDraft = "";
+            status = provider == AiProviderKind.OpenRouter && hasServerDefaultKey
+                ? "کلید اختصاصی حذف شد؛ از کلید پیش‌فرض سرور استفاده می‌شود."
+                : "کلید اختصاصی حذف شد.";
+        }
+        catch (Exception ex) when (ex is ArgumentException or InvalidOperationException)
+        {
+            error = ex.Message;
+        }
+        catch
+        {
+            error = "حذف کلید انجام نشد.";
+        }
+        finally
+        {
+            busy = false;
+        }
+    }
+
+    async Task TestConnection()
+    {
+        if (busy) return;
+        busy = true;
+        testing = true;
+        error = null;
+        status = null;
+        try
+        {
+            var result = await AiSettings.TestConnection(new(provider, endpoint, model, reasoning, apiKeyDraft, ClearApiKey: false));
+            if (provider == AiProviderKind.Ollama && result.Models.Length > 0)
+            {
+                ollamaModels = result.Models;
+                if (string.IsNullOrWhiteSpace(model))
+                    model = result.Models[0];
+            }
+            if (result.Ok) status = "✓ " + result.Message;
+            else error = result.Message;
+        }
+        catch
+        {
+            error = "آزمایش اتصال انجام نشد؛ تنظیمات را بررسی کن.";
+        }
+        finally
+        {
+            testing = false;
+            busy = false;
+        }
+    }
+
+    async Task ResetToDefault()
+    {
+        if (busy) return;
+        busy = true;
+        error = null;
+        status = null;
+        ollamaNote = null;
+        try
+        {
+            var def = await AiSettings.Reset();
+            ollamaModels = [];
+            manualOllamaModel = false;
+            apiKeyDraft = "";
+            ApplyView(def);
+            status = "تنظیمات به حالت پیش‌فرض OpenRouter و مدل فعلی برگشت.";
+        }
+        catch
+        {
+            error = "بازنشانی تنظیمات انجام نشد.";
+        }
+        finally
+        {
+            busy = false;
+        }
+    }
+
+    void ApplyView(AiSettingsView view)
+    {
+        provider = view.Provider;
+        endpoint = view.Endpoint;
+        model = view.Model;
+        reasoning = view.Reasoning;
+        hasCustomKey = view.HasCustomApiKey;
+        hasServerDefaultKey = view.HasServerDefaultKey;
+        if (view.Provider == AiProviderKind.OpenRouter)
+        {
+            if (!string.IsNullOrWhiteSpace(view.DefaultEndpoint)) defaultOpenRouterEndpoint = view.DefaultEndpoint;
+            if (!string.IsNullOrWhiteSpace(view.DefaultModel)) defaultOpenRouterModel = view.DefaultModel;
+        }
+    }
+
+    static bool IsOllamaUrl(string? value) =>
+        !string.IsNullOrWhiteSpace(value) &&
+        (value.Contains("11434", StringComparison.Ordinal) ||
+         value.Contains("ollama", StringComparison.OrdinalIgnoreCase) ||
+         value.Contains("localhost", StringComparison.OrdinalIgnoreCase) ||
+         value.Contains("127.0.0.1", StringComparison.OrdinalIgnoreCase));
+}

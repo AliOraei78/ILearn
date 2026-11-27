@@ -24,6 +24,7 @@ public static class DependencyInjection
 
     static IServiceCollection AddAccountsModule(this IServiceCollection services)
     {
+        services.AddHttpClient();
         services.AddSingleton<SchemaInitializer>();
         services.AddHostedService<CredentialCleanup>();
         services.AddSingleton<PostgresAccounts>();
@@ -32,6 +33,8 @@ public static class DependencyInjection
         services.AddSingleton<IEmailVerification, EmailVerification>();
         services.AddScoped<IPlayerRepository, PlayerRepository>();
         services.AddScoped<ITutorChatStore, TutorChatStore>();
+        services.AddScoped<ServerAiSettingsStore>();
+        services.AddScoped<IAiSettingsStore>(sp => sp.GetRequiredService<ServerAiSettingsStore>());
         return services;
     }
 

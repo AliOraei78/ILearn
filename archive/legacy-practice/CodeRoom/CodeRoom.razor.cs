@@ -29,6 +29,8 @@ public partial class CodeRoom
 
     string DefaultSubject => SubjectOptions.FirstOrDefault()?.Id ?? "";
     string SubjectTitle(string id) => SubjectOptions.FirstOrDefault(s => s.Id == id)?.Title ?? id;
+    bool IsPreviewSubject => exercise is not null &&
+        CodeRoomCatalog.CodeSubjects.FirstOrDefault(s => s.Id == exercise.Subject)?.CourseId is null;
 
     CodeTemplate? Format => exercise is null
         ? null

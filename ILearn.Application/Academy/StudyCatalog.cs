@@ -14,11 +14,11 @@ public static class StudyCatalog
             lesson.Title,
             string.IsNullOrWhiteSpace(lesson.Objective) ? first.Goal : lesson.Objective,
             lesson.Prerequisites,
-            seed => variants is null ? [] : (seed % 8) switch
+            seed => variants is null || variants.Length == 0 ? [] : (seed % 8) switch
             {
                 0 => variants[0],
-                1 => variants[1],
-                _ => variants.ElementAtOrDefault(2 + seed / 8) ?? []
+                1 => variants.Length > 1 ? variants[1] : variants[0],
+                _ => variants.Length <= 2 ? [] : variants[2 + ((seed / 8) % (variants.Length - 2))]
             },
             lesson,
             Math.Max(0, (variants?.Length ?? 2) - 2));

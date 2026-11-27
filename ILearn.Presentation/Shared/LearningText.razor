@@ -1,26 +1,55 @@
 @using System.Text.RegularExpressions
+@using Microsoft.AspNetCore.Components.Rendering
+@implements IDisposable
 @if (Inline)
 {
     <span class="learning-text" dir="@Direction(Text)">@Content(Text)</span>
 }
 else
 {
-    <div class="learning-text" dir="@Direction(Text)">
-        @{ var position = 0; }
+    <div class="learning-text @(RichMarkdown ? "is-markdown" : null)" dir="@Direction(Text)">
+        @{
+            var position = 0;
+            var codeBlockIndex = 0;
+        }
         @foreach (Match block in Blocks.Matches(Text))
         {
             if (block.Index > position)
             {
-                <span>@Content(Text[position..block.Index])</span>
+                var segment = Text[position..block.Index];
+                if (RichMarkdown)
+                {
+                    @RenderProse(segment)
+                }
+                else
+                {
+                    <span>@Content(segment)</span>
+                }
             }
             if (block.Groups["code"].Success)
             {
+                var codeText = block.Groups["code"].Value.TrimEnd();
+                var label = CodeLabel(block.Groups["language"].Value.Trim());
                 <figure class="learning-code">
-                    @if (CodeLabel(block.Groups["language"].Value.Trim()) is { } label)
+                    @if (CopyCode is not null)
+                    {
+                        var blockIdx = codeBlockIndex++;
+                        var isCopied = copiedCodeBlock == blockIdx;
+                        <div class="learning-code-head">
+                            <figcaption class="muted">@Content(label ?? "کد")</figcaption>
+                            <button type="button" class="tutor-code-copy-btn"
+                                    aria-label="@(isCopied ? "کد کپی شد" : "کپی قطعه کد")"
+                                    @onclick="() => CopyCodeBlock(blockIdx, codeText)">
+                                <PixelIcon Kind="@(isCopied ? "check" : "copy")" />
+                                <span>@(isCopied ? "کپی شد" : "کپی کد")</span>
+                            </button>
+                        </div>
+                    }
+                    else if (label is not null)
                     {
                         <figcaption class="muted">@Content(label)</figcaption>
                     }
-                    <pre tabindex="0" dir="ltr"><code>@block.Groups["code"].Value.TrimEnd()</code></pre>
+                    <pre tabindex="0" dir="ltr"><code>@codeText</code></pre>
                 </figure>
             }
             else
@@ -35,7 +64,7 @@ else
                                 <tr>
                                     @foreach (var cell in rows[0])
                                     {
-                                        <th scope="col">@Content(cell)</th>
+                                        <th scope="col">@(RichMarkdown ? RenderRichInline(cell) : Content(cell))</th>
                                     }
                                 </tr>
                             </thead>
@@ -45,13 +74,17 @@ else
                                     <tr>
                                         @foreach (var cell in row)
                                         {
-                                            <td>@Content(cell)</td>
+                                            <td>@(RichMarkdown ? RenderRichInline(cell) : Content(cell))</td>
                                         }
                                     </tr>
                                 }
                             </tbody>
                         </table>
                     </div>
+                }
+                else if (RichMarkdown)
+                {
+                    @RenderProse(block.Value)
                 }
                 else
                 {
@@ -62,7 +95,15 @@ else
         }
         @if (position < Text.Length)
         {
-            <span>@Content(Text[position..])</span>
+            var tail = Text[position..];
+            if (RichMarkdown)
+            {
+                @RenderProse(tail)
+            }
+            else
+            {
+                <span>@Content(tail)</span>
+            }
         }
     </div>
 }
@@ -70,10 +111,229 @@ else
 @code {
     [Parameter] public string Text { get; set; } = "";
     [Parameter] public bool Inline { get; set; }
+    [Parameter] public bool RichMarkdown { get; set; }
+    [Parameter] public Func<string, Task<bool>>? CopyCode { get; set; }
+
+    int? copiedCodeBlock;
+    CancellationTokenSource? copyBadgeCts;
+    bool disposed;
+
+    async Task CopyCodeBlock(int blockIndex, string code)
+    {
+        if (CopyCode is null) return;
+        if (await CopyCode(code))
+        {
+            copiedCodeBlock = blockIndex;
+            copyBadgeCts?.Cancel();
+            copyBadgeCts?.Dispose();
+            copyBadgeCts = new CancellationTokenSource();
+            var token = copyBadgeCts.Token;
+            _ = ClearCopyBadgeAfterDelay(blockIndex, token);
+        }
+    }
+
+    async Task ClearCopyBadgeAfterDelay(int blockIndex, CancellationToken token)
+    {
+        try
+        {
+            await Task.Delay(2000, token);
+            if (!disposed && copiedCodeBlock == blockIndex)
+            {
+                copiedCodeBlock = null;
+                await InvokeAsync(StateHasChanged);
+            }
+        }
+        catch (OperationCanceledException) { }
+    }
+
+    public void Dispose()
+    {
+        disposed = true;
+        copyBadgeCts?.Cancel();
+        copyBadgeCts?.Dispose();
+    }
 
     static readonly Regex Blocks = new(
         @"```(?<language>[^\r\n]*)\r?\n(?<code>[\s\S]*?)```|^\|[^\r\n]+\|\r?\n\|[ \t]*(?:-{3,}[ \t]*\|[ \t]*)+\r?\n(?:\|[^\r\n]+\|(?:\r?\n|$))+",
         RegexOptions.Compiled | RegexOptions.Multiline);
+
+    static readonly Regex HeadingLine = new(@"^(?<hashes>#{1,4})[ \t]+(?<text>.+?)[ \t]*#*$", RegexOptions.Compiled);
+    static readonly Regex UnorderedItemLine = new(@"^[-*•][ \t]+(?<text>.+)$", RegexOptions.Compiled);
+    static readonly Regex OrderedItemLine = new(@"^\d+[.)][ \t]+(?<text>.+)$", RegexOptions.Compiled);
+    static readonly Regex BlockquoteLine = new(@"^>[ \t]?(?<text>.*)$", RegexOptions.Compiled);
+    static readonly Regex RichInlineRegex = new(
+        @"(?<code>`[^`\r\n]+`)|(?<bold>\*\*(?=\S)(?:[^*\r\n]|\*(?!\*))+?(?<=\S)\*\*)",
+        RegexOptions.Compiled);
+
+    enum MarkdownBlockKind { Heading, UnorderedList, OrderedList, Blockquote, Paragraph }
+    sealed record MarkdownBlock(MarkdownBlockKind Kind, int Level, List<string> Lines);
+
+    static List<MarkdownBlock> ParseMarkdownBlocks(string text)
+    {
+        var blocks = new List<MarkdownBlock>();
+        var rawLines = text.Replace("\r\n", "\n", StringComparison.Ordinal).Split('\n');
+        var i = 0;
+        while (i < rawLines.Length)
+        {
+            var trimmed = rawLines[i].Trim();
+            if (trimmed.Length == 0)
+            {
+                i++;
+                continue;
+            }
+
+            if (HeadingLine.Match(trimmed) is { Success: true } headingMatch)
+            {
+                blocks.Add(new(MarkdownBlockKind.Heading, headingMatch.Groups["hashes"].Value.Length, [headingMatch.Groups["text"].Value]));
+                i++;
+                continue;
+            }
+
+            if (UnorderedItemLine.IsMatch(trimmed))
+            {
+                var items = new List<string>();
+                while (i < rawLines.Length && UnorderedItemLine.Match(rawLines[i].Trim()) is { Success: true } m)
+                {
+                    items.Add(m.Groups["text"].Value);
+                    i++;
+                }
+                blocks.Add(new(MarkdownBlockKind.UnorderedList, 0, items));
+                continue;
+            }
+
+            if (OrderedItemLine.IsMatch(trimmed))
+            {
+                var items = new List<string>();
+                while (i < rawLines.Length && OrderedItemLine.Match(rawLines[i].Trim()) is { Success: true } m)
+                {
+                    items.Add(m.Groups["text"].Value);
+                    i++;
+                }
+                blocks.Add(new(MarkdownBlockKind.OrderedList, 0, items));
+                continue;
+            }
+
+            if (BlockquoteLine.IsMatch(trimmed))
+            {
+                var lines = new List<string>();
+                while (i < rawLines.Length && BlockquoteLine.Match(rawLines[i].Trim()) is { Success: true } m)
+                {
+                    lines.Add(m.Groups["text"].Value);
+                    i++;
+                }
+                blocks.Add(new(MarkdownBlockKind.Blockquote, 0, lines));
+                continue;
+            }
+
+            var paragraph = new List<string>();
+            while (i < rawLines.Length)
+            {
+                var line = rawLines[i].Trim();
+                if (line.Length == 0 ||
+                    HeadingLine.IsMatch(line) ||
+                    UnorderedItemLine.IsMatch(line) ||
+                    OrderedItemLine.IsMatch(line) ||
+                    BlockquoteLine.IsMatch(line))
+                    break;
+                paragraph.Add(rawLines[i].TrimEnd());
+                i++;
+            }
+            if (paragraph.Count > 0)
+                blocks.Add(new(MarkdownBlockKind.Paragraph, 0, paragraph));
+        }
+        return blocks;
+    }
+
+    static RenderFragment RenderProse(string text) => builder =>
+    {
+        foreach (var block in ParseMarkdownBlocks(text))
+        {
+            switch (block.Kind)
+            {
+                case MarkdownBlockKind.Heading:
+                    builder.OpenElement(10, "p");
+                    builder.AddAttribute(11, "class", $"md-heading md-h{block.Level}");
+                    builder.AddContent(12, RenderRichInline(block.Lines[0]));
+                    builder.CloseElement();
+                    break;
+                case MarkdownBlockKind.UnorderedList:
+                    builder.OpenElement(20, "ul");
+                    builder.AddAttribute(21, "class", "md-list");
+                    foreach (var item in block.Lines)
+                    {
+                        builder.OpenElement(22, "li");
+                        builder.AddContent(23, RenderRichInline(item));
+                        builder.CloseElement();
+                    }
+                    builder.CloseElement();
+                    break;
+                case MarkdownBlockKind.OrderedList:
+                    builder.OpenElement(30, "ol");
+                    builder.AddAttribute(31, "class", "md-list");
+                    foreach (var item in block.Lines)
+                    {
+                        builder.OpenElement(32, "li");
+                        builder.AddContent(33, RenderRichInline(item));
+                        builder.CloseElement();
+                    }
+                    builder.CloseElement();
+                    break;
+                case MarkdownBlockKind.Blockquote:
+                    builder.OpenElement(40, "blockquote");
+                    builder.AddAttribute(41, "class", "md-quote");
+                    for (var j = 0; j < block.Lines.Count; j++)
+                    {
+                        if (j > 0) builder.AddContent(42, "\n");
+                        builder.AddContent(43, RenderRichInline(block.Lines[j]));
+                    }
+                    builder.CloseElement();
+                    break;
+                default:
+                    builder.OpenElement(50, "p");
+                    builder.AddAttribute(51, "class", "md-paragraph");
+                    for (var j = 0; j < block.Lines.Count; j++)
+                    {
+                        if (j > 0) builder.AddContent(52, "\n");
+                        builder.AddContent(53, RenderRichInline(block.Lines[j]));
+                    }
+                    builder.CloseElement();
+                    break;
+            }
+        }
+    };
+
+    static RenderFragment RenderRichInline(string value, bool allowBold = true) => builder =>
+    {
+        var position = 0;
+        foreach (Match match in RichInlineRegex.Matches(value))
+        {
+            if (match.Index > position)
+                builder.AddContent(0, Content(value[position..match.Index]));
+
+            if (match.Groups["code"].Success)
+            {
+                builder.OpenElement(10, "code");
+                builder.AddAttribute(11, "class", "inline-code");
+                builder.AddAttribute(12, "dir", "ltr");
+                builder.AddContent(13, match.Value[1..^1]);
+                builder.CloseElement();
+            }
+            else if (allowBold && match.Groups["bold"].Success)
+            {
+                var inner = match.Value[2..^2];
+                builder.OpenElement(20, "strong");
+                builder.AddContent(21, RenderRichInline(inner, allowBold: false));
+                builder.CloseElement();
+            }
+            else
+            {
+                builder.AddContent(30, Content(match.Value));
+            }
+            position = match.Index + match.Length;
+        }
+        if (position < value.Length)
+            builder.AddContent(40, Content(value[position..]));
+    };
 
     public static string FirstCodeExcerpt(string text)
     {
@@ -85,20 +345,33 @@ else
         return lines.Length > 3 ? excerpt + "\n…" : excerpt;
     }
 
-    static string? CodeLabel(string language) => language switch
+    static string? CodeLabel(string language)
     {
-        "csharp" or "cs-snippet" or "file-csharp" => "C#",
-        "output" => "خروجی",
-        "shell" => "ترمینال",
-        "powershell" => "PowerShell",
-        "xml" => "XML",
-        "json" => "JSON",
-        "sql" => "SQL",
-        "http" => "HTTP",
-        "ini" => "INI",
-        _ when language.StartsWith("csharp-error ", StringComparison.Ordinal) => "خطای کامپایل " + language["csharp-error ".Length..],
-        _ => null
-    };
+        if (language.StartsWith("csharp-error ", StringComparison.Ordinal))
+            return "خطای کامپایل " + language["csharp-error ".Length..];
+        return language.ToLowerInvariant() switch
+        {
+            "csharp" or "cs" or "c#" or "cs-snippet" or "file-csharp" => "C#",
+            "output" => "خروجی",
+            "shell" or "bash" or "sh" or "zsh" => "ترمینال",
+            "powershell" or "ps1" => "PowerShell",
+            "xml" or "xaml" => "XML",
+            "json" => "JSON",
+            "sql" or "pgsql" or "tsql" => "SQL",
+            "http" => "HTTP",
+            "ini" => "INI",
+            "js" or "javascript" => "JavaScript",
+            "ts" or "typescript" => "TypeScript",
+            "html" => "HTML",
+            "css" => "CSS",
+            "yaml" or "yml" => "YAML",
+            "dockerfile" or "docker" => "Dockerfile",
+            "python" or "py" => "Python",
+            "diff" => "Diff",
+            "text" or "plaintext" => "متن",
+            _ => null
+        };
+    }
 
     static string Direction(string value) => value.Any(c => c is >= '\u0600' and <= '\u06ff') ? "rtl" : "ltr";
 
