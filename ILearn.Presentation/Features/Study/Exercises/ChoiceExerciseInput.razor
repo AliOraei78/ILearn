@@ -3,15 +3,17 @@
 <fieldset disabled="@Disabled">
     <legend>@(Activity.Multiple ? "همهٔ گزینه‌های درست را انتخاب کن" : "یک گزینه انتخاب کن")</legend>
     <div class="study-choices">
-        @foreach (var (option, index) in Activity.Options.Select((value, index) => (value, index)))
+        @foreach (var index in ActivityEvaluation.OrderSeed(Activity.Options.Length, PlayerId, Activity.Id))
         {
+            var option = Activity.Options[index];
             var key = index.ToString(CultureInfo.InvariantCulture);
             <label class="study-choice">
                 <input type="@(Activity.Multiple ? "checkbox" : "radio")"
                        name="@($"guided-{Activity.Id}")"
+                       value="@key"
                        checked="@Selected.Contains(key)"
                        @onchange="() => OnToggle.InvokeAsync(key)" />
-                <LearningText Text="@option" Inline="true" />
+                <LearningText Text="@option" Inline="true" RichMarkdown="true" />
             </label>
         }
     </div>
@@ -19,6 +21,7 @@
 
 @code {
     [Parameter, EditorRequired] public Activity Activity { get; set; } = null!;
+    [Parameter] public Guid PlayerId { get; set; }
     [Parameter, EditorRequired] public IReadOnlySet<string> Selected { get; set; } = null!;
     [Parameter] public bool Disabled { get; set; }
     [Parameter, EditorRequired] public EventCallback<string> OnToggle { get; set; }

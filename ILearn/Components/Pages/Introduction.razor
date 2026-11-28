@@ -8,7 +8,7 @@
 <main class="introduction">
     <div class="introduction-lead">
         <h1>دفتر فنی یادگیری برنامه‌نویسی</h1>
-        <p>برای درس‌ها برنامه بچین، در کُد روم مسئله حل کن و پاسخ سؤال‌های فنی را در شبیه‌ساز مصاحبه تمرین کن.</p>
+        <p>در آموزشگاه و کارگاه با مسیرهای مصاحبه‌محور، تقویم شمسی، تمرین هدایت‌شده و شبیه‌ساز سخت‌گیرانهٔ مصاحبه برای بازار کار بک‌اند .NET آماده شو.</p>
         <Microsoft.AspNetCore.Components.Authorization.AuthorizeView>
             <Authorized>
                 <div class="toolbar">
@@ -24,14 +24,25 @@
             </NotAuthorized>
         </Microsoft.AspNetCore.Components.Authorization.AuthorizeView>
     </div>
+    @{
+        var coreCourses = Content.Courses.Where(c => c.IsCore).ToArray();
+        var listedCourses = coreCourses.Length > 0 ? coreCourses : Content.Courses.ToArray();
+        var listedIds = listedCourses.Select(c => c.Id).ToHashSet(StringComparer.Ordinal);
+        var coreLessonCount = Content.Lessons.Count(l => listedIds.Contains(l.Subject));
+        var archivedCourseCount = Content.Courses.Count(c => !c.IsCore);
+    }
     <section class="work paper-surface introduction-catalog" aria-labelledby="introduction-courses">
-        <h2 id="introduction-courses">مسیرهای یادگیری</h2>
-        <p class="muted">@Content.Lessons.Count فصل در @Content.Courses.Count مسیر</p>
+        <h2 id="introduction-courses">مسیرهای یادگیری آموزشگاه</h2>
+        <p class="muted">@PersianDates.ToPersianDigits(coreLessonCount) فصل مصاحبه‌محور در @PersianDates.ToPersianDigits(listedCourses.Length) مسیر فعال</p>
         <ul>
-            @foreach (var course in Content.Courses)
+            @foreach (var course in listedCourses)
             {
                 <li><LearningText Text="@course.DisplayTitle" Inline="true" /></li>
             }
         </ul>
+        @if (archivedCourseCount > 0)
+        {
+            <p class="muted">علاوه بر این، @PersianDates.ToPersianDigits(archivedCourseCount) دورهٔ قبلی در بخش «آرشیو دروس قبلی» نگهداری می‌شوند.</p>
+        }
     </section>
 </main>

@@ -3,7 +3,7 @@
 @implements IDisposable
 @if (Inline)
 {
-    <span class="learning-text" dir="@Direction(Text)">@Content(Text)</span>
+    <span class="learning-text @(RichMarkdown ? "is-markdown" : null)" dir="@Direction(Text)">@(RichMarkdown ? RenderRichInline(Text) : Content(Text))</span>
 }
 else
 {
@@ -162,7 +162,7 @@ else
     static readonly Regex OrderedItemLine = new(@"^\d+[.)][ \t]+(?<text>.+)$", RegexOptions.Compiled);
     static readonly Regex BlockquoteLine = new(@"^>[ \t]?(?<text>.*)$", RegexOptions.Compiled);
     static readonly Regex RichInlineRegex = new(
-        @"(?<code>`[^`\r\n]+`)|(?<bold>\*\*(?=\S)(?:[^*\r\n]|\*(?!\*))+?(?<=\S)\*\*)",
+        @"(?<code>`[^`\r\n]+`)|(?<bold>\*\*(?=\S)(?:[^*\r\n]|\*(?!\*))+?(?<=\S)\*\*)|(?<italic>(?<![A-Za-z0-9_*])\*(?=\S)[^*\r\n]+?(?<=\S)\*(?![A-Za-z0-9_*]))",
         RegexOptions.Compiled);
 
     enum MarkdownBlockKind { Heading, UnorderedList, OrderedList, Blockquote, Paragraph }
@@ -302,7 +302,7 @@ else
         }
     };
 
-    static RenderFragment RenderRichInline(string value, bool allowBold = true) => builder =>
+    static RenderFragment RenderRichInline(string value, bool allowBold = true, bool allowItalic = true) => builder =>
     {
         var position = 0;
         foreach (Match match in RichInlineRegex.Matches(value))
@@ -322,7 +322,14 @@ else
             {
                 var inner = match.Value[2..^2];
                 builder.OpenElement(20, "strong");
-                builder.AddContent(21, RenderRichInline(inner, allowBold: false));
+                builder.AddContent(21, RenderRichInline(inner, allowBold: false, allowItalic: allowItalic));
+                builder.CloseElement();
+            }
+            else if (allowItalic && match.Groups["italic"].Success)
+            {
+                var inner = match.Value[1..^1];
+                builder.OpenElement(25, "em");
+                builder.AddContent(26, RenderRichInline(inner, allowBold: allowBold, allowItalic: false));
                 builder.CloseElement();
             }
             else
@@ -406,9 +413,11 @@ else
     public static string Isolate(string value) =>
         Latin.Replace(value, match => "\u2066" + FragmentText(match) + "\u2069");
 
+    static readonly Regex InlineBacktick = new(@"`([^`\r\n]+)`", RegexOptions.Compiled);
+
     static string FragmentText(Match match)
     {
-        var text = match.Value.StartsWith('`') ? match.Value[1..^1] : match.Value;
+        var text = InlineBacktick.Replace(match.Value, "$1");
         return text.EndsWith('٪') ? string.Concat(text.Select(c => c is >= '0' and <= '9' ? (char)('۰' + c - '0') : c)) : text;
     }
 

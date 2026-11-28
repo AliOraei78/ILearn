@@ -1,12 +1,12 @@
 <div class="lesson-reading">
     <p class="muted">بخش @(Position + 1) از @Lesson.Sessions.Length</p>
-    <h3><LearningText Text="@Part.Title" Inline="true" /></h3>
-    <p><LearningText Text="@Part.Goal" Inline="true" /></p>
-    <LearningText Text="@Part.Text" />
+    <h3><LearningText Text="@Part.Title" Inline="true" RichMarkdown="true" /></h3>
+    <p><LearningText Text="@Part.Goal" Inline="true" RichMarkdown="true" /></p>
+    <LearningText Text="@Part.Text" RichMarkdown="true" />
 </div>
 <aside class="lesson-note paper-surface">
     <strong>اشتباه رایج</strong>
-    <p><LearningText Text="@Part.CommonMistake" Inline="true" /></p>
+    <p><LearningText Text="@Part.CommonMistake" Inline="true" RichMarkdown="true" /></p>
 </aside>
 <LessonPracticePanel Lesson="Lesson" Position="Position" Responses="Responses" PlayerId="PlayerId" Save="Save" Changed="Changed" Busy="Busy" />
 

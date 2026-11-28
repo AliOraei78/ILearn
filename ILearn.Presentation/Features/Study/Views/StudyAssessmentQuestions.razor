@@ -3,11 +3,11 @@
 {
     var kind = item.question.EffectiveKind;
     <fieldset class="study-question" disabled="@Disabled" data-question-kind="@kind">
-        <legend>@item.question.Skill</legend>
+        <legend><LearningText Text="@item.question.Skill" Inline="true" RichMarkdown="true" /></legend>
         <div class="study-question-head">
             <span class="exercise-kind-badge">@KindLabel(kind)</span>
         </div>
-        <LearningText Text="@item.question.Prompt" />
+        <LearningText Text="@item.question.Prompt" RichMarkdown="true" />
         @if (!string.IsNullOrWhiteSpace(item.question.Code) && kind != "bug-line")
         {
             <pre tabindex="0" dir="ltr"><code>@item.question.Code</code></pre>
@@ -21,7 +21,7 @@
                     <label class="study-choice">
                         <input type="radio" name="@($"study-answer-{item.index}")" value="@value"
                                checked="@(Answers[item.index] == value)" @onchange="() => Answers[item.index] = value" />
-                        <LearningText Text="@options[i]" Inline="true" />
+                        <LearningText Text="@options[i]" Inline="true" RichMarkdown="true" />
                     </label>
                 }
             </div>
@@ -37,7 +37,7 @@
                     <label class="study-choice">
                         <input type="checkbox" name="@($"study-answer-{item.index}")" value="@value"
                                checked="@selected.Contains(value)" @onchange="() => ToggleChoice(item.index, value)" />
-                        <LearningText Text="@mcOptions[i]" Inline="true" />
+                        <LearningText Text="@mcOptions[i]" Inline="true" RichMarkdown="true" />
                     </label>
                 }
             </div>
@@ -70,7 +70,7 @@
                     var position = pos;
                     var optionIndex = currentOrder[pos];
                     <li class="order-item">
-                        <span class="order-text"><LearningText Text="@orderOptions[optionIndex]" Inline="true" /></span>
+                        <span class="order-text"><LearningText Text="@orderOptions[optionIndex]" Inline="true" RichMarkdown="true" /></span>
                         <span class="order-actions">
                             <button type="button" disabled="@(Disabled || position == 0)"
                                     aria-label="@($"انتقال مورد {position + 1} به بالا")"

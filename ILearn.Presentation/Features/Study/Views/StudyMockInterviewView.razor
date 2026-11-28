@@ -25,10 +25,10 @@
                     <option value="unlocked">فصل‌های بازشده یا مطالعه‌شده</option>
                     <option value="mastered">فقط فصل‌های تسلط‌یافته (مرور ترکیبی)</option>
                     <option value="all">تمام ۲۴ مبحث C# بازار کار</option>
-                    <option value="p1">فاز ۱ (حافظه، نوع‌ها، زمان، GC)</option>
-                    <option value="p2">فاز ۲ (OOP، SOLID، خطا، ژنریک، کلکسیون)</option>
+                    <option value="p1">فاز ۱ (حافظه، نوع‌ها، رشته‌ها، زمان، ثوابت)</option>
+                    <option value="p2">فاز ۲ (OOP، SOLID، خطا، ژنریک، کلکسیون، GC و منابع)</option>
                     <option value="p3">فاز ۳ (جریان تنبل و LINQ)</option>
-                    <option value="p4">فاز ۴ (Async، لغو، HttpClient، هم‌زمانی، Span)</option>
+                    <option value="p4">فاز ۴ (Async، لغو، استریم ناهمزمان، شبکه، هم‌زمانی، Span)</option>
                 </select>
             </label>
 
@@ -68,8 +68,8 @@
         }
 
         <div class="interview-scenario-box paper-surface">
-            <h3>@item.Challenge.ScenarioTitle</h3>
-            <LearningText Text="@item.Challenge.MainQuestion" />
+            <h3><LearningText Text="@item.Challenge.ScenarioTitle" Inline="true" RichMarkdown="true" /></h3>
+            <LearningText Text="@item.Challenge.MainQuestion" RichMarkdown="true" />
             @if (!string.IsNullOrWhiteSpace(item.Challenge.Code))
             {
                 <pre dir="ltr" tabindex="0"><code>@item.Challenge.Code</code></pre>
@@ -92,7 +92,7 @@
                 var idx = i;
                 <div class="interview-followup-field">
                     <label for="@($"mock-followup-{currentIndex}-{idx}")">
-                        سؤال پیگیری (Follow-up) @PersianDates.ToPersianDigits(idx + 1): @item.Challenge.FollowUps[idx]
+                        سؤال پیگیری (Follow-up) @PersianDates.ToPersianDigits(idx + 1): <LearningText Text="@item.Challenge.FollowUps[idx]" Inline="true" RichMarkdown="true" />
                     </label>
                     <textarea id="@($"mock-followup-{currentIndex}-{idx}")" rows="3" maxlength="3000" disabled="@(Busy || evaluatingAi)"
                               @bind="followUpAnswers[idx]"
@@ -123,7 +123,7 @@
                 <details class="interview-model-answer">
                     <summary>مشاهدهٔ پاسخ نمونهٔ مصاحبه (Model Answer)</summary>
                     <div class="interview-model-body">
-                        <LearningText Text="@item.Challenge.ModelAnswer" />
+                        <LearningText Text="@item.Challenge.ModelAnswer" RichMarkdown="true" />
                     </div>
                 </details>
                 <h4>چک‌لیست Rubric (مجموع ۱۰۰ امتیاز)</h4>
@@ -136,7 +136,7 @@
                             <label class="study-option rubric-check">
                                 <input type="checkbox" disabled="@Busy" checked="@metMask[rIdx]" @onchange="e => metMask[rIdx] = e.Value is true" />
                                 <span>
-                                    <strong>@rubric.Criterion</strong>
+                                    <strong><LearningText Text="@rubric.Criterion" Inline="true" RichMarkdown="true" /></strong>
                                     <span class="exercise-kind-badge">@PersianDates.ToPersianDigits(rubric.Weight) امتیاز</span>
                                 </span>
                             </label>
@@ -144,7 +144,7 @@
                             {
                                 <label class="study-option rubric-redflag-check">
                                     <input type="checkbox" disabled="@Busy" checked="@redFlagMask[rIdx]" @onchange="e => redFlagMask[rIdx] = e.Value is true" />
-                                    <span class="muted">دام مصاحبه (Red Flag): @rubric.RedFlagHint</span>
+                                    <span class="muted">دام مصاحبه (Red Flag): <LearningText Text="@rubric.RedFlagHint" Inline="true" RichMarkdown="true" /></span>
                                 </label>
                             }
                         </div>
@@ -189,12 +189,12 @@
                 var iv = entry.Topic.Source.JobReady!.AllInterviews[entry.Record.ScenarioIndex];
                 <li class="mock-card">
                     <div class="study-day-heading">
-                        <strong><bdi class="study-lesson-id">@entry.Topic.Id</bdi> · <LearningText Text="@entry.Topic.Title" Inline="true" /></strong>
+                        <strong><bdi class="study-lesson-id">@entry.Topic.Id</bdi> · <LearningText Text="@entry.Topic.Title" Inline="true" RichMarkdown="true" /></strong>
                         <span class="exercise-status-badge @(entry.Record.Passed ? "is-done" : "is-weak")">
                             @PersianDates.ToPersianDigits(entry.Record.Score) از ۱۰۰
                         </span>
                     </div>
-                    <p class="muted">@iv.ScenarioTitle</p>
+                    <p class="muted"><LearningText Text="@iv.ScenarioTitle" Inline="true" RichMarkdown="true" /></p>
                     @if (entry.Record.DetectedRedFlags.Length > 0)
                     {
                         <p class="feedback error">دام‌ها: @string.Join("، ", entry.Record.DetectedRedFlags)</p>

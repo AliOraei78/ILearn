@@ -8,13 +8,13 @@
 <div class="study-folio paper-surface">
     <div class="study-folio-title">
         <bdi>@Task.Topic.Id</bdi>
-        <span>@(section is null ? StageLabel(Task.Stage) : $"بخش {Task.LessonPosition + 1} از {chapter.Sessions.Length}")</span>
+        <span>@(section is null ? StageLabel(Task.Stage, Task.Topic) : $"بخش {Task.LessonPosition + 1} از {chapter.Sessions.Length}")</span>
     </div>
     @if (excerpt.Length > 0)
     {
         <pre dir="ltr" tabindex="0"><code>@excerpt</code></pre>
     }
-    <p><LearningText Text="@(section?.Goal ?? Task.Topic.Goal)" Inline="true" /></p>
+    <p><LearningText Text="@(section?.Goal ?? Task.Topic.Goal)" Inline="true" RichMarkdown="true" /></p>
 </div>
 
 @code {

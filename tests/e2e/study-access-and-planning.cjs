@@ -69,60 +69,40 @@ async function audit(page, base) {
     await page.getByRole('button', { name: 'ساخت پروفایل و شروع' }).click();
     await expect(page).toHaveURL(base + '/study');
 
-    // 1. Settings: verify external prerequisite badges on PostgreSQL, SQL Server, EF Core
-    await page.locator('.study-reference-picker summary').click();
-    await expect(page.locator('.study-course-card[data-course-id="postgresql"] .course-card-stat')).toContainText('نیازمند');
-    await expect(page.locator('.study-course-card[data-course-id="sql-server"] .course-card-stat')).toContainText('نیازمند');
-    await expect(page.locator('.study-course-card[data-course-id="ef-core"] .course-card-stat')).toContainText('نیازمند');
-    await expect(page.locator('.study-course-card[data-course-id="dapper"] .course-card-stat')).toContainText('نیازمند');
-    await expect(page.locator('.study-course-card[data-course-id="auth-security"] .course-card-stat')).toContainText('نیازمند');
-    await expect(page.locator('.study-course-card[data-course-id="docker"] .course-card-stat')).toContainText('نیازمند');
-    await expect(page.locator('.study-course-card[data-course-id="di-testing-tdd"] .course-card-stat')).toContainText('نیازمند');
-    await expect(page.locator('.study-course-card[data-course-id="architecture-patterns"] .course-card-stat')).toContainText('نیازمند');
-    await expect(page.locator('.study-course-card[data-course-id="git"] .course-card-stat')).toContainText('آمادهٔ شروع');
-    await expect(page.locator('.study-course-card[data-course-id="csharp"] .course-card-stat')).toContainText('آمادهٔ شروع');
+    // 1. Settings: verify Core-only selection & archive notice (zero legacy picker cards)
+    await expect(page.locator('.study-reference-picker')).toHaveCount(0);
+    await expect(page.locator('.study-course-card[data-course-id="csharp-core"]')).toHaveAttribute('aria-pressed', 'true');
+    await expect(page.locator('.study-settings-archive-note a[href="/study?section=reference"]')).toBeVisible();
+    await inspect('settings-core-only', true);
+    record('settings hides legacy reference courses in active Academy and links cleanly to archive');
 
-    // Select ONLY PostgreSQL -> verify prerequisite warning + quick-add button
-    await page.locator('.study-course-card[data-course-id="csharp-core"]').click();
-    await page.locator('.study-course-card[data-course-id="postgresql"]').click();
-    await expect(page.locator('.study-prereq-warning')).toBeVisible();
-    await expect(page.locator('.study-prereq-warning')).toContainText('SQL');
+    // 2. Configure Core track with 60-min budget -> verify projected multi-step daily schedule (through CSJ00 and CSJ01 simulator)
+    await page.locator('.study-preset-btn', { hasText: '60 دقیقه' }).click();
     await page.getByRole('button', { name: 'ذخیرهٔ برنامه', exact: true }).click();
-    await expect(page.locator('.study-empty-diagnosis')).toBeVisible();
-    await expect(page.locator('.study-empty-diagnosis')).toContainText('پیش‌نیاز');
-    await inspect('today-blocked-diagnosis', true);
-    record('settings prerequisite badges, warning, and empty-plan prerequisite diagnosis');
-
-    // 2. Configure C# + SQL with 30-min budget -> verify projected full daily schedule
-    await page.goto(base + '/study?section=settings');
-    await page.locator('.study-reference-picker summary').click();
-    await page.locator('.study-course-card[data-course-id="postgresql"]').click();
-    await page.locator('.study-course-card[data-course-id="csharp"]').click();
-    await page.locator('.study-course-card[data-course-id="sql-fundamentals"]').click();
-    await page.locator('.study-preset-btn', { hasText: '30 دقیقه' }).click();
-    await page.getByRole('button', { name: 'ذخیرهٔ برنامه', exact: true }).click();
+    await expect(page.locator('#course-placement-title')).toBeVisible();
+    await page.getByRole('button', { name: 'تازه‌کارم · شروع مستقیم از ابتدا (بدون آزمون)', exact: true }).click();
     await expect(page.locator('#study-today-title')).toBeVisible();
     const plannedItemsCount = await page.locator('.study-day-panels .study-list > li').count();
     assert.ok(plannedItemsCount >= 4, `Expected multi-step daily projection (>=4 follow-up items), got ${plannedItemsCount}`);
-    await expect(page.locator('.study-day-panels')).toContainText('بخش 2 از 4');
+    await expect(page.locator('.study-day-panels')).toContainText('بخش 2 از 2');
     await expect(page.locator('.study-day-panels')).toContainText('تمرین');
-    await expect(page.locator('.study-day-panels')).toContainText('آزمون مستقل');
+    await expect(page.locator('.study-day-panels')).toContainText('شبیه‌ساز مصاحبه');
     await inspect('today-projected-plan', true);
-    record('priority-first multi-step daily schedule projection fills daily budget');
+    record('priority-first multi-step daily schedule projection fills daily budget across primer and interview simulator');
 
     // 3. Open session resume after pause on tight 2-minute budget (no lockout)
     await page.goto(base + '/study?section=calendar');
     await page.locator('#study-today-minutes').fill('2');
     await page.getByRole('button', { name: 'ذخیرهٔ زمان امروز', exact: true }).click();
-    await page.goto(base + '/study?section=paths&unit=R001');
-    await page.getByRole('button', { name: 'تعیین سطح بدون راهنما', exact: true }).click();
-    await expect(page.locator('#study-session-title')).toContainText('تعیین سطح');
+    await page.goto(base + '/study?section=paths&unit=CSJ00');
+    await page.getByRole('button', { name: 'شروع درس', exact: true }).click();
+    await expect(page.locator('#study-session-title')).toContainText('آموزش');
     await page.waitForTimeout(1200);
     await page.getByRole('button', { name: 'بازگشت / ذخیره و ادامه در زمان دیگر', exact: true }).click();
     await expect(page).toHaveURL(base + '/study');
     await expect(page.locator('.study-next .primary')).toHaveText('ادامه');
     await page.locator('.study-next .primary').click();
-    await expect(page.locator('#study-session-title')).toContainText('تعیین سطح');
+    await expect(page.locator('#study-session-title')).toContainText('آموزش');
     await page.getByRole('button', { name: 'بازگشت / ذخیره و ادامه در زمان دیگر', exact: true }).click();
     await expect(page.locator('#study-today-title')).toBeVisible();
     record('open session resumes cleanly after pause without budget lockout');
@@ -196,11 +176,12 @@ async function audit(page, base) {
         const d = new Date();
         return [d.getFullYear(), d.getMonth() + 1, d.getDate()].map(n => String(n).padStart(2, '0')).join('-');
     });
-    const r001Exam = content.StudyAssessments.R001[2];
+    const csj01Exam = content.StudyAssessments.CSJ01[2];
     await page.evaluate(async ({ todayIso, q0, q1 }) => {
         const p = JSON.parse(await ilearnOffline.read('progress'));
         p.Study.Overrides = {};
-        p.Study.Topics.R001 = {
+        p.Study.Topics.CSJ00 = { Stage: 4, Mastered: true, Attempts: [], Sessions: [] };
+        p.Study.Topics.CSJ01 = {
             Stage: 4,
             Mastered: true,
             ReviewOn: todayIso,
@@ -219,16 +200,16 @@ async function audit(page, base) {
             Sessions: []
         };
         await ilearnOffline.write('progress', JSON.stringify(p));
-    }, { todayIso, q0: r001Exam[0], q1: r001Exam[1] });
+    }, { todayIso, q0: csj01Exam[0], q1: csj01Exam[1] });
 
-    // Paths must show both 'شروع مرور رسمی' and 'آزمون مجدد آزاد' on mastered chapter with due review
-    await page.goto(base + '/study?section=paths&unit=R001');
+    // Paths must show both 'شروع مرور رسمی' and 'آزمون مجدد آزاد' on mastered Core chapter with due review
+    await page.goto(base + '/study?section=paths&unit=CSJ01');
     await expect(page.getByRole('button', { name: 'شروع مرور رسمی', exact: true })).toBeVisible();
     await expect(page.getByRole('button', { name: 'آزمون مجدد آزاد', exact: true })).toBeVisible();
 
     // Mastered chapter free self-test exposes ALL independent exam variants
     await page.getByRole('button', { name: 'آزمون مجدد آزاد', exact: true }).click();
-    await expect(page.locator('.study-variant-picker button')).toHaveCount(content.StudyAssessments.R001.length - 2);
+    await expect(page.locator('.study-variant-picker button')).toHaveCount(content.StudyAssessments.CSJ01.length - 2);
     await expect(page.locator('.tutor-launcher')).toHaveCount(0);
 
     // Calendar shows clickable 'شروع مرور' button on today's detail panel and weekly cell
@@ -240,7 +221,7 @@ async function audit(page, base) {
     // Progress shows due reviews section AND user's own given answer inside مرور پاسخ‌نامه
     await page.goto(base + '/study?section=progress');
     await expect(page.locator('.study-due-reviews')).toBeVisible();
-    await page.locator('.study-main details > summary').first().click();
+    await page.locator('.study-main details > summary', { hasText: 'CSJ01' }).first().click();
     await page.locator('details > summary', { hasText: 'مرور پاسخ‌نامه' }).first().click();
     await expect(page.locator('.study-attempt')).toContainText('پاسخ تو');
     await expect(page.locator('.study-attempt')).toContainText('پاسخ مرجع');

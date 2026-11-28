@@ -40,7 +40,7 @@
                     <div class="toolbar">
                         <button type="button" class="primary" disabled="@busy"
                                 @onclick="() => Start(nextTopic, new StudyStartOptions(AllowOutsideBudget: allowOutsideBudget, AllowOutsideActivePaths: allowOutsidePaths))">
-                            ادامهٔ فوری: @StageLabel(nextStep.Stage)@(nextStep.Stage == StudyStage.Lesson ? $" (بخش {nextStep.LessonPosition + 1} از {nextTopic.Source.Sessions.Length})" : "")
+                            ادامهٔ فوری: @StageLabel(nextStep.Stage, nextTopic)@(nextStep.Stage == StudyStage.Lesson ? $" (بخش {nextStep.LessonPosition + 1} از {nextTopic.Source.Sessions.Length})" : "")
                         </button>
                         <a class="button-link" href="@Chapter(nextTopic.Id)">مرکز فصل</a>
                     </div>
@@ -65,8 +65,10 @@
             {
                 <CoursePlacementView Course="placementCourse"
                                      ExistingResult="@Data.CoursePlacements.GetValueOrDefault(placementCourse.Id)"
+                                     PlayerId="@(player?.Id ?? Guid.Empty)"
                                      Busy="busy"
                                      OnSubmit="selected => SubmitCoursePlacement(placementCourse, selected)"
+                                     OnSkipAsBeginner="() => SkipCoursePlacementAsBeginner(placementCourse)"
                                      OnContinueStudy='() => Show("today")'
                                      OnBrowseReference='() => Show("reference")' />
             }
@@ -83,7 +85,6 @@
         {
             <ReferenceArchiveView Data="Data" Planner="Planner" ReferencePathOptions="ReferencePathOptions"
                                   Today="today" Busy="busy"
-                                  OnStart="@(args => Start(args.Topic, new StudyStartOptions(args.Placement, AllowOutsideActivePaths: args.OutsidePaths)))"
                                   OnOpenFree="@(args => OpenFree(args.Topic, args.Mode))" />
         }
         else if (view == "mock")
@@ -102,7 +103,7 @@
         }
         else if (view == "calendar")
         {
-            <StudyCalendar Data="Data" Planner="Planner" Catalog="Planner.Catalog" Today="today" Busy="busy"
+            <StudyCalendar Data="Data" Planner="Planner" Catalog="CoreCatalog" Today="today" Busy="busy"
                            Summary="ProgressSummary"
                            @bind-WeekOffset="calendarOffset" @bind-MonthOffset="calendarMonthOffset"
                            @bind-WeeklyView="calendarWeeklyView" @bind-SelectedDate="calendarSelectedDate"
@@ -144,11 +145,12 @@
                             OnStart="@(args => Start(args.Topic, new StudyStartOptions(args.Placement, AllowOutsideActivePaths: args.OutsidePaths)))"
                             OnJumpToSimulator="JumpToSimulator"
                             OnStartCoursePlacement="OpenPlacementForCourse"
+                            OnSkipCoursePlacement="SkipCoursePlacementAsBeginner"
                             OnOpenFree="@(args => OpenFree(args.Topic, args.Mode))" />
         }
         else if (view == "progress")
         {
-            <StudyProgressView Data="Data" Planner="Planner" Today="today" Busy="busy" Summary="ProgressSummary"
+            <StudyProgressView Data="Data" Planner="Planner" ActiveCatalog="CoreCatalog" Today="today" Busy="busy" Summary="ProgressSummary"
                                OnAppeal="@(args => Appeal(args.Topic, args.Index, args.Reason))"
                                OnStartOfficial="StartFromReviewOrProgress"
                                OnOpenFree="@(args => OpenFree(args.Topic, args.Mode))" />
@@ -182,6 +184,7 @@
                         EmergencyActive="@emergencyActive" EmergencyMinutes="@emergencyMinutesDraft"
                         PendingPlacementCourse="PendingPlacementCourse"
                         OnStartPlacement="OpenPlacementForCourse"
+                        OnSkipPlacement="SkipCoursePlacementAsBeginner"
                         Begin="@(topic => Start(topic))"
                         BeginOutsideBudget="@(topic => Start(topic, new StudyStartOptions(AllowOutsideBudget: true)))"
                         QuickOverride="@(minutes => SaveOverride(minutes))"

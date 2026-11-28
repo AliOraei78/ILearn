@@ -8,10 +8,10 @@
         <a class="button-link" href="/study" aria-current="@(Active == "today" ? "page" : null)">امروز</a>
     }
     <a class="button-link" href="/study?section=paths"
-       aria-current="@(Active is "paths" or "lesson" or "free" ? "page" : null)">مسیر بازار کار</a>
+       aria-current="@(Active is "paths" or "lesson" or "free" ? "page" : null)">دروس و فصل‌ها</a>
     @foreach (var section in Sections)
     {
-        <a class="button-link" href="@($"/study?section={section.Id}")"
+        <a class="button-link @(section.Id == "reference" ? "nav-archive-link" : null)" href="@($"/study?section={section.Id}")"
            aria-current="@(Active == section.Id ? "page" : null)">@(section.Title)</a>
     }
 </nav>
@@ -23,9 +23,9 @@
     static readonly (string Id, string Title)[] Sections =
     [
         ("mock", "مصاحبهٔ آزمایشی"),
-        ("reference", "مرجع کامل (Reference)"),
         ("calendar", "تقویم"),
         ("progress", "پیشرفت و مرور"),
-        ("settings", "تنظیمات")
+        ("settings", "تنظیمات"),
+        ("reference", "آرشیو دروس قبلی")
     ];
 }

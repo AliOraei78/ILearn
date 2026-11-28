@@ -69,14 +69,14 @@ async function audit(page, base) {
     await page.getByRole('button', { name: 'ساخت پروفایل و شروع' }).click();
     await expect(page).toHaveURL(base + '/study');
 
-    // Configure C# + 30 min normal budget & verify settings UI fixes
+    // Configure C# Core + 30 min normal budget & verify settings UI fixes
     await expect(page.locator('#study-emergency-minutes')).toHaveValue('2');
-    await page.locator('.study-reference-picker summary').click();
-    await page.locator('.study-course-card[data-course-id="csharp-core"]').click();
-    await page.locator('.study-course-card[data-course-id="csharp"]').click();
+    await expect(page.locator('.study-course-card[data-course-id="csharp-core"]')).toHaveAttribute('aria-pressed', 'true');
     await inspect('settings-fixed', true, true);
     await page.locator('.study-preset-btn', { hasText: '30 دقیقه' }).click();
     await page.getByRole('button', { name: 'ذخیرهٔ برنامه', exact: true }).click();
+    await expect(page.locator('#course-placement-title')).toBeVisible();
+    await page.getByRole('button', { name: 'تازه‌کارم · شروع مستقیم از ابتدا (بدون آزمون)', exact: true }).click();
     await expect(page.locator('#study-today-title')).toBeVisible();
 
     // 0. Free practice BEFORE completing daily normal plan must NOT award extra XP or tick Today
@@ -160,7 +160,7 @@ async function audit(page, base) {
     //     and outside-path official study before completion does not shrink the active plan or earn extra XP yet
     await page.evaluate(async () => {
         const p = JSON.parse(await ilearnOffline.read('progress'));
-        const s0 = p.Study.Topics.R001.Sessions[0];
+        const s0 = p.Study.Topics.CSJ00.Sessions[0];
         s0.Seconds = 2700; // 45 real minutes on a 30-minute daily parameter
         await ilearnOffline.write('progress', JSON.stringify(p));
     });

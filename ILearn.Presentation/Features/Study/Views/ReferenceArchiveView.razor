@@ -3,14 +3,14 @@
 <section class="work reference-archive" aria-labelledby="reference-archive-title">
     <div class="study-day-heading">
         <div>
-            <p class="muted">آرشیو آموزشی دست‌نخورده · شامل کل سرفصل‌های عمیق و کامل</p>
-            <h2 id="reference-archive-title">مرجع کامل (Reference)</h2>
+            <p class="muted">بایگانی مجزای آموزشگاه · بدون اثر بر برنامهٔ روزانه</p>
+            <h2 id="reference-archive-title">آرشیو دروس قبلی (مرجع)</h2>
         </div>
-        <a class="button-link" href="/study?section=paths">بازگشت به مسیر سریع بازار کار</a>
+        <a class="button-link" href="/study?section=paths">بازگشت به دروس آموزشگاه</a>
     </div>
 
     <p class="muted">
-        تمام ۱۲ دورهٔ جامع قبلی (@PersianDates.ToPersianDigits(TotalReferenceChapters) فصل کامل) بدون هیچ حذفی برای مطالعهٔ عمیق و مرجع اینجا نگهداری شده‌اند تا مسیر اصلی بازار کار فشرده و هدفمند باقی بماند.
+        تمام ۱۲ دورهٔ قبلی (@PersianDates.ToPersianDigits(TotalReferenceChapters) فصل کامل) بدون هیچ حذفی اینجا بایگانی شده‌اند تا تنظیمات و برنامهٔ روزانهٔ آموزشگاه فقط روی مسیرهای جدید مصاحبه‌محور متمرکز بماند.
     </p>
 
     @if (ReferencePathOptions.Count == 0)
@@ -49,7 +49,7 @@
                 <h3><LearningText Text="@course.DisplayTitle" Inline="true" /></h3>
                 @if (!string.IsNullOrWhiteSpace(course.Summary))
                 {
-                    <p class="muted"><LearningText Text="@course.Summary" Inline="true" /></p>
+                    <p class="muted"><LearningText Text="@course.Summary" Inline="true" RichMarkdown="true" /></p>
                 }
             </div>
         }
@@ -59,17 +59,13 @@
             {
                 var state = Data.Topics.GetValueOrDefault(topic.Id);
                 <li @key="topic.Id" data-reference-unit="@topic.Id">
-                    <strong><bdi class="study-lesson-id">@topic.Id</bdi> · <LearningText Text="@topic.Title" Inline="true" /></strong>
+                    <strong><bdi class="study-lesson-id">@topic.Id</bdi> · <LearningText Text="@topic.Title" Inline="true" RichMarkdown="true" /></strong>
                     <span class="muted">@topic.Source.PhaseTitle · @topic.Source.Sessions.Length بخش</span>
-                    <span><LearningText Text="@topic.Goal" Inline="true" /></span>
+                    <span><LearningText Text="@topic.Goal" Inline="true" RichMarkdown="true" /></span>
                     <div class="toolbar">
                         <a class="button-link primary" href="@Chapter(topic.Id)">مطالعه در مرکز فصل</a>
                         <button type="button" disabled="@Busy" @onclick="() => OnOpenFree.InvokeAsync((topic, StudyFreeMode.Practice))">تمرین آزاد</button>
                         <button type="button" disabled="@Busy" @onclick="() => OnOpenFree.InvokeAsync((topic, StudyFreeMode.SelfTest))">@(state?.Mastered == true ? "آزمون مجدد آزاد" : "خودآزمایی آزاد")</button>
-                        @if (Data.Settings is not null && Planner.Unlocked(topic, Data))
-                        {
-                            <button type="button" disabled="@Busy" @onclick="() => OnStart.InvokeAsync((topic, false, !Data.Settings.Paths.Contains(topic.Path)))">شروع رسمی از این فصل</button>
-                        }
                     </div>
                 </li>
             }
@@ -83,7 +79,6 @@
     [Parameter, EditorRequired] public IReadOnlyList<string> ReferencePathOptions { get; set; } = [];
     [Parameter] public DateOnly Today { get; set; }
     [Parameter] public bool Busy { get; set; }
-    [Parameter, EditorRequired] public EventCallback<(StudyTopic Topic, bool Placement, bool OutsidePaths)> OnStart { get; set; }
     [Parameter, EditorRequired] public EventCallback<(StudyTopic Topic, StudyFreeMode Mode)> OnOpenFree { get; set; }
 
     string selectedPath = "";

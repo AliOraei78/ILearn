@@ -58,14 +58,14 @@ const publish = path.resolve(process.env.ILEARN_QA_WEB_ROOT || 'artifacts/curric
         await page.getByLabel('تکرار رمز تازه', { exact: true }).fill('Curriculum-local-QA-2026!');
         await click('ذخیره رمز');
         await expect(page).toHaveURL(/\/study$/);
-        await page.locator('.study-reference-picker summary').click();
-        await page.locator('.study-course-card[data-course-id="csharp-core"]').click();
-        await page.locator('.study-course-card[data-course-id="csharp"]').click();
+        await expect(page.locator('.study-course-card[data-course-id="csharp-core"]')).toHaveAttribute('aria-pressed', 'true');
         await click('ذخیرهٔ برنامه');
+        await expect(page.locator('#course-placement-title')).toBeVisible();
+        await click('تازه‌کارم · شروع مستقیم از ابتدا (بدون آزمون)');
         await expect.poll(() => sql(`SELECT p.data->'Study'->'Settings'->>'DailyMinutes' FROM progress p JOIN profiles a ON a.id = p.profile_id WHERE a.email = '${email}'`)).toBe('15');
 
         await page.goto(base + '/study?section=paths&unit=R001');
-        await click('شروع درس');
+        await page.getByRole('button', { name: /^شروع رسمی/ }).click();
         const practice = page.locator('details.study-question').filter({ hasText: 'تمرین کوتاه' });
         await practice.locator('summary').first().click();
         await expect(practice.getByText('پاسخ و معیار بررسی', { exact: true })).toHaveCount(0);

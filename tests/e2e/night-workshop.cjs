@@ -68,9 +68,7 @@ async function audit(page, base) {
     await page.locator('#profile-name').fill('بازیکن بررسی کارگاه شبانه');
     await page.getByRole('button', { name: 'ساخت پروفایل و شروع' }).click();
     await expect(page).toHaveURL(base + '/study');
-    await page.locator('.study-reference-picker summary').click();
-    await page.locator('.study-course-card[data-course-id="csharp-core"]').click();
-    await page.locator('.study-course-card[data-course-id="csharp"]').click();
+    await expect(page.locator('.study-course-card[data-course-id="csharp-core"]')).toHaveAttribute('aria-pressed', 'true');
     await inspect('study-settings', true);
     const dailyMinutes = page.locator('.study-settings .study-budget input').first();
     const saveSettings = page.getByRole('button', { name: 'ذخیرهٔ برنامه' });
@@ -97,6 +95,8 @@ async function audit(page, base) {
     await expect(page.locator('.study-main [role=alert]')).toBeVisible();
     await expect(dailyMinutes).toHaveValue('27');
     await saveSettings.click();
+    await expect(page.locator('#course-placement-title')).toBeVisible();
+    await page.getByRole('button', { name: 'تازه‌کارم · شروع مستقیم از ابتدا (بدون آزمون)', exact: true }).click();
     const nextTask = page.locator('.study-next .primary');
     await expect(nextTask).toBeVisible();
     await expect(page.locator('.study-folio .study-folio-title bdi')).not.toBeEmpty();

@@ -257,7 +257,9 @@ public partial class Study
                 ? "این بخش ذخیره شد. بخش بعدی درس در برنامهٔ امروز آماده است."
                 : "این بخش ذخیره شد و بخش بعدی برای ادامه یا تمرین مازاد آماده است.",
             null => "آموزش انجام شد. مرحلهٔ بعد تمرین است.",
-            { Passed: true, Stage: StudyStage.Practice or StudyStage.Recovery } => "تمرین انجام شد. حالا می‌توانی سراغ آزمون مستقل بروی.",
+            { Passed: true, Stage: StudyStage.Practice or StudyStage.Recovery } => topic.Source.JobReady?.Interview is not null
+                ? "تمرین انجام شد. حالا می‌توانی سراغ شبیه‌ساز مصاحبه بروی."
+                : "تمرین انجام شد. حالا می‌توانی سراغ آزمون مستقل بروی.",
             { Passed: true } => "تسلط تأیید شد. می‌توانی برای امروز تمام کنی یا به برنامه برگردی.",
             { Stage: StudyStage.Placement } => "برای این موضوع از آموزش شروع کن.",
             { Stage: StudyStage.Assessment or StudyStage.Review } => "مرحلهٔ بعد تمرین همین مهارت‌هاست.",
@@ -345,10 +347,25 @@ public partial class Study
 
         if (placement is { } res)
         {
+            var unknownSuffix = res.UnknownCount > 0
+                ? $" ({PersianDates.ToPersianDigits(res.UnknownCount)} مورد با «نمی‌دانم» روی یادگیری کامل قرار گرفت)"
+                : "";
             notice = res.NeedsFoundationPrimer
-                ? $"تعیین سطح با امتیاز {res.Score}٪ ثبت شد. جلسهٔ «بیگ‌پیکچر و مقدمات» در ابتدای برنامه برایت فعال شد."
-                : $"تعیین سطح با امتیاز {res.Score}٪ ثبت شد! مقدمات به‌صورت خودکار رد شد و مستقیم وارد مباحث مصاحبه‌ای می‌شوی.";
+                ? $"تعیین سطح با امتیاز {res.Score}٪ ثبت شد{unknownSuffix}. جلسهٔ «بیگ‌پیکچر و مقدمات» در ابتدای برنامه برایت فعال شد."
+                : $"تعیین سطح با امتیاز {res.Score}٪ ثبت شد{unknownSuffix}! مقدمات به‌صورت خودکار رد شد و مستقیم وارد مباحث مصاحبه‌ای می‌شوی.";
         }
+    }
+
+    async Task SkipCoursePlacementAsBeginner(Course course)
+    {
+        if (!await Update((data, now) =>
+        {
+            Sessions.RecordBeginnerPlacement(course, data, today);
+            StudyTracker.SyncDayCompletion(data, Planner, today, today, now);
+        })) return;
+
+        await Show("today");
+        notice = "مسیر شروع از صفر فعال شد؛ جلسهٔ «بیگ‌پیکچر و مقدمات ضروری» در ابتدای برنامهٔ امروز برایت آماده است.";
     }
 
     Task OpenPlacementForCourse(Course course)

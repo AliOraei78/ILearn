@@ -40,15 +40,16 @@ async function audit(page, base) {
     await page.getByRole('button', { name: 'ساخت پروفایل و شروع' }).click();
     await expect(page).toHaveURL(base + '/study');
 
-    // Nav must have Mock Interview & Reference tabs and NO /code-room or /interview
+    // Nav must have Mock Interview & quiet Reference archive link and NO /code-room or /interview
     await expect(page.locator('#game-navigation a[href="/study?section=mock"]')).toBeVisible();
-    await expect(page.locator('#game-navigation a[href="/study?section=reference"]')).toBeVisible();
+    await expect(page.locator('#game-navigation a.nav-archive-link[href="/study?section=reference"]')).toBeVisible();
     await expect(page.locator('#game-navigation a[href="/code-room"]')).toHaveCount(0);
     await expect(page.locator('#game-navigation a[href="/interview"]')).toHaveCount(0);
 
-    // Core card selected by default; 12 Reference cards live inside details picker
+    // Only active Core card selected in Settings; legacy 12 courses live cleanly in archive
     await expect(page.locator('.study-course-card[data-course-id="csharp-core"]')).toHaveAttribute('aria-pressed', 'true');
-    await expect(page.locator('.study-reference-picker .study-course-card')).toHaveCount(12);
+    await expect(page.locator('.study-reference-picker')).toHaveCount(0);
+    await expect(page.locator('.study-settings-archive-note a[href="/study?section=reference"]')).toBeVisible();
     await inspect('core-settings-default', true);
 
     // Direct visits to archived routes redirect cleanly to /study
@@ -56,30 +57,55 @@ async function audit(page, base) {
     await expect(page).toHaveURL(base + '/study');
     await page.goto(base + '/interview');
     await expect(page).toHaveURL(base + '/study');
-    record('navigation removed archived routes, default Core selected, Reference picker holds 12 courses, and legacy routes redirect');
+    record('navigation moved archive to quiet footer, removed legacy courses from Settings, and legacy routes redirect');
 
-    // 2. Save Core settings (30 min) -> Placement view opens
+    // 2. Save Core settings (30 min) -> Placement view opens; check StudyToday pending banner + 1-click beginner skip + "نمی‌دانم" + soft confirmation
     await page.locator('.study-preset-btn', { hasText: '30 دقیقه' }).click();
     await page.getByRole('button', { name: 'ذخیرهٔ برنامه', exact: true }).click();
     await expect(page.locator('#course-placement-title')).toBeVisible();
     await expect(page.locator('.placement-question')).toHaveCount(12);
+    await expect(page.locator('.placement-question').first().locator('input[type="radio"]')).toHaveCount(5);
+    await expect(page.locator('.placement-question').first().locator('input[value="-1"]')).toBeVisible();
 
-    // Submitting without answering all shows alert
+    // Check StudyToday pending banner also exposes the 1-click beginner skip button cleanly
+    await page.goto(base + '/study');
+    await expect(page.locator('.placement-banner')).toContainText('تازه‌کارم · شروع مستقیم از ابتدا');
+    await page.getByRole('button', { name: 'شروع تعیین سطح دوره', exact: true }).click();
+    await expect(page.locator('#course-placement-title')).toBeVisible();
+
+    // 2a. Beginner 1-click skip directly activates CSJ00 without answering any questions
+    await page.getByRole('button', { name: 'تازه‌کارم · شروع مستقیم از ابتدا (بدون آزمون)', exact: true }).click();
+    await expect(page.locator('#study-today-title')).toBeVisible();
+    await expect(page.locator('.study-next')).toContainText('CSJ00');
+    const afterBeginnerSkip = await page.evaluate(async () => JSON.parse(await ilearnOffline.read('progress')));
+    assert.equal(afterBeginnerSkip.Study.CoursePlacements['csharp-core']?.SkippedAsBeginner, true);
+    assert.equal(afterBeginnerSkip.Study.CoursePlacements['csharp-core']?.NeedsFoundationPrimer, true);
+
+    // 2b. From Paths, check beginner banner (no "۰٪"), enter placement exam, mark 2 with "نمی‌دانم" (-1), leave 10 unanswered -> soft confirmation -> confirm
+    await page.goto(base + '/study?section=paths');
+    await expect(page.locator('.placement-banner')).toContainText('مسیر شروع از پایه (تازه‌کار)');
+    await page.getByRole('button', { name: 'انجام آزمون تعیین سطح', exact: true }).click();
+    await expect(page.locator('#course-placement-title')).toBeVisible();
+    await expect(page.locator('.placement-result-box')).toContainText('مسیر شروع از ابتدا (تازه‌کار) انتخاب شد');
+    await page.getByRole('button', { name: 'انجام آزمون تعیین سطح', exact: true }).click();
+
+    await page.locator('.placement-question').nth(0).locator('input[value="-1"]').check();
+    await page.locator('.placement-question').nth(1).locator('input[value="-1"]').check();
     await page.getByRole('button', { name: 'ثبت تعیین سطح و چیدمان مسیر', exact: true }).click();
-    await expect(page.locator('.placement-card [role="alert"]')).toBeVisible();
-
-    // Answer all 12 questions WRONG (< 70%) -> activates CSJ00 Foundation Primer
-    for (const [qIdx, q] of coreCourse.PlacementQuestions.entries()) {
-        const wrongIdx = (q.AnswerIndex + 1) % q.Options.length;
-        await page.locator('.placement-question').nth(qIdx).locator(`input[value="${wrongIdx}"]`).check();
-    }
+    await expect(page.locator('.placement-unanswered-confirm[role="alert"]')).toBeVisible();
     await inspect('placement-questions', true);
-    await page.getByRole('button', { name: 'ثبت تعیین سطح و چیدمان مسیر', exact: true }).click();
+    await page.getByRole('button', { name: 'بله، بی‌پاسخ‌ها را «نمی‌دانم» ثبت کن', exact: true }).click();
     await expect(page.locator('.placement-result-box')).toContainText('مقدمات و بیگ‌پیکچر فعال شد');
+
+    const afterUnknownSubmit = await page.evaluate(async () => JSON.parse(await ilearnOffline.read('progress')));
+    assert.equal(afterUnknownSubmit.Study.CoursePlacements['csharp-core']?.SkippedAsBeginner, false);
+    assert.equal(afterUnknownSubmit.Study.CoursePlacements['csharp-core']?.UnknownCount, 12);
+    assert.equal(afterUnknownSubmit.Study.CoursePlacements['csharp-core']?.Score, 0);
+
     await page.getByRole('button', { name: 'ادامه به برنامهٔ امروز و اولین درس', exact: true }).click();
     await expect(page.locator('#study-today-title')).toBeVisible();
-    await expect(page.locator('.study-next')).toContainText('بیگ‌پیکچر');
-    record('low placement (<70%) activates CSJ00 primer as first Today step');
+    await expect(page.locator('.study-next')).toContainText('CSJ00');
+    record('beginner 1-click skip, "نمی‌دانم" option, and soft unanswered confirmation activate CSJ00 cleanly');
 
     // 3. Retake placement from Paths with 100% -> skips CSJ00 and switches CSJ01 to Review mode
     await page.goto(base + '/study?section=paths');
@@ -133,6 +159,7 @@ async function audit(page, base) {
 
     // 5. Closed-Book Retrieval Gate + Multi-scenario Tabs (Mode 1 Bonus) + Strict Interview Simulator (Offline Rubric + Red Flag -> +3d review -> Pass)
     await page.getByRole('button', { name: 'ورود مستقیم به شبیه‌ساز سخت‌گیرانهٔ مصاحبه (با پاسخ نمونه و Rubric آفلاین)', exact: true }).click();
+    await expect(page.locator('#study-session-title')).toContainText('شبیه‌ساز مصاحبه');
     await expect(page.locator('#interview-sim-title')).toBeVisible();
     await expect(page.locator('#sim-main-CSJ01')).toBeVisible();
     await expect(page.locator('.interview-scenario-tab')).toHaveCount(3);
@@ -217,6 +244,7 @@ async function audit(page, base) {
     // Now pass CSJ01 cleanly (open rubric after ensuring draft filled, uncheck Red Flag, all rubric checked -> 100%)
     await page.goto(base + '/study?section=lesson&unit=CSJ01');
     await page.getByRole('button', { name: 'ورود مستقیم به شبیه‌ساز سخت‌گیرانهٔ مصاحبه (با پاسخ نمونه و Rubric آفلاین)', exact: true }).click();
+    await expect(page.locator('#study-session-title')).toContainText('مرور مصاحبه‌ای');
     await expect(page.locator('#interview-sim-title')).toBeVisible();
     await page.locator('#sim-main-CSJ01').fill('پاسخ کامل و دقیق به تمام معیارهای ارزش در برابر ارجاع، Boxing و structهای بدون تغییر.');
     const passFollowUpCount = await page.locator('.interview-followup-field textarea').count();
@@ -246,11 +274,12 @@ async function audit(page, base) {
     assert.ok(xpMatch && Number(xpMatch[0]) >= 60, `Expected Study XP >= 60 on profile after CSJ00+CSJ01 mastery and interviews, got '${xpBannerText}'`);
     record('passing CSJ01 interview simulator achieves Mastered, awards Study XP, and clears weak review pending state');
 
-    // 6. Verify Reference Archive preserves all 12 courses / 433 chapters and search works
+    // 6. Verify Reference Archive preserves all 12 courses / 433 chapters strictly outside daily schedule
     await page.goto(base + '/study?section=reference');
-    await expect(page.locator('#reference-archive-title')).toHaveText('مرجع کامل (Reference)');
+    await expect(page.locator('#reference-archive-title')).toHaveText('آرشیو دروس قبلی (مرجع)');
     await expect(page.locator('.reference-archive')).toContainText('۴۳۳ فصل کامل');
     await expect(page.locator('#reference-path-filter option')).toHaveCount(12);
+    await expect(page.getByRole('button', { name: 'شروع رسمی از این فصل' })).toHaveCount(0);
     await inspect('reference-archive', true);
 
     await page.locator('#reference-topic-search').fill('R001');
@@ -312,6 +341,35 @@ async function audit(page, base) {
         .filter(([, st]) => st.WeakReviewPending === true && !!st.ReviewOn && st.InterviewAttempts?.some(a => a.Passed === false));
     assert.ok(weakTopicsFromMock.length >= 1, 'Expected at least 1 weak topic scheduled +3d from Blind Mock Interview');
     record('Blind Mock Interview executes 3 mixed topics with Closed-Book Gate and schedules +3d review for failed topic');
+
+    // 8. Legacy profile auto-migration: replaces legacy Paths & clears old Topics/Days/Entries while preserving budget & emergency settings
+    await page.evaluate(async () => {
+        const p = JSON.parse(await ilearnOffline.read('progress'));
+        p.Lesson = 'R023';
+        p.Position = 2;
+        p.Entries = { 'code-room/csharp/R017/infer-text-rule': { Complete: true, Draft: 'ok' } };
+        p.IntroductionsRead = ['csharp/R001'];
+        p.IntroductionSessions = { R001: 1 };
+        p.Study.Settings.Paths = ['csharp', 'rest-api', 'sql-fundamentals', 'postgresql'];
+        p.Study.Settings.DailyMinutes = 30;
+        p.Study.Settings.EmergencyMinutes = 4;
+        p.Study.Topics = { R001: { Mastered: true, Stage: 4, Attempts: [], Sessions: [] } };
+        p.Study.Days = { '2026-11-10': { Completed: true, PlannedMinutes: 30 } };
+        await ilearnOffline.write('progress', JSON.stringify(p));
+    });
+    await page.goto(base + '/study');
+    await expect(page.locator('.study-main .feedback').first()).toContainText('مسیر مصاحبه‌محور جدید');
+    const migrated = await page.evaluate(async () => JSON.parse(await ilearnOffline.read('progress')));
+    assert.deepEqual(migrated.Study.Settings.Paths, ['csharp-core']);
+    assert.equal(migrated.Study.Settings.DailyMinutes, 30);
+    assert.equal(migrated.Study.Settings.EmergencyMinutes, 4);
+    assert.equal(migrated.Study.Topics.R001, undefined);
+    assert.equal(migrated.Study.Days['2026-11-10'], undefined);
+    assert.deepEqual(migrated.Entries, {});
+    assert.equal(migrated.Lesson, '');
+    await page.goto(base + '/study?section=progress');
+    await expect(page.locator('.study-main')).not.toContainText('R001');
+    record('legacy profile auto-migrates to Core path and clears old Academy courses/progress while preserving budget');
 }
 
 async function checkLiveDockerRoutes(page) {

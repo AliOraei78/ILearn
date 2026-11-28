@@ -21,7 +21,9 @@ public sealed record CoursePlacementResult(
     int TotalCount,
     bool NeedsFoundationPrimer,
     string[] RecommendedReviewTopics,
-    string[] RecommendedNewTopics);
+    string[] RecommendedNewTopics,
+    bool SkippedAsBeginner = false,
+    int UnknownCount = 0);
 
 public sealed class StudySettings
 {

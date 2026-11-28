@@ -28,6 +28,8 @@ public partial class Study : IAsyncDisposable
     string[] PathOptions = [];
     string[] CorePathOptions = [];
     string[] ReferencePathOptions = [];
+    StudyTopic[] CoreCatalog = [];
+    HashSet<string> CoreTopicIds = new(StringComparer.Ordinal);
     string browsePath = "";
     string? placementCourseId;
     string topicSearch = "";
@@ -157,6 +159,11 @@ public partial class Study : IAsyncDisposable
         PathOptions = Content.Courses.Select(course => course.Id).ToArray();
         CorePathOptions = Content.Courses.Where(course => course.IsCore).Select(course => course.Id).ToArray();
         ReferencePathOptions = Content.Courses.Where(course => !course.IsCore).Select(course => course.Id).ToArray();
+        var coreSet = CorePathOptions.ToHashSet(StringComparer.Ordinal);
+        CoreCatalog = coreSet.Count > 0
+            ? Planner.Catalog.Where(t => coreSet.Contains(t.Path)).ToArray()
+            : [.. Planner.Catalog];
+        CoreTopicIds = CoreCatalog.Select(t => t.Id).ToHashSet(StringComparer.Ordinal);
         browsePath = PrimaryPathOptions.FirstOrDefault() ?? "";
     }
 
@@ -208,6 +215,12 @@ public partial class Study : IAsyncDisposable
                 StudySessionEngine.Pause(state, state.ActiveSince!.Value);
             progress = loaded;
             Data = loaded.Study;
+            if (StudyPlanner.MigrateLegacyAcademyToCore(loaded, CorePathOptions, CoreTopicIds))
+            {
+                Planner.SyncDayPlan(loaded.Study, today);
+                await Store.Save(loaded);
+                notice = "آموزشگاه و کارگاه به مسیر مصاحبه‌محور جدید منتقل شد و پیشرفت‌های قدیمی پاک‌سازی شدند.";
+            }
             todayDraft = StudyPlanner.Budget(Data, today);
             emergencyMinutesDraft = StudyPlanner.EffectiveEmergencyMinutes(Data.Settings);
             calendarSelectedDate ??= today;

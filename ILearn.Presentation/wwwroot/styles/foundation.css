@@ -233,11 +233,14 @@ pre code { font: inherit; }
     padding: 4px 10px;
     font-size: .78rem;
 }
-.md-heading { font-weight: 700; margin: 10px 0 4px; color: var(--ink); line-height: 1.65; }
+.md-heading { font-weight: 700; margin: 12px 0 6px; color: var(--ink); line-height: 1.65; }
+.lesson-reading .md-heading { margin: 20px 0 8px; padding-block-end: 4px; border-block-end: 1px dashed var(--line); }
+.lesson-reading .md-heading:first-child { margin-block-start: 4px; }
 .md-h1 { font-size: 1.08rem; }
-.md-h2 { font-size: 1.02rem; }
-.md-h3, .md-h4 { font-size: .96rem; }
-.md-paragraph { margin: 4px 0; white-space: pre-line; line-height: 1.9; }
+.md-h2 { font-size: 1.04rem; }
+.md-h3, .md-h4 { font-size: .98rem; }
+.md-paragraph { margin: 6px 0 10px; white-space: pre-line; line-height: 1.9; }
+.learning-text.is-markdown em { font-style: italic; color: var(--muted); }
 .md-list { margin: 6px 0; padding-inline-start: 1.35rem; display: grid; gap: 4px; }
 .md-list li { line-height: 1.85; }
 .md-quote {
@@ -257,6 +260,7 @@ pre code { font: inherit; }
     border-radius: 4px;
     background: var(--inset);
     unicode-bidi: isolate;
+    overflow-wrap: anywhere;
 }
 .coach-feedback-head { margin: 0 0 6px; color: var(--accent); }
 .learning-table { margin-block: 12px 18px; overflow-x: auto; }

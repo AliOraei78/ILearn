@@ -4,14 +4,14 @@
 
 <details class="study-question" data-activity-kind="@Activity.Kind">
     <summary>
-        <LearningText Text="@Activity.Title" Inline="true" />
+        <LearningText Text="@Activity.Title" Inline="true" RichMarkdown="true" />
         <span class="exercise-kind-badge">@KindLabel</span>
         @if (SavedStateLabel is { } statusLabel)
         {
             <span class="exercise-status-badge @(Saved?.Checked == true ? "is-done" : null)">@statusLabel</span>
         }
     </summary>
-    <LearningText Text="@Activity.Prompt" />
+    <LearningText Text="@Activity.Prompt" RichMarkdown="true" />
     @if (!string.IsNullOrWhiteSpace(Activity.Code) && Activity.Kind != "bug-line")
     {
         <pre tabindex="0" dir="ltr"><code>@Activity.Code</code></pre>
@@ -19,7 +19,7 @@
 
     @if (Activity.Kind == "choice" && Activity.Options.Length > 0)
     {
-        <ChoiceExerciseInput Activity="Activity" Selected="selected" Disabled="Disabled" OnToggle="SelectChoice" />
+        <ChoiceExerciseInput Activity="Activity" PlayerId="PlayerId" Selected="selected" Disabled="Disabled" OnToggle="SelectChoice" />
     }
     else if (Activity.Kind == "bug-line")
     {
@@ -32,7 +32,7 @@
     }
     else if (Activity.Kind == "match" && Activity.Rows.Length > 0 && Activity.Options.Length > 0)
     {
-        <MatchExerciseInput Activity="Activity" Values="matchValues" Disabled="Disabled" OnSelect="SelectMatch" />
+        <MatchExerciseInput Activity="Activity" PlayerId="PlayerId" Values="matchValues" Disabled="Disabled" OnSelect="SelectMatch" />
     }
     else if (Activity.Kind == "fill-blank")
     {
@@ -47,7 +47,7 @@
 
     @if (!string.IsNullOrWhiteSpace(Activity.Hint))
     {
-        <details><summary>راهنما</summary><LearningText Text="@Activity.Hint" /></details>
+        <details><summary>راهنما</summary><LearningText Text="@Activity.Hint" RichMarkdown="true" /></details>
     }
 
     <div class="toolbar">
@@ -66,7 +66,7 @@
 
     @if (aiFeedback is not null)
     {
-        <div class="@(aiError ? "feedback error" : "feedback")" role="status"><LearningText Text="@aiFeedback" /></div>
+        <div class="@(aiError ? "feedback error" : "feedback")" role="status"><LearningText Text="@aiFeedback" RichMarkdown="true" /></div>
     }
 
     @if (reviewed)

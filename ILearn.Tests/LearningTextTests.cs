@@ -195,5 +195,46 @@ public class LearningTextTests
 
         var plainHtml = WebUtility.HtmlDecode(await Render("**bold** `code`", richMarkdown: false));
         Assert.DoesNotContain("<strong>", plainHtml);
+
+        var italicHtml = WebUtility.HtmlDecode(await Render("*تأکید مهم `Span<T>`* در متن؛ نه `2 * 3 * 4`", richMarkdown: true));
+        Assert.Contains("<em>تأکید مهم <code class=\"inline-code\" dir=\"ltr\">Span&lt;T&gt;</code></em>", italicHtml.Replace("<code class=\"inline-code\" dir=\"ltr\">Span<T></code>", "<code class=\"inline-code\" dir=\"ltr\">Span&lt;T&gt;</code>"));
+    }
+
+    [Fact]
+    public async Task InlineRichMarkdownRendersBoldItalicAndInlineCode()
+    {
+        await using var services = new ServiceCollection().AddLogging().BuildServiceProvider();
+        await using var renderer = new HtmlRenderer(services, services.GetRequiredService<ILoggerFactory>());
+        var html = WebUtility.HtmlDecode(await renderer.Dispatcher.InvokeAsync(async () =>
+        {
+            var parameters = new Dictionary<string, object?>
+            {
+                ["Text"] = "برتری **`record`** و *تأکید* در `C#`",
+                ["Inline"] = true,
+                ["RichMarkdown"] = true,
+            };
+            return (await renderer.RenderComponentAsync<LearningText>(ParameterView.FromDictionary(parameters))).ToHtmlString();
+        }));
+        Assert.Contains("is-markdown", html);
+        Assert.Contains("<strong><code class=\"inline-code\" dir=\"ltr\">record</code></strong>", html);
+        Assert.Contains("<em>تأکید</em>", html);
+    }
+
+    [Fact]
+    public async Task ParenthesizedBackticksStripInIsolateAndRenderRichInMarkdownMode()
+    {
+        var isolated = LearningText.Isolate("نقش کاربر (`admin`) و (`foreach` / `MoveNext`)");
+        Assert.DoesNotContain("`", isolated);
+        Assert.Contains("admin", isolated);
+
+        var plainParenthesized = WebUtility.HtmlDecode(await Render("نقش (`admin`) و (`foreach` / `MoveNext`)", richMarkdown: false));
+        Assert.DoesNotContain("`", plainParenthesized);
+        Assert.Contains("<bdi dir=\"ltr\">(admin)</bdi>", plainParenthesized);
+
+        var richHtml = WebUtility.HtmlDecode(await Render("نقش کاربر (`admin`) و **نکته**", richMarkdown: true));
+        Assert.DoesNotContain("`", richHtml);
+        Assert.DoesNotContain("**", richHtml);
+        Assert.Contains("<code class=\"inline-code\" dir=\"ltr\">admin</code>", richHtml);
+        Assert.Contains("<strong>نکته</strong>", richHtml);
     }
 }

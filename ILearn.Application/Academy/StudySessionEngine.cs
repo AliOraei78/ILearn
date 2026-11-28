@@ -222,17 +222,19 @@ public sealed class StudySessionEngine(StudyPlanner planner, int passScore = 80)
         {
             ["CSJ01"] = ["CSJ01"],
             ["CSJ02"] = ["CSJ02"],
-            ["CSJ03"] = ["CSJ03"],
-            ["CSJ04"] = ["CSJ04"],
+            ["CSJ03"] = ["CSJ03", "CSJ04"],
             ["CSJ05"] = ["CSJ05"],
-            ["CSJ06"] = ["CSJ06", "CSJ07"],
-            ["CSJ11"] = ["CSJ08", "CSJ09", "CSJ10", "CSJ11"],
-            ["CSJ12"] = ["CSJ12", "CSJ13", "CSJ14", "CSJ15"],
+            ["CSJ06"] = ["CSJ06", "CSJ07", "CSJ08"],
+            ["CSJ09"] = ["CSJ09"],
+            ["CSJ10"] = ["CSJ10", "CSJ11", "CSJ12"],
+            ["CSJ13"] = ["CSJ13", "CSJ14", "CSJ15"],
             ["CSJ16"] = ["CSJ16"],
             ["CSJ17"] = ["CSJ17", "CSJ18"],
             ["CSJ19"] = ["CSJ19", "CSJ20", "CSJ21"],
             ["CSJ22"] = ["CSJ22", "CSJ23", "CSJ24"]
         };
+
+    public const int UnknownPlacementAnswer = -1;
 
     public CoursePlacementResult RecordCoursePlacement(
         Course course,
@@ -245,11 +247,13 @@ public sealed class StudySessionEngine(StudyPlanner planner, int passScore = 80)
             throw new ArgumentException("به همهٔ سؤال‌های تعیین سطح پاسخ بده.");
 
         var correct = 0;
+        var unknownCount = 0;
         var reviewTopics = new HashSet<string>(StringComparer.Ordinal);
         var newTopics = new HashSet<string>(StringComparer.Ordinal);
         for (var i = 0; i < questions.Length; i++)
         {
-            if (selectedAnswers[i] < 0 || selectedAnswers[i] >= questions[i].Options.Length)
+            var answer = selectedAnswers[i];
+            if (answer != UnknownPlacementAnswer && (answer < 0 || answer >= questions[i].Options.Length))
                 throw new ArgumentException("گزینهٔ انتخاب‌شده معتبر نیست.");
 
             var targetId = questions[i].RecommendedTopicId;
@@ -257,7 +261,13 @@ public sealed class StudySessionEngine(StudyPlanner planner, int passScore = 80)
                 ? (PlacementClusterChapters.TryGetValue(targetId!, out var mapped) ? mapped : [targetId!])
                 : [];
 
-            if (selectedAnswers[i] == questions[i].AnswerIndex)
+            if (answer == UnknownPlacementAnswer)
+            {
+                unknownCount++;
+                foreach (var id in cluster)
+                    newTopics.Add(id);
+            }
+            else if (answer == questions[i].AnswerIndex)
             {
                 correct++;
                 foreach (var id in cluster)
@@ -275,9 +285,42 @@ public sealed class StudySessionEngine(StudyPlanner planner, int passScore = 80)
         var needsPrimer = score < 70;
         var result = new CoursePlacementResult(
             date, score, correct, questions.Length, needsPrimer,
-            [.. reviewTopics], [.. newTopics]);
+            [.. reviewTopics], [.. newTopics], SkippedAsBeginner: false, UnknownCount: unknownCount);
         progress.CoursePlacements[course.Id] = result;
 
+        ApplyPlacementToTopics(course, progress, needsPrimer, reviewTopics, newTopics, date);
+        return result;
+    }
+
+    public CoursePlacementResult RecordBeginnerPlacement(
+        Course course,
+        StudyProgress progress,
+        DateOnly date)
+    {
+        var totalCount = course.PlacementQuestions?.Length ?? 0;
+        var allNewTopics = planner.Catalog
+            .Where(t => t.Path == course.Id && t.Source.JobReady?.IsFoundationPrimer != true)
+            .Select(t => t.Id)
+            .ToArray();
+        var newSet = new HashSet<string>(allNewTopics, StringComparer.Ordinal);
+
+        var result = new CoursePlacementResult(
+            date, 0, 0, totalCount, NeedsFoundationPrimer: true,
+            [], allNewTopics, SkippedAsBeginner: true, UnknownCount: totalCount);
+        progress.CoursePlacements[course.Id] = result;
+
+        ApplyPlacementToTopics(course, progress, needsPrimer: true, [], newSet, date);
+        return result;
+    }
+
+    void ApplyPlacementToTopics(
+        Course course,
+        StudyProgress progress,
+        bool needsPrimer,
+        HashSet<string> reviewTopics,
+        HashSet<string> newTopics,
+        DateOnly date)
+    {
         foreach (var topic in planner.Catalog.Where(t => t.Path == course.Id))
         {
             if (topic.Source.JobReady?.IsFoundationPrimer == true)
@@ -324,8 +367,6 @@ public sealed class StudySessionEngine(StudyPlanner planner, int passScore = 80)
 
         if (progress.Settings is not null)
             planner.SyncDayPlan(progress, date);
-
-        return result;
     }
 
     public static TopicStudyMode EffectiveMode(StudyTopicProgress? state) =>

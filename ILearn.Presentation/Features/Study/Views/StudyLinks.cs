@@ -11,15 +11,23 @@ internal static class StudyLinks
     public static string ChapterTab(string id, string tab) =>
         $"/study?section=lesson&unit={Uri.EscapeDataString(id)}&tab={Uri.EscapeDataString(tab)}";
 
-    public static string StageLabel(StudyStage stage) => stage switch
+    public static string StageLabel(StudyStage stage, StudyTopic? topic = null)
     {
-        StudyStage.Lesson => "آموزش",
-        StudyStage.Practice => "تمرین",
-        StudyStage.Assessment => "آزمون مستقل",
-        StudyStage.Recovery => "تمرین اصلاحی",
-        StudyStage.Review => "مرور",
-        _ => "تعیین سطح"
-    };
+        if (topic?.Source.JobReady?.Interview is not null)
+        {
+            if (stage == StudyStage.Assessment) return "شبیه‌ساز مصاحبه";
+            if (stage == StudyStage.Review) return "مرور مصاحبه‌ای";
+        }
+        return stage switch
+        {
+            StudyStage.Lesson => "آموزش",
+            StudyStage.Practice => "تمرین",
+            StudyStage.Assessment => "آزمون مستقل",
+            StudyStage.Recovery => "تمرین اصلاحی",
+            StudyStage.Review => "مرور",
+            _ => "تعیین سطح"
+        };
+    }
 
     public static string FormatReviewAnswer(StudyQuestion question, string given)
     {

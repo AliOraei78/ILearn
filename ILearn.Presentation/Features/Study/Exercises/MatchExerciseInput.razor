@@ -5,12 +5,12 @@
         {
             var r = rowIndex;
             <div class="match-row">
-                <label for="@($"match-{Activity.Id}-{r}")"><LearningText Text="@Activity.Rows[r]" Inline="true" /></label>
+                <label for="@($"match-{Activity.Id}-{r}")"><LearningText Text="@Activity.Rows[r]" Inline="true" RichMarkdown="true" /></label>
                 <select id="@($"match-{Activity.Id}-{r}")"
                         value="@Values[r]"
                         @onchange="e => OnSelect.InvokeAsync((r, e.Value?.ToString() ?? string.Empty))">
                     <option value="">انتخاب کن…</option>
-                    @for (var optIndex = 0; optIndex < Activity.Options.Length; optIndex++)
+                    @foreach (var optIndex in ActivityEvaluation.OrderSeed(Activity.Options.Length, PlayerId, Activity.Id))
                     {
                         var optKey = $"{r}:{optIndex}";
                         <option value="@optKey">@LearningText.Isolate(Activity.Options[optIndex])</option>
@@ -23,6 +23,7 @@
 
 @code {
     [Parameter, EditorRequired] public Activity Activity { get; set; } = null!;
+    [Parameter] public Guid PlayerId { get; set; }
     [Parameter, EditorRequired] public string[] Values { get; set; } = [];
     [Parameter] public bool Disabled { get; set; }
     [Parameter, EditorRequired] public EventCallback<(int Row, string Value)> OnSelect { get; set; }

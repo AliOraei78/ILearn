@@ -7,7 +7,7 @@
             var position = pos;
             var optionIndex = Items[pos];
             <li class="order-item">
-                <span class="order-text"><LearningText Text="@Options[optionIndex]" Inline="true" /></span>
+                <span class="order-text"><LearningText Text="@Options[optionIndex]" Inline="true" RichMarkdown="true" /></span>
                 <span class="order-actions">
                     <button type="button"
                             disabled="@(Disabled || position == 0)"

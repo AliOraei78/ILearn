@@ -97,103 +97,53 @@ async function audit(page, base) {
     // Provide synthetic OpenRouter key for AI tutor chat tests
     await page.evaluate(() => ilearnOffline.setApiKey('sk-or-test-key-00000000000000000000'));
 
-    // --- PART A: Study Settings Redesign (Course Cards + Pointer DnD + Keyboard + Presets) ---
+    // --- PART A: Study Settings Core-Only + Presets + Goal + Persistence ---
     await expect(page.locator('.study-course-card[data-course-id="csharp-core"]')).toHaveAttribute('aria-pressed', 'true');
-    await page.locator('.study-reference-picker summary').click();
-    const cards = page.locator('.study-reference-picker .study-course-card');
-    await expect(cards).toHaveCount(12);
-    assert.deepEqual(
-        await cards.evaluateAll(els => els.map(e => e.dataset.courseId)),
-        ['csharp', 'git', 'sql-fundamentals', 'rest-api', 'postgresql', 'sql-server', 'ef-core', 'dapper', 'docker', 'auth-security', 'di-testing-tdd', 'architecture-patterns']
-    );
-    const summaries = await cards.locator('.course-card-summary').allInnerTexts();
-    for (const summary of summaries) {
-        assert.ok(!summary.trim().startsWith('واحد،'), `Summary should have unit count prefix: ${summary}`);
-    }
+    await expect(page.locator('.study-reference-picker')).toHaveCount(0);
+    await expect(page.locator('.study-settings-archive-note a[href="/study?section=reference"]')).toBeVisible();
     await expect(page.locator('.study-limit-badge')).toContainText('1 از 4');
 
-    // Switch default csharp-core -> 4 Reference courses up to limit (4)
-    await page.locator('.study-course-card[data-course-id="csharp-core"]').click();
-    await page.locator('.study-course-card[data-course-id="csharp"]').click();
-    await page.locator('.study-course-card[data-course-id="rest-api"]').click();
-    await page.locator('.study-course-card[data-course-id="sql-fundamentals"]').click();
-    await page.locator('.study-course-card[data-course-id="postgresql"]').click();
-    await expect(page.locator('.study-limit-badge')).toContainText('4 از 4');
-    await expect(page.locator('.study-course-card[data-course-id="git"]')).toBeDisabled();
-    await expect(page.locator('.study-course-card[data-course-id="sql-server"]')).toBeDisabled();
-    await expect(page.locator('.study-course-card[data-course-id="ef-core"]')).toBeDisabled();
-    await expect(page.locator('.study-course-card[data-course-id="dapper"]')).toBeDisabled();
-    await expect(page.locator('.study-course-card[data-course-id="auth-security"]')).toBeDisabled();
-    await expect(page.locator('.study-course-card[data-course-id="docker"]')).toBeDisabled();
-    await expect(page.locator('.study-course-card[data-course-id="di-testing-tdd"]')).toBeDisabled();
-    await expect(page.locator('.study-course-card[data-course-id="architecture-patterns"]')).toBeDisabled();
-    await expect(page.locator('.study-limit-note')).toBeVisible();
-
     const priorityRows = page.locator('.priority-row');
-    await expect(priorityRows).toHaveCount(4);
-    assert.deepEqual(await priorityRows.evaluateAll(els => els.map(e => e.dataset.path)),
-        ['csharp', 'rest-api', 'sql-fundamentals', 'postgresql']);
+    await expect(priorityRows).toHaveCount(1);
+    assert.deepEqual(await priorityRows.evaluateAll(els => els.map(e => e.dataset.path)), ['csharp-core']);
 
-    // Pointer-Events Drag & Drop: drag row 2 ('sql-fundamentals') above row 0 ('csharp')
-    await priorityRows.nth(0).scrollIntoViewIfNeeded();
-    await priorityRows.nth(2).locator('.priority-handle').scrollIntoViewIfNeeded();
-    const handleBox = await priorityRows.nth(2).locator('.priority-handle').boundingBox();
-    const targetBox = await priorityRows.nth(0).boundingBox();
-    assert.ok(handleBox && targetBox);
-    console.log('Drag coordinates:', { handleBox, targetBox });
-    await page.mouse.move(handleBox.x + handleBox.width / 2, handleBox.y + handleBox.height / 2);
-    await page.mouse.down();
-    await page.mouse.move(targetBox.x + targetBox.width / 2, targetBox.y + 4, { steps: 12 });
-    await page.mouse.up();
-    await expect.poll(() => priorityRows.evaluateAll(els => els.map(e => e.dataset.path))).toEqual(
-        ['sql-fundamentals', 'csharp', 'rest-api', 'postgresql']
-    );
-
-    // Keyboard Alt+ArrowDown on row 0 -> moves to index 1
-    await priorityRows.nth(0).focus();
-    await page.keyboard.press('Alt+ArrowDown');
-    await expect.poll(() => priorityRows.evaluateAll(els => els.map(e => e.dataset.path))).toEqual(
-        ['csharp', 'sql-fundamentals', 'rest-api', 'postgresql']
-    );
-
-    // Button ↑ on row 1 -> moves back to index 0 ('sql-fundamentals' becomes #1 primary)
-    await priorityRows.nth(1).getByRole('button', { name: /اولویت بالاتر/ }).click();
-    await expect.poll(() => priorityRows.evaluateAll(els => els.map(e => e.dataset.path))).toEqual(
-        ['sql-fundamentals', 'csharp', 'rest-api', 'postgresql']
-    );
-
-    // Quick budget preset
+    // Quick budget preset & emergency preset
     await page.locator('.study-preset-btn', { hasText: '30 دقیقه' }).click();
     await expect(page.locator('.study-settings .study-budget input').first()).toHaveValue('30');
+    await page.locator('.study-emergency-setting .study-preset-btn', { hasText: '5 دقیقه' }).click();
+    await expect(page.locator('#study-emergency-minutes')).toHaveValue('5');
 
     await inspect('study-settings-cards', true, true);
     await page.getByRole('button', { name: 'ذخیرهٔ برنامه', exact: true }).click();
+    await expect(page.locator('#course-placement-title')).toBeVisible();
+    await page.getByRole('button', { name: 'تازه‌کارم · شروع مستقیم از ابتدا (بدون آزمون)', exact: true }).click();
     await expect(page.locator('#study-today-title')).toBeVisible();
-    await expect(page.locator('.study-next')).toContainText('مدل کتابخانه و اولین پرس‌وجو');
+    await expect(page.locator('.study-next')).toContainText('CSJ00');
 
-    // Reload and verify priority persistence
+    // Reload and verify settings persistence
     await page.reload();
     await page.goto(base + '/study?section=settings');
-    await expect(page.locator('.priority-row')).toHaveCount(4);
-    assert.deepEqual(await page.locator('.priority-row').evaluateAll(els => els.map(e => e.dataset.path)),
-        ['sql-fundamentals', 'csharp', 'rest-api', 'postgresql']);
-    record('course cards, limit guard, pointer DnD, keyboard Alt+Arrow, presets, and persistence');
+    await expect(page.locator('.priority-row')).toHaveCount(1);
+    await expect(page.locator('.study-settings .study-budget input').first()).toHaveValue('30');
+    await expect(page.locator('#study-emergency-minutes')).toHaveValue('5');
+    record('Core-only course card, presets, and persistence work cleanly without legacy courses');
 
-    // --- PART B: Chatbox Availability on /study + Assessment Lock ---
+    // --- PART B: Chatbox Availability on /study + Interview Simulator Lock ---
     await page.goto(base + '/study');
     await expect(page.locator('.tutor-launcher')).toBeVisible();
     await page.evaluate(async () => {
         const progress = JSON.parse(await ilearnOffline.read('progress'));
-        progress.Study.Topics.R001 = { Stage: 2 };
+        progress.Study.Topics.CSJ00 = { Mastered: true, Stage: 4 };
+        progress.Study.Topics.CSJ01 = { Stage: 2 };
         await ilearnOffline.write('progress', JSON.stringify(progress));
     });
-    await page.goto(base + '/study?section=paths&unit=R001');
-    await page.getByRole('button', { name: 'ادامهٔ آزمون مستقل', exact: true }).click();
-    await expect(page.locator('#study-session-title')).toContainText('آزمون مستقل');
+    await page.goto(base + '/study?section=paths&unit=CSJ01');
+    await page.getByRole('button', { name: 'ادامهٔ شبیه‌ساز مصاحبه', exact: true }).click();
+    await expect(page.locator('#study-session-title')).toContainText('شبیه‌ساز مصاحبه');
     await expect(page.locator('.tutor-launcher')).toHaveCount(0);
-    await page.getByRole('button', { name: 'ذخیره و ادامه در زمان دیگر' }).click();
+    await page.getByRole('button', { name: 'بازگشت / ذخیره و ادامه در زمان دیگر', exact: true }).click();
     await expect(page.locator('.tutor-launcher')).toBeVisible();
-    record('tutor launcher available in /study and locked during independent assessments');
+    record('tutor launcher available in /study and locked during interview simulator');
 
     // --- PART C: Standard Multi-Thread Resizable AI Chatbox ---
     await page.goto(base + '/study?section=lesson&unit=R001');

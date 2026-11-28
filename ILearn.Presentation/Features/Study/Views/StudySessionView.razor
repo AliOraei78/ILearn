@@ -15,8 +15,8 @@
         : 0;
 }
 <section class="work study-session" aria-labelledby="study-session-title">
-    <h2 id="study-session-title" tabindex="-1" @ref="sessionHeading">@StageLabel(Current.Stage) · <LearningText Text="@Topic.Title" Inline="true" /></h2>
-    <p><LearningText Text="@Topic.Goal" Inline="true" /></p>
+    <h2 id="study-session-title" tabindex="-1" @ref="sessionHeading">@StageLabel(Current.Stage, Topic) · <LearningText Text="@Topic.Title" Inline="true" RichMarkdown="true" /></h2>
+    <p><LearningText Text="@Topic.Goal" Inline="true" RichMarkdown="true" /></p>
     <p class="muted">@(IsEmergency ? $"درس اضطراری امروز · تخمین حدود {task.Minutes} دقیقه" : $"تخمین حدود {task.Minutes} دقیقه") · @(Topic.Prerequisites.Length == 0 ? "سطح پایه" : $"پیش‌نیاز: {Prerequisites}")</p>
     <p class="muted">زمان را به اندازهٔ یادگیری عمیق خودت صرف کن؛ اگر بیشتر از تخمین (حدود @task.SuggestedMaximum دقیقه) یا کمتر طول کشید، معیار تکمیل اتمام همین درس است.</p>
     @if (showSimulatorDirectly && jobReady is { Interview: { } simChallenge })
@@ -53,12 +53,12 @@
                         <li>
                             @if (isCurrent)
                             {
-                                <strong><LearningText Text="@chapter.Sessions[index].Title" Inline="true" /> (بخش فعلی)</strong>
+                                <strong><LearningText Text="@chapter.Sessions[index].Title" Inline="true" RichMarkdown="true" /> (بخش فعلی)</strong>
                             }
                             else
                             {
                                 <a href="@Chapter(chapter.Id, chapter.GetSessionResumeIndex(index))">
-                                    <LearningText Text="@chapter.Sessions[index].Title" Inline="true" />
+                                    <LearningText Text="@chapter.Sessions[index].Title" Inline="true" RichMarkdown="true" />
                                 </a>
                             }
                         </li>
@@ -93,7 +93,7 @@
                     <ul>
                         @for (var index = 0; index < chapter.Sessions.Length; index++)
                         {
-                            <li><a href="@Chapter(chapter.Id, chapter.GetSessionResumeIndex(index))"><LearningText Text="@chapter.Sessions[index].Title" Inline="true" /></a></li>
+                            <li><a href="@Chapter(chapter.Id, chapter.GetSessionResumeIndex(index))"><LearningText Text="@chapter.Sessions[index].Title" Inline="true" RichMarkdown="true" /></a></li>
                         }
                     </ul>
                 </details>
@@ -106,7 +106,7 @@
             </div>
             @if (Current.HintLevel > 0 && Current.HintLevel <= hints.Length)
             {
-                <p class="feedback" role="status"><LearningText Text="@hints[Current.HintLevel - 1]" Inline="true" /></p>
+                <p class="feedback" role="status"><LearningText Text="@hints[Current.HintLevel - 1]" Inline="true" RichMarkdown="true" /></p>
             }
             @if (Coach is not null)
             {

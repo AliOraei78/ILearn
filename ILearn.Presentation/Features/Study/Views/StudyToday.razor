@@ -28,7 +28,11 @@
             <p>پیش از ورود به اولین جلسهٔ این مسیر، سطح اولیه‌ات را با یک آزمون کوتاه بسنج تا اگر پایه نیاز به تقویت دارد ابتدا جلسهٔ بیگ‌پیکچر و مقدمات برایت باز شود.</p>
             <div class="toolbar">
                 <button type="button" class="primary" disabled="@Busy" @onclick="() => OnStartPlacement.InvokeAsync(pendingPlacement)">شروع تعیین سطح دوره</button>
-                <a class="button-link" href="/study?section=reference">مرجع کامل (Reference)</a>
+                @if (OnSkipPlacement.HasDelegate)
+                {
+                    <button type="button" disabled="@Busy" @onclick="() => OnSkipPlacement.InvokeAsync(pendingPlacement)">تازه‌کارم · شروع مستقیم از ابتدا</button>
+                }
+                <a class="button-link" href="/study?section=reference">آرشیو دروس قبلی</a>
             </div>
         </div>
     }
@@ -38,9 +42,9 @@
         <div class="study-next">
             <div class="study-next-content">
                 <p class="study-next-stage">
-                    @StageLabel(next.Stage) · @(todayCompleted ? "تمرین مازاد اختیاری (+۱۵ امتیاز)" : EmergencyActive ? "حالت تایم اضطراری" : IsOpen(next) ? "در حال مطالعه" : "فعالیت بعدی")
+                    @StageLabel(next.Stage, next.Topic) · @(todayCompleted ? "تمرین مازاد اختیاری (+۱۵ امتیاز)" : EmergencyActive ? "حالت تایم اضطراری" : IsOpen(next) ? "در حال مطالعه" : "فعالیت بعدی")
                 </p>
-                <h3><LearningText Text="@next.Topic.Title" Inline="true" /></h3>
+                <h3><LearningText Text="@next.Topic.Title" Inline="true" RichMarkdown="true" /></h3>
                 <div class="toolbar">
                     <button type="button" class="primary" disabled="@Busy" @onclick="() => Begin.InvokeAsync(next.Topic)">@(IsOpen(next) ? "ادامه" : todayCompleted ? "شروع تمرین مازاد" : "شروع")</button>
                     <a class="button-link" href="@Chapter(next.Topic.Id, next.Stage == StudyStage.Lesson ? next.Topic.Source.GetSessionResumeIndex(next.LessonPosition) : null)">مرکز فصل</a>
@@ -64,7 +68,7 @@
                             مسیر <strong><LearningText Text="@Content.CourseTitle(info.CourseId)" Inline="true" /></strong>
                             @if (info.FirstBlockedChapter is { } first)
                             {
-                                @($" در فصل ")<bdi>@first.Id</bdi>@($" ({first.Title})")
+                                @($" در فصل ")<bdi>@first.Id</bdi>@($" (")<LearningText Text="@first.Title" Inline="true" RichMarkdown="true" />@($")")
                             }
                             به تسلط پیش‌نیاز در <strong><LearningText Text="@reqNames" Inline="true" /></strong> نیاز دارد.
                         </p>
@@ -73,7 +77,7 @@
                         <button type="button" class="primary" disabled="@Busy" @onclick="OpenSettings">افزودن مسیر پیش‌نیاز در تنظیمات</button>
                         @if (blocked.SelectMany(b => b.RootPrerequisites).FirstOrDefault() is { } root)
                         {
-                            <a class="button-link" href="@Chapter(root.Id)">شروع از پیش‌نیاز (@root.Id · @root.Title)</a>
+                            <a class="button-link" href="@Chapter(root.Id)">شروع از پیش‌نیاز (@root.Id · <LearningText Text="@root.Title" Inline="true" RichMarkdown="true" />)</a>
                         }
                         @if (blocked[0].FirstBlockedChapter is { } firstBlocked)
                         {
@@ -85,7 +89,7 @@
                 case EmptyPlanReason.NextTaskExceedsBudget when Diagnosis.NextTask is { } tooLarge:
                     <h3>فعالیت بعدی از زمان باقی‌ماندهٔ امروز طولانی‌تر است</h3>
                     <p>
-                        فعالیت بعدی (<strong>@StageLabel(tooLarge.Stage) · <LearningText Text="@tooLarge.Topic.Title" Inline="true" /></strong>)
+                        فعالیت بعدی (<strong>@StageLabel(tooLarge.Stage, tooLarge.Topic) · <LearningText Text="@tooLarge.Topic.Title" Inline="true" RichMarkdown="true" /></strong>)
                         حدود <strong>@tooLarge.Minutes دقیقه</strong> تخمین زده شده، اما <strong>@RemainingMinutes دقیقه</strong> از بودجهٔ امروز باقی مانده است.
                     </p>
                     <div class="toolbar">
@@ -114,7 +118,7 @@
                         @if (Diagnosis.NextTask is { } extra)
                         {
                             <button type="button" class="@(EmergencyActive ? null : "primary")" disabled="@Busy" @onclick="() => BeginOutsideBudget.InvokeAsync(extra.Topic)">
-                                ادامهٔ مازاد: @StageLabel(extra.Stage) · @extra.Topic.Id
+                                ادامهٔ مازاد: @StageLabel(extra.Stage, extra.Topic) · @extra.Topic.Id
                             </button>
                         }
                         <button type="button" disabled="@Busy" @onclick="OpenCalendar">مشاهدهٔ تقویم شمسی</button>
@@ -130,7 +134,7 @@
                         @if (Diagnosis.NextTask is { } restNext)
                         {
                             <button type="button" disabled="@Busy" @onclick="() => BeginOutsideBudget.InvokeAsync(restNext.Topic)">
-                                شروع @StageLabel(restNext.Stage) · @restNext.Topic.Id (خارج از بودجه)
+                                شروع @StageLabel(restNext.Stage, restNext.Topic) · @restNext.Topic.Id (خارج از بودجه)
                             </button>
                         }
                         <a class="button-link" href="/study?section=paths">مرور درس‌ها و آزمون آزاد</a>
@@ -143,7 +147,7 @@
                         مرور برنامه‌ریزی‌شدهٔ بعدی:
                         @if (Diagnosis.NextReviewTopic is { } revTopic)
                         {
-                            <strong><LearningText Text="@revTopic.Title" Inline="true" /></strong>
+                            <strong><LearningText Text="@revTopic.Title" Inline="true" RichMarkdown="true" /></strong>
                         }
                         در تاریخ <bdi>@DateLabel(revDate)</bdi>.
                     </p>
@@ -304,7 +308,7 @@
                     {
                         <li class="is-completed">
                             <strong>
-                                @StageLabel(done.Stage) · <LearningText Text="@done.Title" Inline="true" />
+                                @StageLabel(done.Stage, done.Topic) · <LearningText Text="@done.Title" Inline="true" RichMarkdown="true" />
                                 @if (done.Stage == StudyStage.Lesson && done.Topic is { Source.Sessions.Length: > 1 } doneTopic)
                                 {
                                     <span class="muted"> (بخش @(done.LessonPosition + 1) از @doneTopic.Source.Sessions.Length)</span>
@@ -321,7 +325,7 @@
                         var task = step.Task;
                         <li>
                             <strong>
-                                @StageLabel(task.Stage) · <LearningText Text="@task.Topic.Title" Inline="true" />
+                                @StageLabel(task.Stage, task.Topic) · <LearningText Text="@task.Topic.Title" Inline="true" RichMarkdown="true" />
                                 @if (task.Stage == StudyStage.Lesson)
                                 {
                                     <span class="muted"> (بخش @(task.LessonPosition + 1) از @task.Topic.Source.Sessions.Length)</span>
@@ -360,7 +364,7 @@
                         var current = Plan.FirstOrDefault()?.Topic.Id == topic.Id;
                         <li aria-current="@(current ? "step" : null)">
                             <div>
-                                <a href="@Chapter(topic.Id)"><LearningText Text="@topic.Title" Inline="true" /></a>
+                                <a href="@Chapter(topic.Id)"><LearningText Text="@topic.Title" Inline="true" RichMarkdown="true" /></a>
                                 <span class="muted">@ChapterStatus(topic, current)</span>
                             </div>
                             <bdi class="study-lesson-id">@topic.Id</bdi>
@@ -394,6 +398,7 @@
     [Parameter] public int EmergencyMinutes { get; set; } = StudyPlanner.DefaultEmergencyMinutes;
     [Parameter] public Course? PendingPlacementCourse { get; set; }
     [Parameter] public EventCallback<Course> OnStartPlacement { get; set; }
+    [Parameter] public EventCallback<Course> OnSkipPlacement { get; set; }
     [Parameter, EditorRequired] public EventCallback<StudyTopic> Begin { get; set; }
     [Parameter] public EventCallback<StudyTopic> BeginOutsideBudget { get; set; }
     [Parameter] public EventCallback<int> QuickOverride { get; set; }
@@ -434,12 +439,12 @@
             return state.ReviewOn is { } weakDue && weakDue <= Today ? "مرور تقویتی سررسیدشده (+۳/+۷)" : "مرور تقویتی در تقویم";
         if (state?.Mastered == true)
             return state.ReviewOn is { } due && due <= Today ? "مرور سررسیدشده" : "تسلط تأیید شد";
-        if (state?.Open == true) return $"در حال مطالعه ({StageLabel(state.Stage)})";
+        if (state?.Open == true) return $"در حال مطالعه ({StageLabel(state.Stage, topic)})";
         if (state is not null)
         {
             return state.Stage == StudyStage.Lesson
                 ? $"بخش {Math.Clamp(state.LessonPosition, 0, topic.Source.Sessions.Length - 1) + 1} از {topic.Source.Sessions.Length}"
-                : $"مرحلهٔ {StageLabel(state.Stage)}";
+                : $"مرحلهٔ {StageLabel(state.Stage, topic)}";
         }
         if (Planner is not null && !Planner.Unlocked(topic, Progress)) return "نیازمند پیش‌نیاز";
         return "درس مسیر";

@@ -62,7 +62,7 @@
                 {
                     <li>
                         <a href="@Chapter(Topic.Id, Topic.Source.GetSessionResumeIndex(index))">
-                            <LearningText Text="@Topic.Source.Sessions[index].Title" Inline="true" />
+                            <LearningText Text="@Topic.Source.Sessions[index].Title" Inline="true" RichMarkdown="true" />
                         </a>
                     </li>
                 }
@@ -76,7 +76,7 @@
         </div>
         @if (HintLevel > 0 && HintLevel <= hints.Length)
         {
-            <p class="feedback" role="status"><LearningText Text="@hints[HintLevel - 1]" Inline="true" /></p>
+            <p class="feedback" role="status"><LearningText Text="@hints[HintLevel - 1]" Inline="true" RichMarkdown="true" /></p>
         }
         @if (Coach is not null)
         {

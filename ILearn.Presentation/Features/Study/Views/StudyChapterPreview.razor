@@ -19,7 +19,7 @@
     <div class="study-day-heading">
         <div>
             <p class="muted"><LearningText Text="@Content.CourseTitle(Lesson.Subject)" Inline="true" /> · @Lesson.PhaseTitle · @ChapterStatusText(unlocked, nextTask)</p>
-            <h2 id="chapter-preview-title"><LearningText Text="@Lesson.Title" Inline="true" /></h2>
+            <h2 id="chapter-preview-title"><LearningText Text="@Lesson.Title" Inline="true" RichMarkdown="true" /></h2>
         </div>
         <bdi class="study-lesson-id">@Lesson.Id</bdi>
     </div>
@@ -35,7 +35,7 @@
                    aria-current="@(index == Position ? "page" : null)">
                     <bdi class="study-lesson-id">@((index + 1).ToString("00"))</bdi>
                     <span class="study-nav-part-title">
-                        <LearningText Text="@Lesson.Sessions[index].Title" Inline="true" />
+                        <LearningText Text="@Lesson.Sessions[index].Title" Inline="true" RichMarkdown="true" />
                         @if (done) { <span class="study-part-check" aria-label="خوانده‌شده"> ✓</span> }
                     </span>
                     @if (exerciseCount > 0)
@@ -99,12 +99,12 @@
                     @if (!string.IsNullOrWhiteSpace(Lesson.Topics))
                     {
                         <h4>سرفصل‌های این فصل</h4>
-                        <p><LearningText Text="@Lesson.Topics" Inline="true" /></p>
+                        <p><LearningText Text="@Lesson.Topics" Inline="true" RichMarkdown="true" /></p>
                     }
                     @if (!string.IsNullOrWhiteSpace(Lesson.Summary))
                     {
                         <h4>خلاصهٔ کلیدی و شروع عملی</h4>
-                        <LearningText Text="@Lesson.Summary" />
+                        <LearningText Text="@Lesson.Summary" RichMarkdown="true" />
                     }
                     @if (!string.IsNullOrWhiteSpace(Lesson.Example))
                     {
@@ -144,7 +144,7 @@
                                 برای ثبت تسلط رسمی ابتدا این پیش‌نیازها را تکمیل کن:
                                 @foreach (var prerequisite in Planner!.BlockingPrerequisites(Topic, Data))
                                 {
-                                    <a href="@Chapter(prerequisite.Id)">@prerequisite.Id · @prerequisite.Title</a>
+                                    <a href="@Chapter(prerequisite.Id)">@prerequisite.Id · <LearningText Text="@prerequisite.Title" Inline="true" RichMarkdown="true" /></a>
                                 }
                             </p>
                         }
@@ -175,7 +175,7 @@
                                 {
                                     <button type="button" class="primary" disabled="@Busy"
                                             @onclick="() => OnStartOfficial.InvokeAsync((Topic, false, !inActivePaths, null))">
-                                        ادامهٔ رسمی: @StageLabel(nextTask.Stage)
+                                        ادامهٔ رسمی: @StageLabel(nextTask.Stage, Topic)
                                     </button>
                                 }
                                 @if (canPlacement)
@@ -194,6 +194,26 @@
                         }
                     }
 
+                    @if (State?.InterviewAttempts.Count > 0)
+                    {
+                        <details>
+                            <summary>سوابق شبیه‌ساز مصاحبه در این فصل (@State.InterviewAttempts.Count تلاش)</summary>
+                            @foreach (var sim in State.InterviewAttempts.AsEnumerable().Reverse())
+                            {
+                                <div class="study-attempt">
+                                    <p>
+                                        سناریوی @PersianDates.ToPersianDigits(sim.ScenarioIndex + 1) ·
+                                        @(sim.EvaluationMode == "ai" ? "AI" : "Rubric آفلاین") ·
+                                        <bdi>@DateLabel(sim.Date)</bdi> ·
+                                        @PersianDates.ToPersianDigits(sim.Score) از ۱۰۰ ·
+                                        @(sim.Passed ? "قبول ✓" : "نیازمند مرور تقویتی")
+                                    </p>
+                                    <p class="muted"><LearningText Text="@sim.Summary" Inline="true" RichMarkdown="true" /></p>
+                                </div>
+                            }
+                        </details>
+                    }
+
                     @if (State?.Attempts.Count > 0)
                     {
                         <details>
@@ -201,7 +221,7 @@
                             @foreach (var attempt in State.Attempts.AsEnumerable().Reverse())
                             {
                                 <div class="study-attempt">
-                                    <p>@StageLabel(attempt.Stage) · <bdi>@DateLabel(attempt.Date)</bdi> · @attempt.Score از ۱۰۰</p>
+                                    <p>@StageLabel(attempt.Stage, Topic) · <bdi>@DateLabel(attempt.Date)</bdi> · @attempt.Score از ۱۰۰</p>
                                     @if (attempt.Rubric is { } rubric)
                                     {
                                         @for (var i = 0; i < rubric.Length; i++)
@@ -209,14 +229,14 @@
                                             var item = rubric[i];
                                             var given = attempt.Answers.ElementAtOrDefault(i);
                                             <p>
-                                                <strong>@item.Skill:</strong>
+                                                <strong><LearningText Text="@item.Skill" Inline="true" RichMarkdown="true" />:</strong>
                                                 @if (!string.IsNullOrWhiteSpace(given))
                                                 {
-                                                    <span>پاسخ تو: <LearningText Text="@FormatRubricGivenAnswer(item, given)" Inline="true" /> · </span>
+                                                    <span>پاسخ تو: <LearningText Text="@FormatRubricGivenAnswer(item, given)" Inline="true" RichMarkdown="true" /> · </span>
                                                 }
                                                 @if (item.Reference is { } reference)
                                                 {
-                                                    <span>مرجع: <LearningText Text="@reference" Inline="true" /></span>
+                                                    <span>مرجع: <LearningText Text="@reference" Inline="true" RichMarkdown="true" /></span>
                                                 }
                                             </p>
                                         }
@@ -284,7 +304,7 @@
         if (State is not null)
             return State.Stage == StudyStage.Lesson
                 ? $"در حال آموزش (بخش {Math.Clamp(State.LessonPosition, 0, Lesson.Sessions.Length - 1) + 1} از {Lesson.Sessions.Length})"
-                : $"مرحلهٔ {StageLabel(State.Stage)}";
+                : $"مرحلهٔ {StageLabel(State.Stage, Topic)}";
         return unlocked ? "آمادهٔ شروع" : "پیش‌نیاز باقی‌مانده (مطالعه و تمرین آزاد باز است)";
     }
 }

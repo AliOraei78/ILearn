@@ -638,24 +638,26 @@
     .study-lesson-layout { grid-template-columns: minmax(14rem, 17rem) minmax(0, var(--reading-width)); }
 }
 
-@media (min-width: 901px) {
-    .game-body:has(.game-sidebar) .study-main > header:has(.study-nav):not(:has(.study-nav button)) .study-nav { display: none; }
-}
+.game-body:has(.game-sidebar) .study-main > header:has(.study-nav):not(:has(.study-nav button)) .study-nav { display: none; }
 
 @media (max-width: 720px) {
     .study-next, .study-day-panels, .match-row { grid-template-columns: minmax(0, 1fr); }
     .study-folio { transform: none; box-shadow: none; }
 }
 
-.study-reference-picker {
+.study-settings-archive-note {
     margin-block-start: 14px;
-    padding: var(--panel-space);
-    border: 1px solid var(--line);
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    padding: 10px 12px;
+    border: 1px dashed var(--line);
     border-radius: var(--radius);
     background: var(--inset);
 }
-.study-reference-picker > summary { cursor: pointer; font-weight: 700; min-height: 44px; display: flex; align-items: center; }
-.study-reference-picker .study-course-grid { margin-block-start: 12px; }
+.study-nav a.nav-archive-link { border-style: dashed; }
 
 .placement-banner {
     display: grid;
@@ -667,7 +669,28 @@
     border-radius: var(--radius);
 }
 .placement-card { display: grid; gap: 14px; }
+.placement-beginner-box {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    padding: var(--panel-space);
+    border: 1px dashed var(--accent);
+    border-radius: var(--radius);
+    background: var(--inset);
+}
 .placement-questions { display: grid; gap: 12px; }
+.study-choice.is-unknown {
+    border-style: dashed;
+    background: var(--inset);
+}
+.placement-unanswered-confirm {
+    display: grid;
+    gap: 10px;
+    padding: var(--panel-space);
+    border-radius: var(--radius);
+}
 .placement-result-box {
     display: grid;
     gap: 10px;

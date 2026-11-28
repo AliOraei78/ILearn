@@ -12,15 +12,15 @@
                 ? question.OptionHints![hintIdx]
                 : null;
             <details open="@(!correct)" class="study-question">
-                <summary>@question.Skill · @(correct ? "درست" : "نیاز به مرور")</summary>
-                <LearningText Text="@question.Prompt" />
-                <p>پاسخ تو <LearningText Text="@response" Inline="true" /></p>
-                <p>پاسخ مرجع <LearningText Text="@AssessmentGrader.ReferenceAnswer(question)" Inline="true" /></p>
+                <summary><LearningText Text="@question.Skill" Inline="true" RichMarkdown="true" /> · @(correct ? "درست" : "نیاز به مرور")</summary>
+                <LearningText Text="@question.Prompt" RichMarkdown="true" />
+                <p>پاسخ تو <LearningText Text="@response" Inline="true" RichMarkdown="true" /></p>
+                <p>پاسخ مرجع <LearningText Text="@AssessmentGrader.ReferenceAnswer(question)" Inline="true" RichMarkdown="true" /></p>
                 @if (misconception is not null)
                 {
-                    <p class="feedback error"><LearningText Text="@misconception" Inline="true" /></p>
+                    <p class="feedback error"><LearningText Text="@misconception" Inline="true" RichMarkdown="true" /></p>
                 }
-                <LearningText Text="@question.Feedback" />
+                <LearningText Text="@question.Feedback" RichMarkdown="true" />
             </details>
         }
     </section>

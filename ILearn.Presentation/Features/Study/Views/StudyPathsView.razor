@@ -2,12 +2,12 @@
 
 <section class="work">
     <div class="study-day-heading">
-        <h2>مسیر سریع بازار کار</h2>
-        <a class="button-link" href="/study?section=reference">مرجع کامل (Reference)</a>
+        <h2>دروس و فصل‌های آموزشگاه</h2>
+        <a class="button-link" href="/study?section=reference">آرشیو دروس قبلی</a>
     </div>
     @if (FeaturedTopic is not null)
     {
-        <p><a href="/study?section=paths">همهٔ مبحث‌های مسیر بازار کار</a></p>
+        <p><a href="/study?section=paths">همهٔ فصل‌های آموزشگاه</a></p>
     }
     else
     {
@@ -19,16 +19,26 @@
                 {
                     <p><strong>تعیین سطح آغاز دوره:</strong> پیش از اولین جلسه مشخص می‌شود آیا به جلسهٔ بیگ‌پیکچر و مقدمات نیاز داری یا مستقیم وارد مصاحبه می‌شوی.</p>
                 }
+                else if (placementResult.SkippedAsBeginner)
+                {
+                    <p><strong>مسیر شروع از پایه (تازه‌کار):</strong> جلسهٔ بیگ‌پیکچر و تمام مباحث در حالت جدید فعال هستند.</p>
+                }
                 else
                 {
-                    <p><strong>نتیجهٔ تعیین سطح:</strong> @PersianDates.ToPersianDigits(placementResult.Score)٪ (@(placementResult.NeedsFoundationPrimer ? "مقدمات فعال شد" : "مقدمات رد شد ✓"))</p>
+                    <p><strong>نتیجهٔ تعیین سطح:</strong> @PersianDates.ToPersianDigits(placementResult.Score)٪ (@(placementResult.NeedsFoundationPrimer ? "مقدمات فعال شد" : "مقدمات رد شد ✓")@(placementResult.UnknownCount > 0 ? $" · {PersianDates.ToPersianDigits(placementResult.UnknownCount)} مورد «نمی‌دانم»" : ""))</p>
                 }
-                @if (OnStartCoursePlacement.HasDelegate)
-                {
-                    <button type="button" class="@(placementResult is null ? "primary" : null)" disabled="@Busy" @onclick="() => OnStartCoursePlacement.InvokeAsync(coreCourse)">
-                        @(placementResult is null ? "شروع تعیین سطح دوره" : "مشاهده یا تکرار تعیین سطح")
-                    </button>
-                }
+                <div class="toolbar">
+                    @if (OnStartCoursePlacement.HasDelegate)
+                    {
+                        <button type="button" class="@(placementResult is null ? "primary" : null)" disabled="@Busy" @onclick="() => OnStartCoursePlacement.InvokeAsync(coreCourse)">
+                            @(placementResult is null ? "شروع تعیین سطح دوره" : placementResult.SkippedAsBeginner ? "انجام آزمون تعیین سطح" : "مشاهده یا تکرار تعیین سطح")
+                        </button>
+                    }
+                    @if (placementResult is null && OnSkipCoursePlacement.HasDelegate)
+                    {
+                        <button type="button" disabled="@Busy" @onclick="() => OnSkipCoursePlacement.InvokeAsync(coreCourse)">تازه‌کارم · شروع مستقیم از ابتدا</button>
+                    }
+                </div>
             </div>
         }
         <div class="study-path-filters">
@@ -70,7 +80,7 @@
 
             <li @key="topic.Id" data-study-unit="@topic.Id">
                 <strong>
-                    <bdi class="study-lesson-id">@lesson.Id</bdi> · @topic.Title
+                    <bdi class="study-lesson-id">@lesson.Id</bdi> · <LearningText Text="@topic.Title" Inline="true" RichMarkdown="true" />
                     @if (lesson.JobReady is { } jr)
                     {
                         <span class="exercise-kind-badge">
@@ -82,18 +92,22 @@
                         <span class="exercise-status-badge is-weak">مرور تقویتی (<bdi>@DateLabel(weakDate)</bdi>)</span>
                     }
                 </strong>
-                <span><LearningText Text="@topic.Goal" Inline="true" /></span>
+                <span><LearningText Text="@topic.Goal" Inline="true" RichMarkdown="true" /></span>
                 <div class="toolbar">
                     <a class="button-link" href="@Chapter(lesson.Id)">مرکز فصل (متن، تمرین‌ها و آزمون)</a>
                     <button type="button" disabled="@Busy" @onclick="() => OnOpenFree.InvokeAsync((topic, StudyFreeMode.Practice))">تمرین آزاد</button>
                     <button type="button" disabled="@Busy" @onclick="() => OnOpenFree.InvokeAsync((topic, StudyFreeMode.SelfTest))">@(state?.Mastered == true ? "آزمون مجدد آزاد" : "خودآزمایی آزاد")</button>
+                    @if (lesson.JobReady?.Interview is not null && unlocked && OnJumpToSimulator.HasDelegate)
+                    {
+                        <button type="button" disabled="@Busy" @onclick="() => OnJumpToSimulator.InvokeAsync(topic)">شبیه‌ساز مصاحبه</button>
+                    }
                 </div>
                 @if (!unlocked)
                 {
                     <span class="study-prerequisites">پیش‌نیاز برای تسلط رسمی:
                         @foreach (var prerequisite in Planner.Catalog.Where(item => topic.Prerequisites.Contains(item.Id)))
                         {
-                            <a href="@($"/study?section=paths&unit={prerequisite.Id}")">@prerequisite.Title</a>
+                            <a href="@($"/study?section=paths&unit={prerequisite.Id}")"><LearningText Text="@prerequisite.Title" Inline="true" RichMarkdown="true" /></a>
                         }
                     </span>
                 }
@@ -134,7 +148,7 @@
                             <button disabled="@Busy" @onclick="() => OnStart.InvokeAsync((topic, false, true))">
                                 @(nextTask.Stage == StudyStage.Lesson && state is not { Open: true } && nextTask.LessonPosition == 0
                                     ? "شروع رسمی (خارج از برنامهٔ روزانه)"
-                                    : $"ادامهٔ {StageLabel(nextTask.Stage)} (خارج از برنامهٔ روزانه)")
+                                    : $"ادامهٔ {StageLabel(nextTask.Stage, topic)} (خارج از برنامهٔ روزانه)")
                             </button>
                             @if (canPlacement)
                             {
@@ -156,7 +170,7 @@
                 else
                 {
                     <div class="toolbar">
-                        <button disabled="@Busy" @onclick="() => OnStart.InvokeAsync((topic, false, false))">ادامهٔ @StageLabel(nextTask.Stage)</button>
+                        <button disabled="@Busy" @onclick="() => OnStart.InvokeAsync((topic, false, false))">ادامهٔ @StageLabel(nextTask.Stage, topic)</button>
                         @if (canPlacement)
                         {
                             <button disabled="@Busy" @onclick="() => OnStart.InvokeAsync((topic, true, false))">تعیین سطح بدون راهنما</button>
@@ -185,6 +199,7 @@
     [Parameter] public EventCallback<(StudyTopic Topic, bool Placement, bool OutsidePaths)> OnStart { get; set; }
     [Parameter] public EventCallback<StudyTopic> OnJumpToSimulator { get; set; }
     [Parameter] public EventCallback<Course> OnStartCoursePlacement { get; set; }
+    [Parameter] public EventCallback<Course> OnSkipCoursePlacement { get; set; }
     [Parameter, EditorRequired] public EventCallback<(StudyTopic Topic, StudyFreeMode Mode)> OnOpenFree { get; set; }
 
     Course? SelectedCourse => Content.Courses.FirstOrDefault(c => c.Id == BrowsePath);

@@ -5,7 +5,7 @@
     <div class="study-day-heading">
         <div>
             <p class="muted">شبیه‌ساز سخت‌گیرانهٔ مصاحبه · حد نصاب تسلط: ۸۰٪ بدون Red Flag</p>
-            <h3 id="interview-sim-title">@ActiveChallenge.ScenarioTitle</h3>
+            <h3 id="interview-sim-title"><LearningText Text="@ActiveChallenge.ScenarioTitle" Inline="true" RichMarkdown="true" /></h3>
         </div>
         <span class="exercise-status-badge @(State?.Mastered == true ? "is-done" : State?.WeakReviewPending == true ? "is-weak" : null)">
             @StatusLabel
@@ -50,7 +50,7 @@
 
     <div class="interview-scenario-box paper-surface">
         <h4>سؤال سناریوی مصاحبه</h4>
-        <LearningText Text="@ActiveChallenge.MainQuestion" />
+        <LearningText Text="@ActiveChallenge.MainQuestion" RichMarkdown="true" />
         @if (!string.IsNullOrWhiteSpace(ActiveChallenge.Code))
         {
             <pre dir="ltr" tabindex="0"><code>@ActiveChallenge.Code</code></pre>
@@ -73,7 +73,7 @@
             var idx = i;
             <div class="interview-followup-field">
                 <label for="@($"sim-followup-{Topic.Id}-{idx}")">
-                    سؤال پیگیری (Follow-up) @PersianDates.ToPersianDigits(idx + 1): @ActiveChallenge.FollowUps[idx]
+                    سؤال پیگیری (Follow-up) @PersianDates.ToPersianDigits(idx + 1): <LearningText Text="@ActiveChallenge.FollowUps[idx]" Inline="true" RichMarkdown="true" />
                 </label>
                 <textarea id="@($"sim-followup-{Topic.Id}-{idx}")" rows="3" maxlength="3000" disabled="@(Busy || evaluatingAi)"
                           @bind="followUpAnswers[idx]"
@@ -137,7 +137,7 @@
             <details class="interview-model-answer">
                 <summary>مشاهدهٔ پاسخ نمونهٔ کامل و استاندارد مصاحبه (Model Answer)</summary>
                 <div class="interview-model-body">
-                    <LearningText Text="@ActiveChallenge.ModelAnswer" />
+                    <LearningText Text="@ActiveChallenge.ModelAnswer" RichMarkdown="true" />
                 </div>
             </details>
 
@@ -153,7 +153,7 @@
                         <label class="study-option rubric-check">
                             <input type="checkbox" disabled="@Busy" checked="@metMask[idx]" @onchange="e => metMask[idx] = e.Value is true" />
                             <span>
-                                <strong>@item.Criterion</strong>
+                                <strong><LearningText Text="@item.Criterion" Inline="true" RichMarkdown="true" /></strong>
                                 <span class="exercise-kind-badge">@PersianDates.ToPersianDigits(item.Weight) امتیاز</span>
                             </span>
                         </label>
@@ -161,7 +161,7 @@
                         {
                             <label class="study-option rubric-redflag-check">
                                 <input type="checkbox" disabled="@Busy" checked="@redFlagMask[idx]" @onchange="e => redFlagMask[idx] = e.Value is true" />
-                                <span class="muted">دام مصاحبه (Red Flag) در پاسخم بود: @item.RedFlagHint</span>
+                                <span class="muted">دام مصاحبه (Red Flag) در پاسخم بود: <LearningText Text="@item.RedFlagHint" Inline="true" RichMarkdown="true" /></span>
                             </label>
                         }
                     </div>

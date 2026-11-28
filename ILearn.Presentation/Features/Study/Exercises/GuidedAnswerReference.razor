@@ -15,11 +15,11 @@
     <summary>پاسخ و معیار بررسی</summary>
     @if (Activity.Kind == "choice" && Activity.Options.Length > 0)
     {
-        <ul>@foreach (var answer in Activity.Answers) { <li><LearningText Text="@Activity.Options[int.Parse(answer, CultureInfo.InvariantCulture)]" Inline="true" /></li> }</ul>
+        <ul>@foreach (var answer in Activity.Answers) { <li><LearningText Text="@Activity.Options[int.Parse(answer, CultureInfo.InvariantCulture)]" Inline="true" RichMarkdown="true" /></li> }</ul>
     }
     else if (Activity.Kind == "order" && Activity.Options.Length > 0)
     {
-        <ol>@foreach (var answer in Activity.Answers) { <li><LearningText Text="@Activity.Options[int.Parse(answer, CultureInfo.InvariantCulture)]" Inline="true" /></li> }</ol>
+        <ol>@foreach (var answer in Activity.Answers) { <li><LearningText Text="@Activity.Options[int.Parse(answer, CultureInfo.InvariantCulture)]" Inline="true" RichMarkdown="true" /></li> }</ol>
     }
     else if (Activity.Kind == "match" && Activity.Rows.Length > 0)
     {
@@ -29,7 +29,7 @@
                 var parts = pair.Split(':');
                 var r = int.Parse(parts[0], CultureInfo.InvariantCulture);
                 var o = int.Parse(parts[1], CultureInfo.InvariantCulture);
-                <li><LearningText Text="@Activity.Rows[r]" Inline="true" /> ← <LearningText Text="@Activity.Options[o]" Inline="true" /></li>
+                <li><LearningText Text="@Activity.Rows[r]" Inline="true" RichMarkdown="true" /> ← <LearningText Text="@Activity.Options[o]" Inline="true" RichMarkdown="true" /></li>
             }
         </ul>
     }
@@ -43,15 +43,15 @@
         <ul class="rubric-list">
             @foreach (var criterion in Activity.RubricCriteria)
             {
-                <li><LearningText Text="@criterion" Inline="true" /></li>
+                <li><LearningText Text="@criterion" Inline="true" RichMarkdown="true" /></li>
             }
         </ul>
     }
 
-    <LearningText Text="@Activity.Solution" />
+    <LearningText Text="@Activity.Solution" RichMarkdown="true" />
     @if (!string.IsNullOrWhiteSpace(Activity.Explanation) && Activity.Explanation != Activity.Solution)
     {
-        <LearningText Text="@Activity.Explanation" />
+        <LearningText Text="@Activity.Explanation" RichMarkdown="true" />
     }
     @if (!string.IsNullOrWhiteSpace(Activity.SolutionCode))
     {

@@ -151,6 +151,45 @@ public sealed class StudyPlanner(IReadOnlyList<StudyTopic> catalog, int pathLimi
         progress.Settings = settings;
     }
 
+    public static bool MigrateLegacyAcademyToCore(
+        Progress progress,
+        IReadOnlyList<string> corePaths,
+        IReadOnlySet<string> coreTopicIds)
+    {
+        if (progress.Study.Settings is not { } settings || corePaths.Count == 0)
+            return false;
+        var coreSet = corePaths.ToHashSet(StringComparer.Ordinal);
+        var kept = settings.Paths.Where(coreSet.Contains).Distinct(StringComparer.Ordinal).ToArray();
+        if (kept.Length == settings.Paths.Length && kept.Length > 0)
+            return false;
+
+        settings.Paths = kept.Length > 0 ? kept : [corePaths[0]];
+
+        foreach (var topicId in progress.Study.Topics.Keys.Where(id => !coreTopicIds.Contains(id)).ToArray())
+            progress.Study.Topics.Remove(topicId);
+
+        var coreSessionDates = progress.Study.Topics.Values
+            .SelectMany(state => state.Sessions.Select(session => session.Date))
+            .ToHashSet();
+
+        foreach (var date in progress.Study.Days.Keys.Where(d => !coreSessionDates.Contains(d)).ToArray())
+            progress.Study.Days.Remove(date);
+
+        if (coreSessionDates.Count == 0)
+            progress.Study.Overrides.Clear();
+
+        progress.Entries.Clear();
+        progress.Positions.Clear();
+        progress.IntroductionsRead.Clear();
+        progress.IntroductionSessions.Clear();
+        progress.Lesson = "";
+        progress.Position = 0;
+        progress.CodeRoomExercise = "";
+        progress.InterviewQuestion = "";
+
+        return true;
+    }
+
     public static void ActivateEmergency(StudyProgress progress, DateOnly date, int? customMinutes = null)
     {
         if (progress.Settings is null)
@@ -721,7 +760,10 @@ public sealed class StudyPlanner(IReadOnlyList<StudyTopic> catalog, int pathLimi
                         var assessment = Task(topic, StudyStage.Assessment);
                         if (assessment.Minutes <= available)
                         {
-                            steps.Add(new(assessment, ActionableNow: false, "آزمون مستقل برای ثبت تسلط"));
+                            var assessReason = topic.Source.JobReady?.Interview is not null
+                                ? "شبیه‌ساز مصاحبه برای ثبت تسلط"
+                                : "آزمون مستقل برای ثبت تسلط";
+                            steps.Add(new(assessment, ActionableNow: false, assessReason));
                             available -= assessment.Minutes;
                             reachedAssessment = true;
                         }
@@ -736,7 +778,10 @@ public sealed class StudyPlanner(IReadOnlyList<StudyTopic> catalog, int pathLimi
                 var assessment = Task(topic, StudyStage.Assessment);
                 if (assessment.Minutes <= available)
                 {
-                    steps.Add(new(assessment, ActionableNow: false, "آزمون مستقل پس از تمرین"));
+                    var assessReason = topic.Source.JobReady?.Interview is not null
+                        ? "شبیه‌ساز مصاحبه پس از تمرین"
+                        : "آزمون مستقل پس از تمرین";
+                    steps.Add(new(assessment, ActionableNow: false, assessReason));
                     available -= assessment.Minutes;
                     reachedAssessment = true;
                 }

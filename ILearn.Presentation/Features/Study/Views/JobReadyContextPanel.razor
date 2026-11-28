@@ -28,11 +28,11 @@
     {
         <section class="job-ready-big-picture paper-surface" aria-label="تصویر کلی و پیش‌نیازها">
             <h3>تصویر کلی (Big Picture)</h3>
-            <p><strong>چه مشکلی را حل می‌کند؟</strong> <LearningText Text="@Meta.ProblemSolved" Inline="true" /></p>
-            <p><strong>چه زمانی نباید استفاده شود؟</strong> <LearningText Text="@Meta.WhenNotToUse" Inline="true" /></p>
+            <p><strong>چه مشکلی را حل می‌کند؟</strong> <LearningText Text="@Meta.ProblemSolved" Inline="true" RichMarkdown="true" /></p>
+            <p><strong>چه زمانی نباید استفاده شود؟</strong> <LearningText Text="@Meta.WhenNotToUse" Inline="true" RichMarkdown="true" /></p>
             @if (!string.IsNullOrWhiteSpace(Meta.EssentialPrerequisitesNote))
             {
-                <p><strong>پیش‌نیازهای ضروری این مبحث:</strong> <LearningText Text="@Meta.EssentialPrerequisitesNote" Inline="true" /></p>
+                <p><strong>پیش‌نیازهای ضروری این مبحث:</strong> <LearningText Text="@Meta.EssentialPrerequisitesNote" Inline="true" RichMarkdown="true" /></p>
             }
         </section>
     }
@@ -43,14 +43,14 @@
         {
             <section class="job-ready-deep-review paper-surface" aria-label="خلاصه عمیق حالت مرور">
                 <h3>نکات عمیق و معماری (حالت مرور سریع)</h3>
-                <LearningText Text="@Meta.ReviewDeepSummary" />
+                <LearningText Text="@Meta.ReviewDeepSummary" RichMarkdown="true" />
             </section>
         }
         else
         {
             <details class="job-ready-deep-details">
                 <summary>خلاصهٔ جمع‌بندی و نکات عمیق مصاحبه‌ای</summary>
-                <LearningText Text="@Meta.ReviewDeepSummary" />
+                <LearningText Text="@Meta.ReviewDeepSummary" RichMarkdown="true" />
             </details>
         }
     }
@@ -62,7 +62,7 @@
             <ul>
                 @foreach (var flag in Meta.RedFlags)
                 {
-                    <li><LearningText Text="@flag" Inline="true" /></li>
+                    <li><LearningText Text="@flag" Inline="true" RichMarkdown="true" /></li>
                 }
             </ul>
         </section>
@@ -83,7 +83,7 @@
                                disabled="@(Busy || !OnToggleChecklist.HasDelegate)"
                                checked="@isChecked"
                                @onchange="() => OnToggleChecklist.InvokeAsync(itemIdx)" />
-                        <span><LearningText Text="@Meta.ProjectChecklist[itemIdx]" Inline="true" /></span>
+                        <span><LearningText Text="@Meta.ProjectChecklist[itemIdx]" Inline="true" RichMarkdown="true" /></span>
                     </label>
                 }
             </div>

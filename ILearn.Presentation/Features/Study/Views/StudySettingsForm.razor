@@ -11,9 +11,9 @@
     <EditForm class="study-settings" Model="settings" OnSubmit="SaveSettings" novalidate>
         <ValidationSummary />
         <fieldset class="study-course-section" disabled="@Busy">
-            <legend>مسیرهای یادگیری</legend>
+            <legend>مسیرهای فعال آموزشگاه (مصاحبه‌محور)</legend>
             <div class="study-section-head">
-                <p class="muted study-section-note">مسیرها را انتخاب کن و اولویت روزانه را بچین.</p>
+                <p class="muted study-section-note">مسیرهای مصاحبه‌محور فعال را انتخاب کن و اولویت روزانه را بچین. دروس جدید بعدی (SQL، ASP.NET Core، EF Core، Redis و...) پس از ساخت خودکار به همین فهرست اضافه می‌شوند.</p>
                 <span class="study-limit-badge @(AtLimit ? "is-full" : null)" role="status">
                     انتخاب‌شده: @settings.Paths.Length از @EffectiveLimit مسیر
                 </span>
@@ -22,7 +22,7 @@
             {
                 <p class="feedback error" role="alert">حداقل یک مسیر یادگیری انتخاب کن تا برنامه ساخته شود.</p>
             }
-            else if (AtLimit && Paths.Count > EffectiveLimit)
+            else if (AtLimit && PrimaryPaths.Count > EffectiveLimit)
             {
                 <p class="muted study-limit-note">به سقف @EffectiveLimit مسیر هم‌زمان رسیدی؛ برای انتخاب مسیر دیگر ابتدا یکی از مسیرهای فعال را بردار.</p>
             }
@@ -36,15 +36,10 @@
 
             @if (ReferencePaths.Count > 0)
             {
-                <details class="study-reference-picker">
-                    <summary>افزودن اختیاری از دوره‌های مرجع کامل (Reference · @PersianDates.ToPersianDigits(ReferencePaths.Count) دوره)</summary>
-                    <div class="study-course-grid" role="group" aria-label="دوره‌های مرجع کامل">
-                        @foreach (var path in ReferencePaths)
-                        {
-                            @CourseCard(path)
-                        }
-                    </div>
-                </details>
+                <div class="study-settings-archive-note">
+                    <span class="muted">@PersianDates.ToPersianDigits(ReferencePaths.Count) دورهٔ قبلی آموزشگاه بایگانی شده‌اند و خارج از برنامهٔ روزانه نگهداری می‌شوند.</span>
+                    <a class="button-link" href="/study?section=reference">مشاهدهٔ آرشیو دروس قبلی</a>
+                </div>
             }
 
             @{
@@ -56,7 +51,7 @@
                     <p>
                         مسیرهای انتخابی فعلی برای شروع رسمی نیازمند تکمیل پیش‌نیاز در
                         <strong>@string.Join(" و ", missingPrereqCourses.Select(Content.CourseTitle))</strong>
-                        هستند؛ تا پیش از تسلط بر پیش‌نیاز، برنامهٔ روزانهٔ رسمی آن‌ها خالی خواهد بود (اما مطالعه و تمرین آزاد همیشه در بخش «درس‌ها و کارگاه‌ها» باز است).
+                        هستند؛ تا پیش از تسلط بر پیش‌نیاز، برنامهٔ روزانهٔ رسمی آن‌ها خالی خواهد بود (اما مطالعه و تمرین آزاد همیشه در بخش «دروس و فصل‌ها» باز است).
                     </p>
                     @if (!AtLimit)
                     {
@@ -271,6 +266,11 @@
             return;
         }
         settings = JsonSerializer.Deserialize<StudySettings>(JsonSerializer.Serialize(Saved))!;
+        if (CorePaths is { Count: > 0 } && PrimaryPaths.Count > 0)
+        {
+            var kept = settings.Paths.Where(PrimaryPaths.Contains).Distinct(StringComparer.Ordinal).ToArray();
+            settings.Paths = kept.Length > 0 ? kept : [PrimaryPaths[0]];
+        }
         if (settings.EmergencyMinutes <= 0) settings.EmergencyMinutes = StudyPlanner.DefaultEmergencyMinutes;
         foreach (var (day, minutes) in settings.WeekdayMinutes)
             dayDraft[day] = minutes.ToString(CultureInfo.InvariantCulture);
