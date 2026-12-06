@@ -4,6 +4,7 @@ public class StudyTimeTests
 {
     static readonly DateOnly Today = new(2026, 11, 20);
     static readonly StudyTime Engine = new();
+    static readonly StudyPlanner Planner = new([new StudyTopic("CSJ01", Lesson.CSharpCoreSubject, "حافظه", "هدف", [], _ => [], new() { Id = "CSJ01", CourseId = Lesson.CSharpCoreSubject, Title = "حافظه", Sessions = [new() { Text = "متن آزمایشی", Practice = new("تمرین", "معیار") }], Activities = [] }, 0)]);
 
     [Fact]
     public void NewLearnerAndFastCompletionAloneDoNotProduceIncrease()
@@ -37,11 +38,11 @@ public class StudyTimeTests
         data.Days[Today.AddDays(-1)].Feeling = StudyFeeling.Hard;
         data.Days[Today.AddDays(-3)].Feeling = StudyFeeling.Exhausted;
         Assert.Equal(new StudyTimeSuggestion(68, false), Engine.Suggest(data, Today));
-        var proposal = StudyTime.LightenToday(data, Today, DateTimeOffset.UtcNow)!;
+        var proposal = StudyTime.LightenToday(data, Planner, Today)!;
         Assert.Equal(new StudyTimeSuggestion(45, true), proposal);
-        StudyPlanner.Override(data, Today, proposal.Minutes);
-        Assert.Equal(45, StudyPlanner.Budget(data, Today));
-        Assert.Equal(90, StudyPlanner.Budget(data, Today.AddDays(1)));
+        StudyScheduleSettings.Override(data, Today, proposal.Minutes);
+        Assert.Equal(45, StudyScheduleSettings.Budget(data, Today));
+        Assert.Equal(90, StudyScheduleSettings.Budget(data, Today.AddDays(1)));
         Engine.Decide(data, Today, StudyTimeDecision.Keep);
         Assert.Equal(90, data.Settings!.DailyMinutes);
     }
@@ -87,20 +88,20 @@ public class StudyTimeTests
     public void LightenTodayWorksEvenWhenElapsedWallClockExceedsDailyBudget()
     {
         var data = New(30);
-        data.Topics["R001"] = new()
+        data.Topics["CSJ01"] = new()
         {
             Open = true,
             Stage = StudyStage.Lesson,
             ActiveOn = Today,
             ActiveSince = DateTimeOffset.UtcNow.AddMinutes(-50)
         };
-        var suggestion = StudyTime.LightenToday(data, Today, DateTimeOffset.UtcNow);
+        var suggestion = StudyTime.LightenToday(data, Planner, Today);
         Assert.Equal(new StudyTimeSuggestion(15, true), suggestion);
     }
 
     static StudyProgress New(int minutes) => new()
     {
-        Settings = new() { DailyMinutes = minutes, Paths = [Lesson.CSharpSubject] }
+        Settings = new() { DailyMinutes = minutes, Paths = [Lesson.CSharpCoreSubject] }
     };
 
     static StudyProgress Stable(int budget, int sessionMinutes)

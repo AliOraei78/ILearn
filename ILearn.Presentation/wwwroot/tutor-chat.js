@@ -135,6 +135,11 @@ export function initPanel(dialog, dotNetRef) {
         }
     }, { signal });
 
+    dialog.addEventListener("cancel", event => {
+        event.preventDefault();
+        dotNetRef?.invokeMethodAsync("CancelFromDialog").catch(() => { });
+    }, { signal });
+
     dialog.addEventListener("keydown", event => {
         if (event.key === "Escape" && event.target instanceof Element &&
             event.target.closest(".tutor-rename-form, .tutor-delete-confirm")) {

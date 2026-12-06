@@ -15,7 +15,6 @@ public sealed class Activity
     public string[] Answers { get; set; } = [];
     public string[] AcceptedAnswers { get; set; } = [];
     public string[] RubricCriteria { get; set; } = [];
-    public string? CodeRoomTemplate { get; set; }
     public string? Placeholder { get; set; }
     public string Explanation { get; set; } = "";
     public string Hint { get; set; } = "";
@@ -25,16 +24,8 @@ public sealed class Activity
     public bool Multiple { get; set; }
 
     public bool IsAi => Kind is "explain" or "workshop" or "repair";
-    public int Xp => Kind == "workshop" ? 30 : 10;
 
     public bool Check(IEnumerable<string> values) => Answers.Order().SequenceEqual(values.Order());
-
-    public Activity WithSolution(string solution)
-    {
-        var copy = (Activity)MemberwiseClone();
-        copy.Solution = solution;
-        return copy;
-    }
 
     // Exact, complete references are authored answers; a model must not downgrade them.
     public bool MatchesReference(string draft)

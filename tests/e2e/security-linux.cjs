@@ -31,9 +31,21 @@ const record = name => { checks.push(name); console.log('PASS ' + name); };
         for (const cookie of (await context.cookies()).filter(cookie => cookie.name.startsWith('.AspNetCore.'))) {
             assert.ok(cookie.secure && cookie.httpOnly && cookie.sameSite === 'Strict');
         }
-        await page.goto(base + '/code-room'); await page.locator('#draft').fill('Linux read-only container save test.');
-        await expect(page.locator('.code-room-workspace [role=status]').last()).toHaveText('ذخیره شد');
-        await page.reload(); await expect(page.locator('#draft')).toHaveValue('Linux read-only container save test.');
+        await page.goto(base + '/study');
+        await page.getByRole('button', { name: 'ذخیرهٔ برنامه', exact: true }).click();
+        await expect(page.locator('#course-placement-title')).toBeVisible();
+        await page.getByRole('button', { name: 'تازه‌کارم · شروع مستقیم از ابتدا (بدون آزمون)', exact: true }).click();
+        await page.goto(base + '/study?section=paths&unit=CSJ00');
+        await page.getByRole('button', { name: 'شروع درس', exact: true }).click();
+        const practice = page.locator('details.study-question').filter({ hasText: 'تمرین کوتاه' });
+        await practice.locator('summary').first().click();
+        await practice.locator('textarea').fill('Linux read-only container save test.');
+        await page.getByRole('button', { name: 'بازگشت / ذخیره و ادامه در زمان دیگر', exact: true }).click();
+        await expect(page).toHaveURL(/\/study$/);
+        await page.reload();
+        await page.locator('.study-next .primary').click();
+        await practice.locator('summary').first().click();
+        await expect(practice.locator('textarea')).toHaveValue('Linux read-only container save test.');
         record('Linux HTTPS login, encoded profile and private draft persistence work with the restricted DB role');
         await page.goto(base + '/profile');
         const token = await page.locator('input[name=__RequestVerificationToken]').first().inputValue();

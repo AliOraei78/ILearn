@@ -1,0 +1,149 @@
+<div class="interview-scenario-box paper-surface">
+    @if (ShowScenarioTitle)
+    {
+        <h3><LearningText Text="@Challenge.ScenarioTitle" Inline="true" RichMarkdown="true" /></h3>
+    }
+    else
+    {
+        <h4>سؤال سناریوی مصاحبه</h4>
+    }
+    <LearningText Text="@Challenge.MainQuestion" RichMarkdown="true" />
+    @if (!string.IsNullOrWhiteSpace(Challenge.Code))
+    {
+        <pre dir="ltr" tabindex="0"><code>@Challenge.Code</code></pre>
+    }
+</div>
+
+<div class="interview-structure-guide muted" role="note">
+    <strong>ساختار پاسخ حرفه‌ای:</strong>
+    <span>@(Topic.Path == Lesson.RestApiCoreSubject
+        ? "۱) قرارداد HTTP و ریشهٔ مسئله · ۲) رفتار Pipeline / امنیت و داده · ۳) Trade-offها · ۴) راه‌حل استاندارد ASP.NET Core"
+        : "۱) ریشهٔ خطا یا مسئله · ۲) رفتار CLR / Runtime · ۳) Trade-offها · ۴) راه‌حل استاندارد .NET")</span>
+</div>
+
+<div class="interview-answer-fields">
+    <label for="@MainInputId">@MainLabel</label>
+    <textarea id="@MainInputId" rows="6" maxlength="6000" disabled="@Disabled"
+              value="@MainAnswer"
+              @onchange="e => MainAnswerChanged.InvokeAsync(e.Value?.ToString() ?? string.Empty)"
+              placeholder="@MainPlaceholder"></textarea>
+
+    @for (var i = 0; i < Challenge.FollowUps.Length; i++)
+    {
+        var idx = i;
+        <div class="interview-followup-field">
+            <label for="@($"{FollowUpIdPrefix}-{idx}")">
+                سؤال پیگیری (Follow-up) @PersianDates.ToPersianDigits(idx + 1): <LearningText Text="@Challenge.FollowUps[idx]" Inline="true" RichMarkdown="true" />
+            </label>
+            <textarea id="@($"{FollowUpIdPrefix}-{idx}")" rows="3" maxlength="3000" disabled="@Disabled"
+                      @bind="FollowUpAnswers[idx]"
+                      placeholder="@FollowUpPlaceholder"></textarea>
+        </div>
+    }
+</div>
+
+@if (!string.IsNullOrWhiteSpace(LocalError))
+{
+    <p class="feedback error" role="alert">@LocalError</p>
+}
+
+<div class="toolbar">
+    <button type="button" class="primary" disabled="@Disabled" aria-busy="@(EvaluatingAi ? "true" : "false")" @onclick="OnEvaluateAi">
+        @AiButtonText
+    </button>
+    <button type="button" disabled="@Disabled" @onclick="OnToggleRubric">
+        @RubricToggleText
+    </button>
+    @ExtraActions
+</div>
+
+@if (ShowRubric)
+{
+    var preview = InterviewSimulatorService.GradeOfflineRubric(Challenge, MetMask, RedFlagMask, IsPrimaryScenario, RepeatFoundationPractice);
+    <section class="interview-offline-rubric" aria-label="@RubricAriaLabel">
+        <details class="interview-model-answer">
+            <summary>@ModelSummaryText</summary>
+            <div class="interview-model-body">
+                <LearningText Text="@Challenge.ModelAnswer" RichMarkdown="true" />
+            </div>
+        </details>
+
+        <h4>@RubricHeading</h4>
+        @if (!string.IsNullOrWhiteSpace(RubricIntro))
+        {
+            <p class="muted">@RubricIntro</p>
+        }
+
+        <div class="rubric-list">
+            @for (var i = 0; i < Challenge.Rubric.Length; i++)
+            {
+                var idx = i;
+                var rubric = Challenge.Rubric[idx];
+                <div class="rubric-row @(MetMask[idx] ? "is-met" : null)">
+                    <label class="study-option rubric-check">
+                        <input type="checkbox" disabled="@ChecklistDisabled" checked="@MetMask[idx]" @onchange="e => MetMask[idx] = e.Value is true" />
+                        <span>
+                            <strong><LearningText Text="@rubric.Criterion" Inline="true" RichMarkdown="true" /></strong>
+                            <span class="exercise-kind-badge">@PersianDates.ToPersianDigits(rubric.Weight) امتیاز</span>
+                        </span>
+                    </label>
+                    @if (!string.IsNullOrWhiteSpace(rubric.RedFlagHint))
+                    {
+                        <label class="study-option rubric-redflag-check">
+                            <input type="checkbox" disabled="@ChecklistDisabled" checked="@RedFlagMask[idx]" @onchange="e => RedFlagMask[idx] = e.Value is true" />
+                            <span class="muted">@RedFlagPrefix<LearningText Text="@rubric.RedFlagHint" Inline="true" RichMarkdown="true" /></span>
+                        </label>
+                    }
+                </div>
+            }
+        </div>
+
+        <div class="rubric-score-bar" role="status">
+            <span>@ScoreBarLabel <strong>@PersianDates.ToPersianDigits(preview.Score) از ۱۰۰</strong></span>
+            <span>@GetScoreStatusText(preview.Score, preview.TriggeredRedFlags.Length)</span>
+        </div>
+
+        <div class="toolbar">
+            <button type="button" class="primary" disabled="@Disabled" @onclick="OnSubmitOffline">
+                @SubmitOfflineLabel (@PersianDates.ToPersianDigits(preview.Score) از ۱۰۰)
+            </button>
+        </div>
+    </section>
+}
+
+@code {
+    [Parameter, EditorRequired] public StudyTopic Topic { get; set; } = null!;
+    [Parameter, EditorRequired] public InterviewChallenge Challenge { get; set; } = null!;
+    [Parameter] public bool ShowScenarioTitle { get; set; }
+    [Parameter, EditorRequired] public string MainInputId { get; set; } = "";
+    [Parameter, EditorRequired] public string FollowUpIdPrefix { get; set; } = "";
+    [Parameter] public string MainLabel { get; set; } = "";
+    [Parameter] public string MainPlaceholder { get; set; } = "";
+    [Parameter] public string FollowUpPlaceholder { get; set; } = "";
+    [Parameter] public string MainAnswer { get; set; } = "";
+    [Parameter] public EventCallback<string> MainAnswerChanged { get; set; }
+    [Parameter, EditorRequired] public string[] FollowUpAnswers { get; set; } = [];
+    [Parameter, EditorRequired] public bool[] MetMask { get; set; } = [];
+    [Parameter, EditorRequired] public bool[] RedFlagMask { get; set; } = [];
+    [Parameter] public bool Disabled { get; set; }
+    [Parameter] public bool ChecklistDisabled { get; set; }
+    [Parameter] public string? LocalError { get; set; }
+    [Parameter] public bool EvaluatingAi { get; set; }
+    [Parameter] public string AiButtonText { get; set; } = "";
+    [Parameter] public EventCallback OnEvaluateAi { get; set; }
+    [Parameter] public bool ShowRubric { get; set; }
+    [Parameter] public string RubricToggleText { get; set; } = "";
+    [Parameter] public EventCallback OnToggleRubric { get; set; }
+    [Parameter] public RenderFragment? ExtraActions { get; set; }
+    [Parameter] public string RubricAriaLabel { get; set; } = "خودارزیابی آفلاین بر پایه Rubric";
+    [Parameter] public string ModelSummaryText { get; set; } = "مشاهدهٔ پاسخ نمونهٔ مصاحبه (Model Answer)";
+    [Parameter] public string RubricHeading { get; set; } = "چک‌لیست Rubric (مجموع ۱۰۰ امتیاز)";
+    [Parameter] public string? RubricIntro { get; set; }
+    [Parameter] public string RedFlagPrefix { get; set; } = "دام مصاحبه (Red Flag): ";
+    [Parameter] public string ScoreBarLabel { get; set; } = "برآورد فعلی:";
+    [Parameter] public string SubmitOfflineLabel { get; set; } = "ثبت نتیجهٔ ارزیابی آفلاین";
+    [Parameter] public bool IsPrimaryScenario { get; set; } = true;
+    [Parameter] public bool RepeatFoundationPractice { get; set; }
+    [Parameter] public Func<int, int, string> GetScoreStatusText { get; set; } = static (score, flags) => score >= 80 && flags == 0 ? "✓ قبول" : "نیازمند مرور";
+    [Parameter] public EventCallback OnSubmitOffline { get; set; }
+}

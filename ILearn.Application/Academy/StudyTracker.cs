@@ -50,7 +50,7 @@ public static class StudyTracker
 
     public static bool CanAwardExtra(StudyProgress progress, StudyPlanner planner, DateOnly today, DateTimeOffset now) =>
         progress.Settings is not null &&
-        (StudyPlanner.Budget(progress, today) <= 0 || DayStatus(progress, planner, today, today, now).IsCompleted);
+        (StudyScheduleSettings.Budget(progress, today) <= 0 || DayStatus(progress, planner, today, today, now).IsCompleted);
 
     public static void SyncDayCompletion(StudyProgress progress, StudyPlanner planner, DateOnly date, DateOnly today, DateTimeOffset now)
     {
@@ -60,7 +60,7 @@ public static class StudyTracker
             planner.SyncDayPlan(progress, date);
             return;
         }
-        StudyPlanner.Day(progress, date).Completed = DayStatus(progress, planner, date, today, now).IsCompleted;
+        StudyScheduleSettings.Day(progress, date).Completed = DayStatus(progress, planner, date, today, now).IsCompleted;
     }
 
     public static StudyDayStatus DayStatus(
@@ -105,10 +105,10 @@ public static class StudyTracker
         else if (date < today)
         {
             budget = isEmergency
-                ? (day!.EmergencyMinutes ?? StudyPlanner.EffectiveEmergencyMinutes(progress.Settings))
+                ? (day!.EmergencyMinutes ?? StudyScheduleSettings.EffectiveEmergencyMinutes(progress.Settings))
                 : day is not null
                     ? day.PlannedMinutes
-                    : StudyPlanner.Budget(progress, date);
+                    : StudyScheduleSettings.Budget(progress, date);
 
             var completedKeys = progress.Topics
                 .SelectMany(pair =>
@@ -116,15 +116,7 @@ public static class StudyTracker
                     var topic = planner.Find(pair.Key);
                     return pair.Value.Sessions
                         .Where(s => s.Date == date && s.Completed)
-                        .Select(s =>
-                        {
-                            var resume = s.Stage == StudyStage.Lesson
-                                ? (s.LessonResumeIndex ?? (topic is not null
-                                    ? topic.Source.GetSessionResumeIndex(Math.Clamp(s.LessonPosition, 0, topic.Source.Sessions.Length - 1))
-                                    : s.LessonPosition))
-                                : 0;
-                            return StudyTask.ProgressKey(pair.Key, s.Stage, resume);
-                        });
+                        .Select(s => PrerequisiteGraph.SessionProgressKey(pair.Key, topic, s));
                 })
                 .ToHashSet(StringComparer.Ordinal);
 
@@ -152,7 +144,7 @@ public static class StudyTracker
         }
         else
         {
-            budget = StudyPlanner.Budget(progress, date);
+            budget = StudyScheduleSettings.Budget(progress, date);
             isCompleted = false;
         }
 
@@ -280,7 +272,7 @@ public static class StudyTracker
         DateTimeOffset now,
         StudyExtraRecord record)
     {
-        var day = StudyPlanner.Day(progress, today);
+        var day = StudyScheduleSettings.Day(progress, today);
         if (day.ExtraPractices.Any(existing => string.Equals(existing.Key, record.Key, StringComparison.Ordinal)))
             return new(false, 0, day.ExtraPractices.Count, null, "");
 

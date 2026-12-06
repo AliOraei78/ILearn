@@ -64,32 +64,32 @@ const publish = path.resolve(process.env.ILEARN_QA_WEB_ROOT || 'artifacts/curric
         await click('تازه‌کارم · شروع مستقیم از ابتدا (بدون آزمون)');
         await expect.poll(() => sql(`SELECT p.data->'Study'->'Settings'->>'DailyMinutes' FROM progress p JOIN profiles a ON a.id = p.profile_id WHERE a.email = '${email}'`)).toBe('15');
 
-        await page.goto(base + '/study?section=paths&unit=R001');
-        await page.getByRole('button', { name: /^شروع رسمی/ }).click();
+        await page.goto(base + '/study?section=paths&unit=CSJ00');
+        await page.getByRole('button', { name: /^(?:شروع درس|شروع رسمی)/ }).click();
         const practice = page.locator('details.study-question').filter({ hasText: 'تمرین کوتاه' });
         await practice.locator('summary').first().click();
         await expect(practice.getByText('پاسخ و معیار بررسی', { exact: true })).toHaveCount(0);
-        await practice.locator('textarea').fill('پوشه MusicLab ساخته شد.');
+        await practice.locator('textarea').fill('برنامه بدون خطا اجرا شد.');
         await practice.getByRole('button', { name: 'ذخیره و دیدن پاسخ مرجع' }).click();
         await expect(practice.getByText('پاسخ و معیار بررسی', { exact: true })).toBeVisible();
-        await expect.poll(() => sql(`SELECT p.data->'Study'->'Topics'->'R001'->'GuidedResponses'->'section-practice/0'->>'Checked'
+        await expect.poll(() => sql(`SELECT p.data->'Study'->'Topics'->'CSJ00'->'GuidedResponses'->'section-practice/0'->>'Checked'
             FROM progress p JOIN profiles a ON a.id = p.profile_id WHERE a.email = '${email}'`)).toBe('true');
         await click('بازگشت / ذخیره و ادامه در زمان دیگر');
-        await page.goto(base + '/interview?question=C053-02');
-        await expect(page).toHaveURL(/\/study$/);
-        await page.goto(base + '/code-room');
-        await expect(page).toHaveURL(/\/study$/);
+        for (const removed of ['/interview?question=C053-02', '/code-room', '/lobby?lesson=CSJ00&view=intro']) {
+            const resp = await page.goto(base + removed);
+            assert.equal(resp?.status(), 404, `Expected 404 for removed route ${removed}`);
+            await expect(page.locator('a[href="/study"]')).toBeVisible();
+        }
 
-        const old = '/lobby?lesson=R001&view=intro&session=1';
-        await page.goto(base + old);
-        await expect(page).toHaveURL(/\/study\?section=lesson&unit=R001&session=0$/);
-        const sessionTitle = page.locator('[aria-labelledby="chapter-preview-title"] h3').first();
-        const original = sql("SELECT title FROM curriculum_sessions WHERE chapter_id = 'R001' AND resume_index = 0");
+        await page.goto(base + '/study?section=lesson&unit=CSJ00&session=0');
+        await expect(page).toHaveURL(/\/study\?section=lesson&unit=CSJ00&session=0$/);
+        const sessionTitle = page.locator('[aria-labelledby="chapter-preview-title"] .lesson-reading h3').first();
+        const original = sql("SELECT title FROM curriculum_sessions WHERE chapter_id = 'CSJ00' AND resume_index = 0");
         await expect(sessionTitle).toHaveText(original);
-        await expect(page.getByText(/ابزار ساخت و اجرای پروژه هم از مجموعه‌ای/)).toBeVisible();
+        await expect(page.getByText(/مجموعه‌ای از دستورهاست/)).toBeVisible();
         const changed = 'بازخوانی جلسه از PostgreSQL';
         assert.ok(original && original !== changed);
-        sql(`UPDATE curriculum_sessions SET title = '${changed}' WHERE chapter_id = 'R001' AND resume_index = 0;`);
+        sql(`UPDATE curriculum_sessions SET title = '${changed}' WHERE chapter_id = 'CSJ00' AND resume_index = 0;`);
         try {
             await expect.poll(async () => {
                 await page.reload();
@@ -97,10 +97,10 @@ const publish = path.resolve(process.env.ILEARN_QA_WEB_ROOT || 'artifacts/curric
                 return (await sessionTitle.textContent())?.trim();
             }, { timeout: 45000, intervals: [2000] }).toBe(changed);
         } finally {
-            sql(`UPDATE curriculum_sessions SET title = '${original.replaceAll("'", "''")}' WHERE chapter_id = 'R001' AND resume_index = 0;`);
+            sql(`UPDATE curriculum_sessions SET title = '${original.replaceAll("'", "''")}' WHERE chapter_id = 'CSJ00' AND resume_index = 0;`);
         }
         assert.deepEqual(errors, []);
-        console.log('PASS PostgreSQL-backed session, archived route redirects, saved plan, and live refresh after a database edit');
+        console.log('PASS PostgreSQL-backed session, removed route 404/NotFound, saved plan, and live refresh after a database edit');
     } catch (error) {
         console.error(output);
         throw error;

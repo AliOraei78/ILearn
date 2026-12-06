@@ -82,7 +82,7 @@ const record = name => { checks.push(name); console.log('PASS ' + name); };
         record('External HTTPS navigation requires native confirmation and never replaces the local WebView');
         const backup = JSON.parse(fs.readFileSync(process.env.ILEARN_ANDROID_BACKUP || path.resolve(__dirname, '../../artifacts/android-backup.json'), 'utf8'));
         assert.ok(!JSON.stringify(backup).includes('sk-or-'));
-        const invalid = structuredClone(backup); invalid.Progress.Entries = null;
+        const invalid = structuredClone(backup); invalid.Progress.Study = null;
         const before = await page.evaluate(() => ilearnOffline.read('progress'));
         assert.equal(await page.evaluate(async json => { try { await ilearnOffline.restoreBackup(json); return false; } catch { return true; } }, JSON.stringify(invalid)), true);
         assert.equal(await page.evaluate(() => ilearnOffline.read('progress')), before);

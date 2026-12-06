@@ -9,8 +9,7 @@ static class AcademyReader
     internal sealed record AcademyData(
         IReadOnlyList<Course> Courses,
         IReadOnlyList<Lesson> Lessons,
-        IReadOnlyDictionary<string, StudyQuestion[][]> Assessments,
-        IReadOnlyDictionary<string, int> RetiredXp);
+        IReadOnlyDictionary<string, StudyQuestion[][]> Assessments);
 
     public static async Task<AcademyData> ReadAsync(
         NpgsqlConnection connection,
@@ -24,8 +23,7 @@ static class AcademyReader
             Id: r.GetString(0),
             Title: r.GetString(1),
             DisplayTitle: r.GetString(2),
-            Summary: r.GetString(3),
-            Track: r.GetString(4)), ct);
+            Summary: r.GetString(3)), ct);
 
         var placementRows = (await ReadNext(rows, r => (
             CourseId: r.GetString(0),
@@ -44,7 +42,7 @@ static class AcademyReader
             .Select(c =>
             {
                 var placements = placementRows[c.Id].ToArray();
-                return new Course(c.Id, c.Title, c.DisplayTitle, c.Summary, c.Track, placements.Length > 0 ? placements : null);
+                return new Course(c.Id, c.Title, c.DisplayTitle, c.Summary, placements.Length > 0 ? placements : null);
             })
             .ToArray();
 
@@ -112,9 +110,6 @@ static class AcademyReader
                     .ToArray(),
                 StringComparer.Ordinal);
 
-        var retired = await ReadNext(rows, r => (Key: r.GetString(0), Xp: r.GetInt32(1)), ct);
-        var retiredDict = retired.ToDictionary(r => r.Key, r => r.Xp, StringComparer.Ordinal);
-
         var jobReadyRows = (await ReadNext(rows, r => (
             ChapterId: r.GetString(0),
             IsPrimer: r.GetBoolean(1),
@@ -171,8 +166,7 @@ static class AcademyReader
         return new AcademyData(
             courses,
             chapters,
-            new ReadOnlyDictionary<string, StudyQuestion[][]>(assessments),
-            new ReadOnlyDictionary<string, int>(retiredDict));
+            new ReadOnlyDictionary<string, StudyQuestion[][]>(assessments));
     }
 
     static Activity MapActivity(NpgsqlDataReader row, ILookup<(string, string), ((string, string) Key, string Path, string Content)> files)
@@ -198,13 +192,12 @@ static class AcademyReader
             Answers = row.GetFieldValue<string[]>(11),
             AcceptedAnswers = row.GetFieldValue<string[]>(12),
             RubricCriteria = row.GetFieldValue<string[]>(13),
-            CodeRoomTemplate = NullableString(row, 14),
-            Placeholder = NullableString(row, 15),
-            Explanation = row.GetString(16),
-            Hint = row.GetString(17),
-            Solution = row.GetString(18),
-            SolutionCode = row.GetString(19),
-            Multiple = row.GetBoolean(20),
+            Placeholder = NullableString(row, 14),
+            Explanation = row.GetString(15),
+            Hint = row.GetString(16),
+            Solution = row.GetString(17),
+            SolutionCode = row.GetString(18),
+            Multiple = row.GetBoolean(19),
             ReferenceFiles = refFiles
         };
     }
@@ -221,7 +214,7 @@ static class AcademyReader
     };
 
     const string SelectSql = """
-        SELECT id, title, display_title, summary, track FROM curriculum_courses ORDER BY sort_order;
+        SELECT id, title, display_title, summary FROM curriculum_courses ORDER BY sort_order;
         SELECT course_id, skill, prompt, code, options, option_hints, answer_index, feedback, recommended_topic_id
           FROM curriculum_course_placements
          ORDER BY course_id, sort_order;
@@ -237,7 +230,7 @@ static class AcademyReader
          ORDER BY chapter_id, activity_id, sort_order;
         SELECT chapter_id, id, content_version, kind, title, prompt, code, answer_format,
                options, option_hints, rows, answers, accepted_answers, rubric_criteria,
-               code_room_template, placeholder, explanation, hint, solution, solution_code, multiple
+               placeholder, explanation, hint, solution, solution_code, multiple
           FROM curriculum_activities
          ORDER BY chapter_id, sort_order;
         SELECT chapter_id, resume_index, activity_id
@@ -251,7 +244,6 @@ static class AcademyReader
                kind, code, accepted_answers, option_hints, placeholder
           FROM curriculum_assessment_questions
          ORDER BY chapter_id, variant_order, question_order;
-        SELECT activity_key, xp FROM curriculum_retired_xp ORDER BY activity_key;
         SELECT chapter_id, is_foundation_primer, problem_solved, when_not_to_use, essential_prereqs_note,
                review_deep_summary, red_flags, project_checklist,
                interview_scenario_title, interview_main_question, interview_code, interview_model_answer, interview_follow_ups

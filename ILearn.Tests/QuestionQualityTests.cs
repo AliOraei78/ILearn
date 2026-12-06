@@ -68,24 +68,9 @@ public sealed partial class QuestionQualityTests
                 var exercise = practice.AsExercise(lesson.GetSessionResumeIndex(s), lesson.Subject);
                 if (string.IsNullOrWhiteSpace(exercise.Placeholder) || exercise.Placeholder.Trim().Length < 10)
                     failures.Add($"Practice {lesson.Id}#{s} produced empty/short placeholder.");
-                if (lesson.Subject == Lesson.RestApiSubject &&
+                if (lesson.Subject == Lesson.RestApiCoreSubject &&
                     exercise.Placeholder!.Contains("SQL", StringComparison.OrdinalIgnoreCase))
                     failures.Add($"REST API practice {lesson.Id}#{s} received misleading SQL placeholder: {exercise.Placeholder}");
-            }
-        }
-
-        foreach (var cr in pack.CodeRoomSamples)
-        {
-            if (string.IsNullOrWhiteSpace(cr.Activity.Placeholder) || cr.Activity.Placeholder.Trim().Length < 10)
-                failures.Add($"CodeRoom {cr.Subject}/{cr.Activity.Id} has missing/short placeholder.");
-        }
-
-        foreach (var bank in pack.Interviews)
-        {
-            foreach (var iq in bank.Questions)
-            {
-                if (string.IsNullOrWhiteSpace(iq.Activity.Placeholder) || iq.Activity.Placeholder.Trim().Length < 10)
-                    failures.Add($"Interview {bank.Id}/{iq.Activity.Id} has missing/short placeholder.");
             }
         }
 
@@ -252,16 +237,6 @@ public sealed partial class QuestionQualityTests
             }
         }
 
-        foreach (var cr in pack.CodeRoomSamples)
-        {
-            if (DiagnosisSpoilerRegex().IsMatch(cr.Activity.Title ?? "") ||
-                DiagnosisSpoilerRegex().IsMatch(cr.Activity.Prompt ?? "") ||
-                DiagnosisSpoilerRegex().IsMatch(cr.Activity.Placeholder ?? ""))
-            {
-                failures.Add($"CodeRoom {cr.Subject}/{cr.Activity.Id} contains diagnosis/fix spoiler.");
-            }
-        }
-
         Assert.True(failures.Count == 0, $"Diagnosis/fix leak failures ({failures.Count}):\n" + string.Join("\n", failures.Take(30)));
     }
 
@@ -398,13 +373,6 @@ public sealed partial class QuestionQualityTests
             }
         }
 
-        foreach (var cr in pack.CodeRoomSamples)
-        {
-            var prompt = cr.Activity.Prompt ?? "";
-            if (UnclosedParenBeforeCommaRegex().IsMatch(prompt))
-                failures.Add($"CodeRoom {cr.Subject}/{cr.Activity.Id} has unclosed parenthesis in prompt.");
-        }
-
         var lessonOrder = pack.Lessons.Select((l, idx) => (l.Id, idx)).ToDictionary(x => x.Id, x => x.idx, StringComparer.Ordinal);
         foreach (var lesson in pack.Lessons)
         {
@@ -428,16 +396,6 @@ public sealed partial class QuestionQualityTests
                     if (lessonOrder.TryGetValue(m.Value, out var refIdx) && refIdx > lessonOrder[lesson.Id])
                         failures.Add($"Practice {lesson.Id}#{s} has forward reference to future lesson {m.Value}.");
                 }
-            }
-        }
-
-        foreach (var bank in pack.Interviews)
-        {
-            foreach (var iq in bank.Questions)
-            {
-                var prompt = iq.Activity.Prompt ?? "";
-                if (IsBareYesNoPrompt(prompt))
-                    failures.Add($"Interview {bank.Id}/{iq.Activity.Id} is a bare yes/no prompt: {prompt}");
             }
         }
 
@@ -477,25 +435,20 @@ public sealed partial class QuestionQualityTests
     }
 
     [Fact]
-    public void CurriculumInventoryCoversAllEightThousandThreeHundredThreeItems()
+    public void CurriculumInventoryCoversAllPureCoreLearningItems()
     {
         var pack = Pack.Value;
-        var referenceCourseIds = pack.Courses.Where(c => !c.IsCore).Select(c => c.Id).ToHashSet(StringComparer.Ordinal);
-        var referenceLessons = pack.Lessons.Where(l => referenceCourseIds.Contains(l.Subject)).ToArray();
-        var assessments = referenceLessons.Sum(l => pack.StudyAssessments[l.Id].Sum(v => v.Length));
-        var activities = referenceLessons.Sum(l => l.Activities.Count);
-        var practices = referenceLessons.Sum(l => l.Sessions.Count(s => s.Practice is not null));
-        var codeRoom = pack.CodeRoomSamples.Count;
-        var interviews = pack.Interviews.Sum(b => b.Questions.Count);
+        var assessments = pack.StudyAssessments.Values.Sum(v => v.Sum(q => q.Length));
+        var sessions = pack.Lessons.Sum(l => l.Sessions.Length);
+        var interviews = pack.Lessons.Sum(l => l.JobReady?.AllInterviews.Count ?? 0);
+        var placements = pack.Courses.Sum(c => c.PlacementQuestions?.Length ?? 0);
 
-        Assert.Equal(12, referenceCourseIds.Count);
-        Assert.Equal(433, referenceLessons.Length);
-        Assert.Equal(4750, assessments);
-        Assert.Equal(1588, activities);
-        Assert.Equal(1168, practices);
-        Assert.Equal(101, codeRoom);
-        Assert.Equal(696, interviews);
-        Assert.Equal(8303, assessments + activities + practices + codeRoom + interviews);
+        Assert.Equal(2, pack.Courses.Count);
+        Assert.Equal(50, pack.Lessons.Count);
+        Assert.Equal(119, sessions);
+        Assert.Equal(130, interviews);
+        Assert.Equal(24, placements);
+        Assert.Equal(500, assessments);
     }
 
     [Fact]
@@ -505,24 +458,10 @@ public sealed partial class QuestionQualityTests
         string[] expectedCourseOrder =
         [
             Lesson.CSharpCoreSubject,
-            Lesson.CSharpSubject,
-            Lesson.GitSubject,
-            Lesson.SqlSubject,
-            Lesson.RestApiSubject,
-            Lesson.PostgreSqlSubject,
-            Lesson.SqlServerSubject,
-            Lesson.EfCoreSubject,
-            Lesson.DapperSubject,
-            Lesson.DockerSubject,
-            Lesson.AuthSecuritySubject,
-            Lesson.DiTestingTddSubject,
-            Lesson.ArchitecturePatternsSubject,
+            Lesson.RestApiCoreSubject
         ];
-        string[] referenceCourseOrder = expectedCourseOrder.Where(c => c != Lesson.CSharpCoreSubject).ToArray();
 
         Assert.Equal(expectedCourseOrder, pack.Courses.Select(c => c.Id).ToArray());
-        Assert.Equal([.. referenceCourseOrder, "redis"], pack.CodeSubjects.Select(s => s.Id).ToArray());
-        Assert.Equal(referenceCourseOrder, pack.Interviews.Select(i => i.Id).ToArray());
 
         var lessonCourseBlocks = new List<string>();
         foreach (var lesson in pack.Lessons)
@@ -548,18 +487,7 @@ public sealed partial class QuestionQualityTests
         var expectedCapstones = new Dictionary<string, string>(StringComparer.Ordinal)
         {
             [Lesson.CSharpCoreSubject] = "CSJ24",
-            [Lesson.CSharpSubject] = "R123",
-            [Lesson.GitSubject] = "GIT20",
-            [Lesson.SqlSubject] = "SQL036",
-            [Lesson.RestApiSubject] = "API042",
-            [Lesson.PostgreSqlSubject] = "PG27",
-            [Lesson.SqlServerSubject] = "TSQL30",
-            [Lesson.EfCoreSubject] = "EF30",
-            [Lesson.DapperSubject] = "DAP18",
-            [Lesson.DockerSubject] = "DOC20",
-            [Lesson.AuthSecuritySubject] = "AUTH22",
-            [Lesson.DiTestingTddSubject] = "TST20",
-            [Lesson.ArchitecturePatternsSubject] = "ARC20",
+            [Lesson.RestApiCoreSubject] = "RAJ24",
         };
 
         foreach (var courseId in expectedCourseOrder)
@@ -593,38 +521,6 @@ public sealed partial class QuestionQualityTests
                             Assert.False(string.IsNullOrWhiteSpace(q.OptionHints[i]), $"Missing OptionHint in {lessonId}: {q.Skill}");
                     }
                 }
-            }
-        }
-    }
-
-    [Fact]
-    public void InterviewCategoriesAreConsolidatedWithoutSingletons()
-    {
-        var pack = Pack.Value;
-        foreach (var bank in pack.Interviews)
-        {
-            var groups = bank.Questions.GroupBy(q => q.Category, StringComparer.Ordinal).ToArray();
-            var ratio = (double)groups.Length / bank.Questions.Count;
-            Assert.True(ratio <= 0.35, $"Interview bank '{bank.Id}' has too many fragmented categories ({groups.Length}/{bank.Questions.Count}).");
-            Assert.All(groups, g => Assert.True(g.Count() >= 2, $"Singleton interview category '{g.Key}' in '{bank.Id}'."));
-        }
-    }
-
-    [Fact]
-    public void CodeRoomExercisesForActiveCoursesReferenceValidLessons()
-    {
-        var pack = Pack.Value;
-        var subjectsById = pack.CodeSubjects.ToDictionary(s => s.Id, StringComparer.Ordinal);
-        var lessonCourseById = pack.Lessons.ToDictionary(l => l.Id, l => l.Subject, StringComparer.Ordinal);
-
-        Assert.True(pack.CodeSubjects.Count >= 13);
-        foreach (var cr in pack.CodeRoomSamples)
-        {
-            Assert.True(subjectsById.TryGetValue(cr.Subject, out var subject), $"Unknown CodeSubject '{cr.Subject}'.");
-            if (subject!.CourseId is { } activeCourse)
-            {
-                Assert.True(lessonCourseById.TryGetValue(cr.LessonId, out var lessonCourse) && lessonCourse == activeCourse,
-                    $"CodeRoom sample '{cr.Activity.Id}' references invalid LessonId '{cr.LessonId}' for active course '{activeCourse}'.");
             }
         }
     }
@@ -671,200 +567,15 @@ public sealed partial class QuestionQualityTests
     }
 
     [Fact]
-    public void EveryCourseIncludesMultiFileWorkshops()
-    {
-        var pack = Pack.Value;
-        foreach (var course in pack.Courses)
-        {
-            var multiFileCount = pack.Lessons
-                .Where(l => l.Subject == course.Id)
-                .SelectMany(l => l.Activities)
-                .Count(a => a.Kind == "workshop" && a.ReferenceFiles is { Count: > 0 });
-            Assert.True(multiFileCount >= 4, $"Course '{course.Id}' has only {multiFileCount} multi-file workshops.");
-        }
-    }
-
-    [Fact]
-    public void CriticalAuditedItemsGradeAccurately()
+    public void CriticalCoreAssessmentsGradeAccurately()
     {
         var pack = Pack.Value;
 
-        var sql003Repair = pack.Lessons.Single(l => l.Id == "SQL003").Activities.Single(a => a.Id == "guided-challenge-2");
-        Assert.Equal("sql", sql003Repair.AnswerFormat);
-        Assert.True(ActivityEvaluation.Check(sql003Repair, new("select name\nfrom titles\nwhere (category = 'Fiction' or category = 'History') and pages >= 200;", [], true)));
-
-        var sql027BugLine = pack.StudyAssessments["SQL027"][2][1];
-        Assert.True(AssessmentGrader.Matches(sql027BugLine, "3", Lesson.SqlSubject));
-        Assert.False(AssessmentGrader.Matches(sql027BugLine, "2", Lesson.SqlSubject));
-
-        var api012Case = pack.StudyAssessments["API012"][2][1];
-        Assert.Equal("choice", api012Case.EffectiveKind);
-        Assert.True(AssessmentGrader.Matches(api012Case, "0", Lesson.RestApiSubject));
-        Assert.False(AssessmentGrader.Matches(api012Case, "1", Lesson.RestApiSubject));
-
-        var r006Observe = pack.Lessons.Single(l => l.Id == "R006").Activities.Single(a => a.Id == "observe");
-        Assert.DoesNotContain("در شرط اول", r006Observe.Solution, StringComparison.Ordinal);
-        Assert.Contains("شرط سوم", r006Observe.Solution, StringComparison.Ordinal);
-
-        var api042Bug = pack.StudyAssessments["API042"][3][0];
-        Assert.DoesNotContain("مسیر خروجی اشتباهی", api042Bug.Prompt, StringComparison.Ordinal);
-
-        var cr24 = pack.CodeRoomSamples.Single(c => c.Activity.Id == "pg-complete-recursive-cycle");
-        Assert.Contains("ANY(w.path)", cr24.Preparation, StringComparison.Ordinal);
-        Assert.DoesNotContain("ANY(t.path)", cr24.Preparation, StringComparison.Ordinal);
-
-        var tsql09Repair = pack.Lessons.Single(l => l.Id == "TSQL09").Activities.Single(a => a.Id == "guided-challenge-2");
-        Assert.Equal("sql", tsql09Repair.AnswerFormat);
-        Assert.True(ActivityEvaluation.Check(tsql09Repair, new(
-            "select id, name, pages from library.titles where pages > @last_pages or (pages = @last_pages and id > @last_id) order by pages asc, id asc offset 0 rows fetch next 2 rows only;",
-            [], true)));
-
-        var tsql17Fix = pack.StudyAssessments["TSQL17"][2][1];
-        Assert.True(AssessmentGrader.Matches(tsql17Fix, "declare @q nvarchar(200) = N'SELECT COUNT(*) FROM library.titles;'; exec sys.sp_executesql @q;", Lesson.SqlServerSubject));
-
-        var tsqlCr = pack.CodeRoomSamples.Single(c => c.Activity.Id == "tsql-repair-multirow-trigger");
-        Assert.Equal(Lesson.SqlServerSubject, tsqlCr.Subject);
-        Assert.Equal("TSQL21", tsqlCr.LessonId);
-        Assert.Equal("TSQL08", pack.CodeRoomSamples.Single(c => c.Activity.Id == "tsql-complete-trusted-constraint").LessonId);
-        Assert.Equal("TSQL14", pack.CodeRoomSamples.Single(c => c.Activity.Id == "tsql-optimize-window-rows-frame").LessonId);
-
-        var ef15Blank = pack.StudyAssessments["EF15"][1][0];
-        Assert.True(AssessmentGrader.Matches(ef15Blank, "IgnoreQueryFilters", Lesson.EfCoreSubject));
-        Assert.False(AssessmentGrader.Matches(ef15Blank, "ignorequeryfilters", Lesson.EfCoreSubject));
-
-        var ef14Blank = pack.StudyAssessments["EF14"][0][0];
-        Assert.True(AssessmentGrader.Matches(ef14Blank, "LeftJoin", Lesson.EfCoreSubject));
-
-        var efCr = pack.CodeRoomSamples.Single(c => c.Activity.Id == "ef-repair-n-plus-one-report");
-        Assert.Equal(Lesson.EfCoreSubject, efCr.Subject);
-        Assert.Equal("EF13", efCr.LessonId);
-        Assert.Equal("EF15", pack.CodeRoomSamples.Single(c => c.Activity.Id == "ef-complete-named-query-filters").LessonId);
-
-        var dap04Blank = pack.StudyAssessments["DAP04"][1][0];
-        Assert.True(AssessmentGrader.Matches(dap04Blank, "CommandDefinition", Lesson.DapperSubject));
-        Assert.False(AssessmentGrader.Matches(dap04Blank, "commanddefinition", Lesson.DapperSubject));
-
-        var dap05Blank = pack.StudyAssessments["DAP05"][0][1];
-        Assert.True(AssessmentGrader.Matches(dap05Blank, "DbString", Lesson.DapperSubject));
-
-        var dapCr = pack.CodeRoomSamples.Single(c => c.Activity.Id == "dap-repair-multimap-one-to-many");
-        Assert.Equal(Lesson.DapperSubject, dapCr.Subject);
-        Assert.Equal("DAP07", dapCr.LessonId);
-        Assert.Equal("DAP11", pack.CodeRoomSamples.Single(c => c.Activity.Id == "dap-translate-tvp-to-postgres-unnest").LessonId);
-
-        var auth06Blank = pack.StudyAssessments["AUTH06"][1][0];
-        Assert.True(AssessmentGrader.Matches(auth06Blank, "JsonWebTokenHandler", Lesson.AuthSecuritySubject));
-        Assert.False(AssessmentGrader.Matches(auth06Blank, "jsonwebtokenhandler", Lesson.AuthSecuritySubject));
-
-        var auth07Blank = pack.StudyAssessments["AUTH07"][0][1];
-        Assert.True(AssessmentGrader.Matches(auth07Blank, "MapInboundClaims", Lesson.AuthSecuritySubject));
-
-        var authCr = pack.CodeRoomSamples.Single(c => c.Activity.Id == "auth-repair-bola-loan-endpoint");
-        Assert.Equal(Lesson.AuthSecuritySubject, authCr.Subject);
-        Assert.Equal("AUTH13", authCr.LessonId);
-        Assert.Equal("AUTH16", pack.CodeRoomSamples.Single(c => c.Activity.Id == "auth-implement-jti-logout-revocation").LessonId);
-
-        var doc05Blank = pack.StudyAssessments["DOC05"][1][0];
-        Assert.True(AssessmentGrader.Matches(doc05Blank, "APP_UID", Lesson.DockerSubject));
-        Assert.False(AssessmentGrader.Matches(doc05Blank, "app_uid", Lesson.DockerSubject));
-
-        var doc12Blank = pack.StudyAssessments["DOC12"][0][1];
-        Assert.True(AssessmentGrader.Matches(doc12Blank, "service_healthy", Lesson.DockerSubject));
-
-        var docCr = pack.CodeRoomSamples.Single(c => c.Activity.Id == "doc-repair-dockerfile-layer-root");
-        Assert.Equal(Lesson.DockerSubject, docCr.Subject);
-        Assert.Equal("DOC05", docCr.LessonId);
-        Assert.Equal("DOC12", pack.CodeRoomSamples.Single(c => c.Activity.Id == "doc-complete-compose-hardening-init").LessonId);
-
-        var tst02Blank = pack.StudyAssessments["TST02"][1][0];
-        Assert.True(AssessmentGrader.Matches(tst02Blank, "CreateAsyncScope", Lesson.DiTestingTddSubject));
-        Assert.False(AssessmentGrader.Matches(tst02Blank, "createasyncscope", Lesson.DiTestingTddSubject));
-
-        var tst09Blank = pack.StudyAssessments["TST09"][0][1];
-        Assert.True(AssessmentGrader.Matches(tst09Blank, "ConfigureTestServices", Lesson.DiTestingTddSubject));
-        Assert.False(AssessmentGrader.Matches(tst09Blank, "configuretestservices", Lesson.DiTestingTddSubject));
-
-        var tstCr = pack.CodeRoomSamples.Single(c => c.Activity.Id == "tst-repair-captive-dependency-worker");
-        Assert.Equal(Lesson.DiTestingTddSubject, tstCr.Subject);
-        Assert.Equal("TST02", tstCr.LessonId);
-        Assert.Equal("TST16", pack.CodeRoomSamples.Single(c => c.Activity.Id == "tst-implement-tdd-loan-fine-engine").LessonId);
-
-        var arc07Blank = pack.StudyAssessments["ARC07"][1][0];
-        Assert.True(AssessmentGrader.Matches(arc07Blank, "Decorate", Lesson.ArchitecturePatternsSubject));
-        Assert.False(AssessmentGrader.Matches(arc07Blank, "decorate", Lesson.ArchitecturePatternsSubject));
-
-        var arc16Blank = pack.StudyAssessments["ARC16"][0][1];
-        Assert.True(AssessmentGrader.Matches(arc16Blank, "GetReferencedAssemblies", Lesson.ArchitecturePatternsSubject));
-        Assert.False(AssessmentGrader.Matches(arc16Blank, "getreferencedassemblies", Lesson.ArchitecturePatternsSubject));
-
-        var arcCr = pack.CodeRoomSamples.Single(c => c.Activity.Id == "arc-repair-domain-leaks-efcore");
-        Assert.Equal(Lesson.ArchitecturePatternsSubject, arcCr.Subject);
-        Assert.Equal("ARC03", arcCr.LessonId);
-        Assert.Equal("ARC08", pack.CodeRoomSamples.Single(c => c.Activity.Id == "arc-implement-reservation-state-machine").LessonId);
-
-        var git09Blank = pack.StudyAssessments["GIT09"][1][0];
-        Assert.True(AssessmentGrader.Matches(git09Blank, "--force-with-lease", Lesson.GitSubject));
-        Assert.False(AssessmentGrader.Matches(git09Blank, "--FORCE-WITH-LEASE", Lesson.GitSubject));
-
-        var git17Blank = pack.StudyAssessments["GIT17"][0][1];
-        Assert.True(AssessmentGrader.Matches(git17Blank, "--cached", Lesson.GitSubject));
-        Assert.False(AssessmentGrader.Matches(git17Blank, "--CACHED", Lesson.GitSubject));
-
-        var gitCr = pack.CodeRoomSamples.Single(c => c.Activity.Id == "git-repair-tracked-env-secret-gitignore");
-        Assert.Equal(Lesson.GitSubject, gitCr.Subject);
-        Assert.Equal("GIT17", gitCr.LessonId);
-        Assert.Equal("GIT16", pack.CodeRoomSamples.Single(c => c.Activity.Id == "git-implement-bisect-dotnet-regression").LessonId);
-
-        Assert.All(pack.CodeRoomSamples, cr =>
-        {
-            Assert.DoesNotMatch(ColloquialStemRegex(), cr.Activity.Prompt ?? "");
-            Assert.DoesNotMatch(ColloquialStemRegex(), cr.Preparation ?? "");
-        });
-        Assert.All(pack.Interviews, bank =>
-        {
-            Assert.DoesNotMatch(ColloquialStemRegex(), bank.SelectionNote ?? "");
-            Assert.All(bank.Questions, iq => Assert.DoesNotMatch(ColloquialStemRegex(), iq.Activity.Prompt ?? ""));
-        });
-
-        var r002Fix = pack.StudyAssessments["R002"][4][0];
-        Assert.DoesNotContain("نوع گیومه", r002Fix.Prompt, StringComparison.Ordinal);
-        Assert.DoesNotContain("علامت پایان", r002Fix.Prompt, StringComparison.Ordinal);
-        Assert.True(AssessmentGrader.Matches(r002Fix, "Console.WriteLine(\"فایل\");", Lesson.CSharpSubject));
-
-        var r002Bug = pack.StudyAssessments["R002"][0][0];
-        Assert.DoesNotContain("سمی‌کالن پایانی ندارد", r002Bug.Prompt, StringComparison.Ordinal);
-        Assert.True(AssessmentGrader.Matches(r002Bug, "2", Lesson.CSharpSubject));
-        Assert.False(AssessmentGrader.Matches(r002Bug, "1", Lesson.CSharpSubject));
-
-        var r005Bug = pack.StudyAssessments["R005"][0][1];
-        Assert.DoesNotContain("دور می‌ریزد", r005Bug.Prompt, StringComparison.Ordinal);
-        Assert.True(AssessmentGrader.Matches(r005Bug, "2", Lesson.CSharpSubject));
-
-        var tsql12Fix = pack.StudyAssessments["TSQL12"][4][0];
-        Assert.DoesNotContain("HOLDLOCK", tsql12Fix.Prompt, StringComparison.OrdinalIgnoreCase);
-        Assert.DoesNotContain("UPDLOCK", tsql12Fix.Placeholder ?? "", StringComparison.OrdinalIgnoreCase);
-        Assert.True(AssessmentGrader.Matches(tsql12Fix, tsql12Fix.Answer, Lesson.SqlServerSubject));
-
-        var tsql28Fix = pack.StudyAssessments["TSQL28"][3][0];
-        Assert.True(AssessmentGrader.Matches(tsql28Fix, "EXECUTE AS USER = 'demo_reader';\nREVERT;", Lesson.SqlServerSubject));
-        Assert.True(AssessmentGrader.Matches(tsql28Fix, "REVERT;", Lesson.SqlServerSubject));
-
-        var tsql30Fix = pack.StudyAssessments["TSQL30"][3][1];
-        Assert.DoesNotContain("LEFT JOIN", tsql30Fix.Prompt, StringComparison.OrdinalIgnoreCase);
-        Assert.DoesNotContain("LEFT JOIN", tsql30Fix.Placeholder ?? "", StringComparison.OrdinalIgnoreCase);
-        Assert.True(AssessmentGrader.Matches(tsql30Fix, tsql30Fix.Answer, Lesson.SqlServerSubject));
-
-        var api015Repair = pack.Lessons.Single(l => l.Id == "API015").Activities.Single(a => a.Id == "guided-repair");
-        Assert.DoesNotContain("bookId", api015Repair.Prompt, StringComparison.Ordinal);
-        Assert.True(ActivityEvaluation.Check(api015Repair, new(api015Repair.SolutionCode, [], true)));
-
-        var r002Workshop = pack.Lessons.Single(l => l.Id == "R002").Activities.Single(a => a.Id == "workshop-02");
-        Assert.DoesNotContain("آکولاد", r002Workshop.Title, StringComparison.Ordinal);
-        Assert.True(ActivityEvaluation.Check(r002Workshop, new("}", [], true)));
-
-        var hashsetCr = pack.CodeRoomSamples.Single(c => c.Activity.Id == "cs-optimize-hashset-lookup");
-        Assert.DoesNotContain("HashSet", hashsetCr.Activity.Title, StringComparison.OrdinalIgnoreCase);
-        Assert.DoesNotContain("HashSet", hashsetCr.Activity.Prompt, StringComparison.OrdinalIgnoreCase);
+        Assert.True(AssessmentGrader.Matches(pack.StudyAssessments["CSJ01"][0][0], pack.StudyAssessments["CSJ01"][0][0].Answer, Lesson.CSharpCoreSubject));
+        Assert.True(AssessmentGrader.Matches(pack.StudyAssessments["RAJ02"][0][1], "Idempotency-Key", Lesson.RestApiCoreSubject));
+        Assert.True(AssessmentGrader.Matches(pack.StudyAssessments["RAJ10"][0][1], "If-Match", Lesson.RestApiCoreSubject));
+        Assert.True(AssessmentGrader.Matches(pack.StudyAssessments["RAJ12"][2][1], "Sunset", Lesson.RestApiCoreSubject));
+        Assert.True(AssessmentGrader.Matches(pack.StudyAssessments["RAJ01"][0][1], "get /api/tickets/90", Lesson.RestApiCoreSubject));
     }
 
     static readonly HashSet<string> AsciiNoiseTokens = new(StringComparer.OrdinalIgnoreCase)
@@ -1146,7 +857,7 @@ public sealed partial class QuestionQualityTests
     [GeneratedRegex(@"(?:چرا|دلیل|توضیح|تفاوت|چه |کدام|چگونه|مثال|مورد نقض|ورودی نقض|ایراد|نام قید|نوع خطا|مقایسه|شمارش|بگو |در پاسخ،|اگر واقعاً|بنویس)")]
     private static partial Regex ReasonOrDetailRegex();
 
-    [GeneratedRegex(@"\b(?:CSJ\d{2}|R\d{3}|GIT\d{2}|API\d{3}|SQL\d{3}|PG\d{2}|TSQL\d{2}|EF\d{2}|DAP\d{2}|AUTH\d{2}|DOC\d{2}|TST\d{2}|ARC\d{2})\b")]
+    [GeneratedRegex(@"\b(?:CSJ\d{2}|RAJ\d{2}|R\d{3}|GIT\d{2}|API\d{3}|SQL\d{3}|PG\d{2}|TSQL\d{2}|EF\d{2}|DAP\d{2}|AUTH\d{2}|DOC\d{2}|TST\d{2}|ARC\d{2})\b")]
     private static partial Regex LessonIdRegex();
 
     [GeneratedRegex(@"·\s*پوشش\s*(?:\r?\n|$)")]

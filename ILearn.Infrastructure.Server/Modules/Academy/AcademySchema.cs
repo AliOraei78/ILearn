@@ -8,17 +8,8 @@ static class AcademySchema
             sort_order integer NOT NULL UNIQUE DEFERRABLE CHECK (sort_order >= 0),
             title text NOT NULL CHECK (btrim(title) <> ''),
             display_title text NOT NULL CHECK (btrim(display_title) <> ''),
-            summary text NOT NULL,
-            track text NOT NULL DEFAULT 'reference' CHECK (track IN ('core', 'reference'))
+            summary text NOT NULL
         );
-
-        ALTER TABLE curriculum_courses ADD COLUMN IF NOT EXISTS track text NOT NULL DEFAULT 'reference';
-        DO $$
-        BEGIN
-            IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'curriculum_courses_track_check') THEN
-                ALTER TABLE curriculum_courses ADD CONSTRAINT curriculum_courses_track_check CHECK (track IN ('core', 'reference'));
-            END IF;
-        END $$;
 
         CREATE TABLE IF NOT EXISTS curriculum_course_placements (
             course_id text REFERENCES curriculum_courses(id) ON DELETE CASCADE,
@@ -102,7 +93,6 @@ static class AcademySchema
             answers text[] NOT NULL DEFAULT '{}',
             accepted_answers text[] NOT NULL DEFAULT '{}',
             rubric_criteria text[] NOT NULL DEFAULT '{}',
-            code_room_template text REFERENCES code_room_templates(id),
             placeholder text,
             explanation text NOT NULL DEFAULT '',
             hint text NOT NULL DEFAULT '',
@@ -153,11 +143,6 @@ static class AcademySchema
             PRIMARY KEY (chapter_id, variant_order, question_order)
         );
 
-        CREATE TABLE IF NOT EXISTS curriculum_retired_xp (
-            activity_key text PRIMARY KEY,
-            xp integer NOT NULL CHECK (xp > 0)
-        );
-
         CREATE TABLE IF NOT EXISTS curriculum_chapter_job_ready (
             chapter_id text PRIMARY KEY REFERENCES curriculum_chapters(id) ON DELETE CASCADE,
             is_foundation_primer boolean NOT NULL DEFAULT false,
@@ -194,26 +179,6 @@ static class AcademySchema
             red_flag_hint text NOT NULL DEFAULT '',
             PRIMARY KEY (chapter_id, scenario_order, sort_order)
         );
-
-        ALTER TABLE curriculum_chapter_interview_rubric
-            ADD COLUMN IF NOT EXISTS scenario_order integer NOT NULL DEFAULT 0 CHECK (scenario_order >= 0);
-
-        DO $$
-        DECLARE
-            pk_name text;
-            pk_cols integer;
-        BEGIN
-            SELECT c.conname, array_length(c.conkey, 1)
-              INTO pk_name, pk_cols
-              FROM pg_constraint c
-             WHERE c.conrelid = 'public.curriculum_chapter_interview_rubric'::regclass
-               AND c.contype = 'p';
-            IF pk_name IS NOT NULL AND pk_cols = 2 THEN
-                EXECUTE format('ALTER TABLE public.curriculum_chapter_interview_rubric DROP CONSTRAINT %I', pk_name);
-                ALTER TABLE public.curriculum_chapter_interview_rubric ADD PRIMARY KEY (chapter_id, scenario_order, sort_order);
-            END IF;
-        END;
-        $$;
         """;
 
     public static readonly string[] TableNames =
@@ -230,7 +195,6 @@ static class AcademySchema
         "curriculum_activities",
         "curriculum_activity_files",
         "curriculum_session_activities",
-        "curriculum_assessment_questions",
-        "curriculum_retired_xp"
+        "curriculum_assessment_questions"
     ];
 }

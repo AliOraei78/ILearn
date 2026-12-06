@@ -19,11 +19,28 @@ public sealed class PlayerRepository(NpgsqlDataSource source) : IPlayerRepositor
         });
     }
 
+    public async Task SaveProfile(Player player)
+    {
+        await StorageErrors.Run(async () =>
+        {
+            if (!PlayerPolicies.IsValidName(player.Name) || !PlayerPolicies.IsValidAvatar(player.Avatar))
+                throw new ArgumentException("نام یا کاراکتر معتبر نیست.");
+            var name = player.Name.Trim();
+            await using var command = source.CreateCommand(
+                "UPDATE profiles SET name = $1, normalized_name = $2, avatar = $3 WHERE id = $4");
+            command.Parameters.AddWithValue(name);
+            command.Parameters.AddWithValue(name.ToUpperInvariant());
+            command.Parameters.AddWithValue(player.Avatar);
+            command.Parameters.AddWithValue(player.Id);
+            await command.ExecuteNonQueryAsync();
+        });
+    }
+
     public async Task Avatar(Guid owner, string avatar)
     {
         await StorageErrors.Run(async () =>
         {
-            if (!Enumerable.Range(1, 48).Any(i => avatar == $"avatar-{i:00}"))
+            if (!PlayerPolicies.IsValidAvatar(avatar))
                 throw new ArgumentException();
             await using var command = source.CreateCommand("UPDATE profiles SET avatar = $1 WHERE id = $2");
             command.Parameters.AddWithValue(avatar);

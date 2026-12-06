@@ -14,8 +14,6 @@ public sealed record StudyTopic(
 
     public bool CanAssess(int attempts) => AssessmentVariants > 0;
 
-    public bool HasFreshAssessment(int attempts) => attempts < AssessmentVariants;
-
     public int AssessmentCycle(int attempts) =>
         AssessmentVariants > 0 && attempts >= AssessmentVariants ? attempts / AssessmentVariants : 0;
 

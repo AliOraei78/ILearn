@@ -33,11 +33,14 @@
 .DS_Store
 Thumbs.db
 ILearn.Tests
-verification
 **/*.md
 ILearn.slnx
 .tools
 artifacts
+docs
+tests
+deployment
+tools
 ILearn.Android
 ILearn.Offline
 **/*.jks

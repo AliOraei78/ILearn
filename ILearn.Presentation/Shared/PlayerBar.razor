@@ -31,7 +31,7 @@
                         aria-controls="tutor-chat-panel" aria-expanded="@(Tutor.IsOpen ? "true" : "false")"
                         @onclick="() => Tutor.Toggle(launcher)" @ref="launcher"><PixelIcon Kind="chat" /></button>
             }
-            <a class="button-link profile-link" href="@ProfileUrl"><PixelIcon />پروفایل من</a>
+            <a class="button-link profile-link" href="/profile"><PixelIcon />پروفایل من</a>
             @if (!Experience.LocalProfile)
             {
                 <form method="post" action="/auth/logout" data-enhance="false"><AntiforgeryToken /><button>خروج</button></form>
@@ -50,17 +50,6 @@
     int? previousXp;
     Guid previousPlayer;
     string reward = "";
-
-    string ProfileUrl
-    {
-        get
-        {
-            var current = new Uri(Navigation.Uri);
-            return Experience.LocalProfile && current.AbsolutePath == "/lobby" && current.Query.Length > 0
-                ? "/profile?resume=" + Uri.EscapeDataString(current.Query[1..])
-                : "/profile";
-        }
-    }
 
     protected override void OnInitialized() => Tutor.Changed += TutorChanged;
     void TutorChanged() => _ = InvokeAsync(StateHasChanged);

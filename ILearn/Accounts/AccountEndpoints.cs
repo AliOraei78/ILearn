@@ -8,7 +8,7 @@ public static class AccountEndpoints
 {
     public static string ReturnDestination(string? value) =>
         value is not null &&
-        value.Split('?', '#')[0] is "/study" or "/lobby" or "/profile" &&
+        value.Split('?', '#')[0] is "/study" or "/profile" &&
         !value.Contains('\\') &&
         !value.Any(char.IsControl)
             ? value

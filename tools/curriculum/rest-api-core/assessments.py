@@ -1,0 +1,6 @@
+from assessments_p0_p2 import ASSESSMENTS_P0_P2
+from assessments_p3_p4 import ASSESSMENTS_P3_P4
+
+ASSESSMENTS = {}
+ASSESSMENTS.update(ASSESSMENTS_P0_P2)
+ASSESSMENTS.update(ASSESSMENTS_P3_P4)

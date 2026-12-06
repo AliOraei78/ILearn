@@ -1,6 +1,6 @@
 using System.Globalization;
 using System.Text.Json;
-using ILearn.Features.Study.Views;
+using ILearn.Features.Study.Interview;
 using Microsoft.AspNetCore.Components;
 using Microsoft.AspNetCore.Components.Routing;
 using Microsoft.JSInterop;
@@ -16,26 +16,23 @@ public partial class Study : IAsyncDisposable
     [Inject] ITutorModel Tutor { get; set; } = null!;
     [Inject] ILogger<Study> Logger { get; set; } = null!;
     [Inject] ExperienceCalculator ExperienceCalc { get; set; } = null!;
+    [Inject] StudyPlanner Planner { get; set; } = null!;
+    [Inject] StudySessionEngine Sessions { get; set; } = null!;
+    [Inject] CoursePlacementService Placements { get; set; } = null!;
+    [Inject] InterviewSimulatorService Interviews { get; set; } = null!;
+    [Inject] StudyTime Time { get; set; } = null!;
 
     [SupplyParameterFromQuery(Name = "section")] public string? Section { get; set; }
     [SupplyParameterFromQuery(Name = "unit")] public string? Unit { get; set; }
     [SupplyParameterFromQuery(Name = "course")] public string? CourseQuery { get; set; }
     [SupplyParameterFromQuery(Name = "session")] public string? PreviewSession { get; set; }
 
-    StudyPlanner Planner = null!;
-    StudySessionEngine Sessions = null!;
-    static readonly StudyTime Time = new();
     string[] PathOptions = [];
-    string[] CorePathOptions = [];
-    string[] ReferencePathOptions = [];
-    StudyTopic[] CoreCatalog = [];
-    HashSet<string> CoreTopicIds = new(StringComparer.Ordinal);
+    HashSet<string> ValidTopicIds = new(StringComparer.Ordinal);
     string browsePath = "";
     string? placementCourseId;
     string topicSearch = "";
     int browsePhase = -1;
-
-    IReadOnlyList<string> PrimaryPathOptions => CorePathOptions.Length > 0 ? CorePathOptions : PathOptions;
 
     Course? PlacementCourse
     {
@@ -55,11 +52,11 @@ public partial class Study : IAsyncDisposable
                 foreach (var path in Data.Settings?.Paths ?? [])
                 {
                     if (Content.Courses.FirstOrDefault(c => c.Id == path) is { } selectedCourse &&
-                        StudySessionEngine.NeedsCoursePlacement(selectedCourse, Data))
+                        CoursePlacementService.NeedsCoursePlacement(selectedCourse, Data))
                         return selectedCourse;
                 }
             }
-            return Content.Courses.FirstOrDefault(c => c.IsCore && c.PlacementQuestions is { Length: > 0 });
+            return Content.Courses.FirstOrDefault(c => c.PlacementQuestions is { Length: > 0 });
         }
     }
 
@@ -67,7 +64,7 @@ public partial class Study : IAsyncDisposable
         ? null
         : (Data.Settings?.Paths ?? [])
             .Select(path => Content.Courses.FirstOrDefault(c => c.Id == path))
-            .FirstOrDefault(course => course is not null && StudySessionEngine.NeedsCoursePlacement(course, Data));
+            .FirstOrDefault(course => course is not null && CoursePlacementService.NeedsCoursePlacement(course, Data));
 
     StudyTopic? FeaturedTopic => string.IsNullOrWhiteSpace(Unit)
         ? null
@@ -79,7 +76,7 @@ public partial class Study : IAsyncDisposable
     Progress? progress;
     Player? player;
     int calendarOffset, calendarMonthOffset, todayDraft;
-    int emergencyMinutesDraft = StudyPlanner.DefaultEmergencyMinutes;
+    int emergencyMinutesDraft = StudyScheduleSettings.DefaultEmergencyMinutes;
     bool calendarWeeklyView;
     DateOnly? calendarSelectedDate;
     DateOnly today;
@@ -123,7 +120,7 @@ public partial class Study : IAsyncDisposable
                 return null;
             if (view == "session")
             {
-                if (Current is { Stage: StudyStage.Assessment or StudyStage.Placement or StudyStage.Review })
+                if (Current is { Stage: StudyStage.Assessment or StudyStage.Review })
                     return null;
                 if (activeTopic is { } topic && Current is { } current)
                 {
@@ -154,17 +151,9 @@ public partial class Study : IAsyncDisposable
 
     protected override void OnInitialized()
     {
-        Planner = new(StudyCatalog.FromCurriculum(Content));
-        Sessions = new(Planner);
         PathOptions = Content.Courses.Select(course => course.Id).ToArray();
-        CorePathOptions = Content.Courses.Where(course => course.IsCore).Select(course => course.Id).ToArray();
-        ReferencePathOptions = Content.Courses.Where(course => !course.IsCore).Select(course => course.Id).ToArray();
-        var coreSet = CorePathOptions.ToHashSet(StringComparer.Ordinal);
-        CoreCatalog = coreSet.Count > 0
-            ? Planner.Catalog.Where(t => coreSet.Contains(t.Path)).ToArray()
-            : [.. Planner.Catalog];
-        CoreTopicIds = CoreCatalog.Select(t => t.Id).ToHashSet(StringComparer.Ordinal);
-        browsePath = PrimaryPathOptions.FirstOrDefault() ?? "";
+        ValidTopicIds = Planner.Catalog.Select(t => t.Id).ToHashSet(StringComparer.Ordinal);
+        browsePath = PathOptions.FirstOrDefault() ?? "";
     }
 
     protected override void OnParametersSet()
@@ -177,7 +166,7 @@ public partial class Study : IAsyncDisposable
             return;
         }
 
-        view = Section is "calendar" or "paths" or "reference" or "mock" or "progress" or "settings" or "lesson" or "placement"
+        view = Section is "calendar" or "paths" or "mock" or "progress" or "settings" or "lesson" or "placement"
             ? Section
             : "today";
         if (view != "mock") blindMockRunning = false;
@@ -187,14 +176,14 @@ public partial class Study : IAsyncDisposable
             browsePath = CourseQuery;
             browsePhase = -1;
         }
-        else if (view == "paths" && CourseQuery is null && !PrimaryPathOptions.Contains(browsePath))
+        else if (view == "paths" && CourseQuery is null && !PathOptions.Contains(browsePath))
         {
-            browsePath = PrimaryPathOptions.FirstOrDefault() ?? "";
+            browsePath = PathOptions.FirstOrDefault() ?? "";
             browsePhase = -1;
         }
         if (view == "calendar" && Data is { } data)
         {
-            todayDraft = StudyPlanner.Budget(data, today);
+            todayDraft = StudyScheduleSettings.Budget(data, today);
             calendarSelectedDate ??= today;
         }
     }
@@ -215,14 +204,13 @@ public partial class Study : IAsyncDisposable
                 StudySessionEngine.Pause(state, state.ActiveSince!.Value);
             progress = loaded;
             Data = loaded.Study;
-            if (StudyPlanner.MigrateLegacyAcademyToCore(loaded, CorePathOptions, CoreTopicIds))
+            if (StudyScheduleSettings.PruneUnknownContent(loaded.Study, PathOptions, ValidTopicIds))
             {
                 Planner.SyncDayPlan(loaded.Study, today);
                 await Store.Save(loaded);
-                notice = "آموزشگاه و کارگاه به مسیر مصاحبه‌محور جدید منتقل شد و پیشرفت‌های قدیمی پاک‌سازی شدند.";
             }
-            todayDraft = StudyPlanner.Budget(Data, today);
-            emergencyMinutesDraft = StudyPlanner.EffectiveEmergencyMinutes(Data.Settings);
+            todayDraft = StudyScheduleSettings.Budget(Data, today);
+            emergencyMinutesDraft = StudyScheduleSettings.EffectiveEmergencyMinutes(Data.Settings);
             calendarSelectedDate ??= today;
             if (view == "free" && freeTopic is not null)
                 ResetFreeAnswers();

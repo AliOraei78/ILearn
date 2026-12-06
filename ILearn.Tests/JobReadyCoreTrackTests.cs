@@ -14,6 +14,8 @@ public sealed class JobReadyCoreTrackTests
     static readonly CurriculumSnapshot Content = LoadPack();
     static readonly StudyPlanner Planner = new(StudyCatalog.FromCurriculum(Content));
     static readonly StudySessionEngine Sessions = new(Planner);
+    static readonly CoursePlacementService Placements = new(Planner);
+    static readonly InterviewSimulatorService Interviews = new(Planner);
 
     static CurriculumSnapshot LoadPack()
     {
@@ -22,82 +24,97 @@ public sealed class JobReadyCoreTrackTests
     }
 
     [Fact]
-    public void PackSeparatesCoreAndReferenceTracksAndPreservesInterviewRubrics()
+    public void PackContainsPureCoreTracksAndPreservesInterviewRubrics()
     {
-        var coreCourses = Content.Courses.Where(c => c.IsCore).ToArray();
-        var refCourses = Content.Courses.Where(c => !c.IsCore).ToArray();
+        var coreCourses = Content.Courses.ToArray();
 
-        Assert.Single(coreCourses);
-        Assert.Equal(Lesson.CSharpCoreSubject, coreCourses[0].Id);
-        Assert.NotNull(coreCourses[0].PlacementQuestions);
-        Assert.Equal(12, coreCourses[0].PlacementQuestions!.Length);
+        Assert.Equal(2, coreCourses.Length);
+        Assert.Equal([Lesson.CSharpCoreSubject, Lesson.RestApiCoreSubject], [.. coreCourses.Select(c => c.Id)]);
 
-        Assert.Equal(12, refCourses.Length);
-        var coreLessons = Content.Lessons.Where(l => l.Subject == Lesson.CSharpCoreSubject).ToArray();
-        Assert.Equal(25, coreLessons.Length);
-        Assert.Equal("CSJ00", coreLessons[0].Id);
-        Assert.True(coreLessons[0].JobReady?.IsFoundationPrimer);
-        Assert.Equal("CSJ24", coreLessons[^1].Id);
-        Assert.Equal(
-            [.. Enumerable.Range(0, 25).Select(i => $"CSJ{i:00}")],
-            [.. coreLessons.Select(l => l.Id)]);
-        var interviewLessons = coreLessons.Skip(1).ToArray();
-        Assert.All(interviewLessons, l =>
+        var expectedSplits = new Dictionary<string, string[]>(StringComparer.Ordinal)
         {
-            var meta = l.JobReady!;
-            Assert.NotNull(meta.Interview);
-            Assert.NotNull(meta.AdditionalInterviews);
-            Assert.NotEmpty(meta.AdditionalInterviews!);
-            Assert.All(meta.AllInterviews, iv =>
+            [Lesson.CSharpCoreSubject] = ["CSJ06", "CSJ07", "CSJ11", "CSJ13", "CSJ15", "CSJ21", "CSJ22", "CSJ23", "CSJ24"],
+            [Lesson.RestApiCoreSubject] = ["RAJ00", "RAJ02", "RAJ06", "RAJ07", "RAJ11", "RAJ14", "RAJ16", "RAJ21"],
+        };
+
+        foreach (var coreCourse in coreCourses)
+        {
+            Assert.NotNull(coreCourse.PlacementQuestions);
+            Assert.Equal(12, coreCourse.PlacementQuestions!.Length);
+
+            var prefix = coreCourse.Id == Lesson.CSharpCoreSubject ? "CSJ" : "RAJ";
+            var coreLessons = Content.Lessons.Where(l => l.Subject == coreCourse.Id).ToArray();
+            Assert.Equal(25, coreLessons.Length);
+            Assert.Equal($"{prefix}00", coreLessons[0].Id);
+            Assert.True(coreLessons[0].JobReady?.IsFoundationPrimer);
+            Assert.Single(coreLessons[0].JobReady!.AllInterviews);
+            Assert.Equal($"{prefix}24", coreLessons[^1].Id);
+            Assert.Equal(
+                [.. Enumerable.Range(0, 25).Select(i => $"{prefix}{i:00}")],
+                [.. coreLessons.Select(l => l.Id)]);
+
+            var interviewLessons = coreLessons.Skip(1).ToArray();
+            Assert.All(interviewLessons, l =>
             {
-                Assert.InRange(iv.FollowUps.Length, 1, 2);
-                Assert.Equal(100, iv.Rubric.Sum(r => r.Weight));
+                var meta = l.JobReady!;
+                Assert.NotNull(meta.Interview);
+                Assert.NotNull(meta.AdditionalInterviews);
+                Assert.NotEmpty(meta.AdditionalInterviews!);
+                Assert.All(meta.AllInterviews, iv =>
+                {
+                    Assert.InRange(iv.FollowUps.Length, 1, 2);
+                    Assert.Equal(100, iv.Rubric.Sum(r => r.Weight));
+                });
             });
-        });
-        Assert.Equal(60, interviewLessons.Sum(l => l.JobReady!.AllInterviews.Count));
-        Assert.Equal(57, coreLessons.Sum(l => l.Sessions.Length));
-        foreach (var splitId in new[] { "CSJ06", "CSJ07", "CSJ13", "CSJ15", "CSJ21", "CSJ22", "CSJ23" })
-        {
-            var splitLesson = coreLessons.Single(l => l.Id == splitId);
-            Assert.Equal(3, splitLesson.Sessions.Length);
+            Assert.Equal(65, coreLessons.Sum(l => l.JobReady!.AllInterviews.Count));
+            Assert.Equal(coreCourse.Id == Lesson.CSharpCoreSubject ? 61 : 58, coreLessons.Sum(l => l.Sessions.Length));
+            Assert.Equal(4, coreLessons.Single(l => l.Id == (coreCourse.Id == Lesson.CSharpCoreSubject ? "CSJ00" : "RAJ00")).Sessions.Length + (coreCourse.Id == Lesson.CSharpCoreSubject ? 0 : 1));
+            foreach (var splitId in expectedSplits[coreCourse.Id])
+            {
+                var splitLesson = coreLessons.Single(l => l.Id == splitId);
+                Assert.Equal(3, splitLesson.Sessions.Length);
+            }
+
+            Assert.All(coreLessons, l =>
+            {
+                Assert.False(string.IsNullOrWhiteSpace(l.Example), $"{l.Id} missing Example");
+                Assert.False(string.IsNullOrWhiteSpace(l.ExampleOutput), $"{l.Id} missing ExampleOutput");
+            });
+
+            var coreKinds = coreLessons.SelectMany(l => l.Activities).Select(a => a.Kind).ToHashSet(StringComparer.Ordinal);
+            foreach (var expectedKind in new[] { "choice", "explain", "workshop", "fill-blank", "bug-line", "order", "match", "repair" })
+                Assert.Contains(expectedKind, coreKinds);
+
+            Assert.All(coreLessons.SelectMany(l => l.JobReady!.AllInterviews), iv =>
+            {
+                Assert.False(string.IsNullOrWhiteSpace(iv.Code));
+                Assert.True(iv.Rubric.Length >= 3);
+                Assert.Equal(100, iv.Rubric.Sum(r => r.Weight));
+                Assert.True(iv.Rubric.Count(r => !string.IsNullOrWhiteSpace(r.RedFlagHint)) >= 2);
+            });
+
+            foreach (var lesson in coreLessons.Skip(1))
+            {
+                Assert.NotNull(lesson.JobReady);
+                var jr = lesson.JobReady!;
+                Assert.False(jr.IsFoundationPrimer);
+                Assert.True(jr.RedFlags.Length >= 3, $"{lesson.Id} needs >=3 RedFlags");
+                Assert.InRange(jr.ProjectChecklist.Length, 2, 3);
+                Assert.NotNull(jr.Interview);
+                var iv = jr.Interview!;
+                Assert.InRange(iv.FollowUps.Length, 1, 2);
+                Assert.False(string.IsNullOrWhiteSpace(iv.ModelAnswer));
+                Assert.Equal(100, iv.Rubric.Sum(r => r.Weight));
+            }
         }
-
-        Assert.All(coreLessons, l =>
-        {
-            Assert.False(string.IsNullOrWhiteSpace(l.Example), $"{l.Id} missing Example");
-            Assert.False(string.IsNullOrWhiteSpace(l.ExampleOutput), $"{l.Id} missing ExampleOutput");
-        });
-
-        var coreKinds = coreLessons.SelectMany(l => l.Activities).Select(a => a.Kind).ToHashSet(StringComparer.Ordinal);
-        foreach (var expectedKind in new[] { "choice", "explain", "workshop", "fill-blank", "bug-line", "order", "match", "repair" })
-            Assert.Contains(expectedKind, coreKinds);
-
-        Assert.All(interviewLessons.SelectMany(l => l.JobReady!.AllInterviews), iv =>
-        {
-            Assert.False(string.IsNullOrWhiteSpace(iv.Code));
-            Assert.True(iv.Rubric.Length >= 3);
-            Assert.Equal(100, iv.Rubric.Sum(r => r.Weight));
-            Assert.True(iv.Rubric.Count(r => !string.IsNullOrWhiteSpace(r.RedFlagHint)) >= 2);
-        });
 
         Assert.Equal("multi-choice", Content.StudyAssessments["CSJ05"][0][0].Kind);
         Assert.Equal("order", Content.StudyAssessments["CSJ16"][0][0].Kind);
-
-        foreach (var lesson in coreLessons.Skip(1))
-        {
-            Assert.NotNull(lesson.JobReady);
-            var jr = lesson.JobReady!;
-            Assert.False(jr.IsFoundationPrimer);
-            Assert.True(jr.RedFlags.Length >= 3, $"{lesson.Id} needs >=3 RedFlags");
-            Assert.InRange(jr.ProjectChecklist.Length, 2, 3);
-            Assert.NotNull(jr.Interview);
-            var iv = jr.Interview!;
-            Assert.InRange(iv.FollowUps.Length, 1, 2);
-            Assert.False(string.IsNullOrWhiteSpace(iv.ModelAnswer));
-            Assert.Equal(100, iv.Rubric.Sum(r => r.Weight));
-        }
-
-        Assert.Equal(433, Content.Lessons.Count(l => l.Subject != Lesson.CSharpCoreSubject));
+        Assert.Equal("multi-choice", Content.StudyAssessments["RAJ03"][0][0].Kind);
+        Assert.Equal("order", Content.StudyAssessments["RAJ06"][0][0].Kind);
+        Assert.Equal("multi-choice", Content.StudyAssessments["RAJ14"][0][0].Kind);
+        Assert.Equal("order", Content.StudyAssessments["RAJ15"][0][0].Kind);
+        Assert.Equal(50, Content.Lessons.Count);
     }
 
     [Fact]
@@ -110,12 +127,12 @@ public sealed class JobReadyCoreTrackTests
         // Low placement score (< 70%): activates CSJ00 primer as next unlocked step
         var lowProgress = new StudyProgress();
         Planner.Configure(lowProgress, new() { Paths = [core.Id], DailyMinutes = 45 });
-        Assert.True(StudySessionEngine.NeedsCoursePlacement(core, lowProgress));
+        Assert.True(CoursePlacementService.NeedsCoursePlacement(core, lowProgress));
 
         var wrongAnswers = core.PlacementQuestions!.Select(q => (q.AnswerIndex + 1) % q.Options.Length).ToArray();
-        var lowResult = Sessions.RecordCoursePlacement(core, lowProgress, wrongAnswers, Date);
+        var lowResult = Placements.RecordCoursePlacement(core, lowProgress, wrongAnswers, Date);
 
-        Assert.False(StudySessionEngine.NeedsCoursePlacement(core, lowProgress));
+        Assert.False(CoursePlacementService.NeedsCoursePlacement(core, lowProgress));
         Assert.True(lowResult.NeedsFoundationPrimer);
         Assert.True(lowResult.Score < 70);
         Assert.True(Planner.Unlocked(primerTopic, lowProgress));
@@ -126,13 +143,66 @@ public sealed class JobReadyCoreTrackTests
         var highProgress = new StudyProgress();
         Planner.Configure(highProgress, new() { Paths = [core.Id], DailyMinutes = 45 });
         var rightAnswers = core.PlacementQuestions!.Select(q => q.AnswerIndex).ToArray();
-        var highResult = Sessions.RecordCoursePlacement(core, highProgress, rightAnswers, Date);
+        var highResult = Placements.RecordCoursePlacement(core, highProgress, rightAnswers, Date);
 
         Assert.False(highResult.NeedsFoundationPrimer);
         Assert.Equal(100, highResult.Score);
         Assert.True(highProgress.Topics["CSJ00"].Mastered);
         Assert.True(Planner.Unlocked(firstInterviewTopic, highProgress));
-        Assert.Equal(TopicStudyMode.Review, StudySessionEngine.EffectiveMode(highProgress.Topics.GetValueOrDefault("CSJ01")));
+        Assert.Equal(TopicStudyMode.Review, CoursePlacementService.EffectiveMode(highProgress.Topics.GetValueOrDefault("CSJ01")));
+    }
+
+    [Fact]
+    public void BeginnerStudiesAndPractisesBeforeInterviewAndCanRetrySameDay()
+    {
+        var course = Content.Courses.Single(c => c.Id == Lesson.CSharpCoreSubject);
+        var primer = Planner.Find("CSJ00")!;
+        var next = Planner.Find("CSJ01")!;
+        var progress = new StudyProgress();
+        Planner.Configure(progress, new() { Paths = [course.Id], DailyMinutes = 60 });
+        Placements.RecordBeginnerPlacement(course, progress, Date);
+
+        Assert.Throws<InvalidOperationException>(() => Interviews.JumpToInterviewSimulator(primer, progress, Date, Now));
+        for (var position = 0; position < primer.Source.Sessions.Length; position++)
+        {
+            var state = Sessions.Start(progress, primer, Date, Now, new StudyStartOptions(
+                AllowOutsideBudget: true, LessonPosition: primer.Source.Sessions.Length - 1));
+            Assert.Equal(StudyStage.Lesson, state.Stage);
+            Assert.Equal(position, state.LessonPosition);
+            Sessions.Submit(primer, progress, Date, Now.AddMinutes(1));
+        }
+
+        Assert.Throws<InvalidOperationException>(() => Interviews.JumpToInterviewSimulator(primer, progress, Date, Now));
+        PassPractice();
+        Assert.Equal(StudyStage.Assessment, Planner.Next(primer, progress, Date)!.Stage);
+
+        Assert.False(Interview(30).Passed);
+        Assert.False(Planner.Unlocked(next, progress));
+        Assert.Throws<InvalidOperationException>(() => Interviews.SubmitInterviewSimulation(next, progress, Date, Now,
+            "پاسخ", ["پاسخ پیگیری"], 100, "offline-rubric", "نتیجه", [], [], [], ""));
+        Assert.False(progress.Topics[next.Id].Mastered);
+        Assert.Empty(progress.Topics[next.Id].InterviewAttempts);
+        Assert.False(progress.Topics[primer.Id].WeakReviewPending);
+        Assert.Equal(StudyStage.Practice, Planner.Next(primer, progress, Date)!.Stage);
+
+        PassPractice();
+        Assert.True(Interview(100).Passed);
+        Assert.True(Planner.Unlocked(next, progress));
+
+        void PassPractice()
+        {
+            var state = Sessions.Start(progress, primer, Date, Now, new StudyStartOptions(AllowOutsideBudget: true));
+            Assert.Equal(StudyStage.Practice, state.Stage);
+            StudySessionEngine.Draft(primer, state, StudySessionEngine.Questions(primer, state).Select(q => q.Answer!).ToArray());
+            Assert.True(Sessions.Submit(primer, progress, Date, Now.AddMinutes(1))!.Passed);
+        }
+
+        InterviewSimulationRecord Interview(int score)
+        {
+            Interviews.JumpToInterviewSimulator(primer, progress, Date, Now);
+            return Interviews.SubmitInterviewSimulation(primer, progress, Date, Now.AddMinutes(1),
+                "پاسخ", ["پاسخ پیگیری اول", "پاسخ پیگیری دوم"], score, "offline-rubric", "نتیجه", [], [], [], "");
+        }
     }
 
     [Fact]
@@ -142,16 +212,16 @@ public sealed class JobReadyCoreTrackTests
         var progress = new StudyProgress();
         Planner.Configure(progress, new() { Paths = [Lesson.CSharpCoreSubject], DailyMinutes = 30 });
 
-        StudySessionEngine.SetTopicMode(progress, topic, TopicStudyMode.Review);
-        Assert.Equal(TopicStudyMode.Review, StudySessionEngine.EffectiveMode(progress.Topics[topic.Id]));
+        CoursePlacementService.SetTopicMode(progress, topic, TopicStudyMode.Review);
+        Assert.Equal(TopicStudyMode.Review, CoursePlacementService.EffectiveMode(progress.Topics[topic.Id]));
 
         var count = topic.Source.JobReady!.ProjectChecklist.Length;
-        StudySessionEngine.ToggleProjectChecklistItem(progress, topic.Id, 0, count);
-        StudySessionEngine.ToggleProjectChecklistItem(progress, topic.Id, 1, count);
-        StudySessionEngine.ToggleProjectChecklistItem(progress, topic.Id, 1, count);
+        InterviewSimulatorService.ToggleProjectChecklistItem(progress, topic.Id, 0, count);
+        InterviewSimulatorService.ToggleProjectChecklistItem(progress, topic.Id, 1, count);
+        InterviewSimulatorService.ToggleProjectChecklistItem(progress, topic.Id, 1, count);
 
         var roundTripped = JsonSerializer.Deserialize<StudyProgress>(JsonSerializer.Serialize(progress))!;
-        Assert.Equal(TopicStudyMode.Review, StudySessionEngine.EffectiveMode(roundTripped.Topics[topic.Id]));
+        Assert.Equal(TopicStudyMode.Review, CoursePlacementService.EffectiveMode(roundTripped.Topics[topic.Id]));
         Assert.Contains(0, roundTripped.Topics[topic.Id].CheckedProjectItems);
         Assert.DoesNotContain(1, roundTripped.Topics[topic.Id].CheckedProjectItems);
     }
@@ -166,19 +236,19 @@ public sealed class JobReadyCoreTrackTests
         Planner.Configure(progress, new() { Paths = [core.Id], DailyMinutes = 5 });
 
         var rightAnswers = core.PlacementQuestions!.Select(q => q.AnswerIndex).ToArray();
-        Sessions.RecordCoursePlacement(core, progress, rightAnswers, Date);
+        Placements.RecordCoursePlacement(core, progress, rightAnswers, Date);
 
         // Even if all rubric weights are checked, checking a Red Flag forces failure (< 80)
         var challenge = csj01.Source.JobReady!.Interview!;
         var allTrue = Enumerable.Repeat(true, challenge.Rubric.Length).ToArray();
         var redFlagsChecked = challenge.Rubric.Select(r => !string.IsNullOrWhiteSpace(r.RedFlagHint)).ToArray();
-        var redFlagGrade = StudySessionEngine.GradeOfflineRubric(challenge, allTrue, redFlagsChecked);
+        var redFlagGrade = InterviewSimulatorService.GradeOfflineRubric(challenge, allTrue, redFlagsChecked);
         Assert.True(redFlagGrade.Score < 80);
         Assert.NotEmpty(redFlagGrade.TriggeredRedFlags);
 
         // Step 1 Fail -> schedules +3 days and marks Today complete when daily budget satisfied
-        Sessions.JumpToInterviewSimulator(csj01, progress, Date, Now);
-        var fail1 = Sessions.SubmitInterviewSimulation(
+        Interviews.JumpToInterviewSimulator(csj01, progress, Date, Now);
+        var fail1 = Interviews.SubmitInterviewSimulation(
             csj01, progress, Date, Now,
             "struct همیشه روی stack است.", ["فیلد روی stack است"],
             redFlagGrade.Score, "offline-rubric", redFlagGrade.Summary,
@@ -196,7 +266,7 @@ public sealed class JobReadyCoreTrackTests
 
         // Step 2 Fail on Day+3 -> schedules +7 days
         var day3 = Date.AddDays(3);
-        var fail2 = Sessions.SubmitInterviewSimulation(
+        var fail2 = Interviews.SubmitInterviewSimulation(
             csj01, progress, day3, Now.AddDays(3),
             "جواب ناقص", ["ناقص"],
             50, "offline-rubric", "خلاصه ناقص",
@@ -209,7 +279,7 @@ public sealed class JobReadyCoreTrackTests
 
         // Pass on Day+10 -> Mastered = true, WeakReviewPending cleared
         var day10 = day3.AddDays(7);
-        var pass = Sessions.SubmitInterviewSimulation(
+        var pass = Interviews.SubmitInterviewSimulation(
             csj01, progress, day10, Now.AddDays(10),
             challenge.ModelAnswer, ["توضیح کامل", "راهکار ژنریک"],
             100, "offline-rubric", "عالی بود",
@@ -276,11 +346,11 @@ public sealed class JobReadyCoreTrackTests
         var progress = new StudyProgress();
         Planner.Configure(progress, new() { DailyMinutes = 30, Paths = [Lesson.CSharpCoreSubject] });
         var rightAnswers = core.PlacementQuestions!.Select(q => q.AnswerIndex).ToArray();
-        Sessions.RecordCoursePlacement(core, progress, rightAnswers, Date);
-        Sessions.JumpToInterviewSimulator(csj01, progress, Date, Now);
+        Placements.RecordCoursePlacement(core, progress, rightAnswers, Date);
+        Interviews.JumpToInterviewSimulator(csj01, progress, Date, Now);
 
         var bonus = csj01.Source.JobReady!.AllInterviews[1];
-        var bonusPass = Sessions.SubmitInterviewSimulation(
+        var bonusPass = Interviews.SubmitInterviewSimulation(
             csj01, progress, Date, Now,
             bonus.ModelAnswer, ["پاسخ"],
             100, "offline-rubric", "خوب",
@@ -298,7 +368,7 @@ public sealed class JobReadyCoreTrackTests
         Assert.Empty(progress.Topics["CSJ01"].Attempts);
 
         var primary = csj01.Source.JobReady!.Interview!;
-        var primaryPass = Sessions.SubmitInterviewSimulation(
+        var primaryPass = Interviews.SubmitInterviewSimulation(
             csj01, progress, Date, Now,
             primary.ModelAnswer, ["توضیح اول", "توضیح دوم"],
             100, "offline-rubric", "عالی",
@@ -307,7 +377,7 @@ public sealed class JobReadyCoreTrackTests
         Assert.True(primaryPass.Passed);
         Assert.True(progress.Topics["CSJ01"].Mastered);
 
-        var bonusFail = Sessions.SubmitInterviewSimulation(
+        var bonusFail = Interviews.SubmitInterviewSimulation(
             csj01, progress, Date, Now,
             "پاسخ ناقص سناریوی تکمیلی", ["توضیح کوتاه"],
             40, "offline-rubric", "نیازمند تمرین",
@@ -362,23 +432,6 @@ public sealed class JobReadyCoreTrackTests
     }
 
     [Fact]
-    public void CanStartPlacement_IsDisabledForJobReadyTopics()
-    {
-        var core = Content.Courses.Single(c => c.Id == Lesson.CSharpCoreSubject);
-        var csj00 = Planner.Find("CSJ00")!;
-        var csj01 = Planner.Find("CSJ01")!;
-        var progress = new StudyProgress();
-        Planner.Configure(progress, new() { Paths = [core.Id], DailyMinutes = 30 });
-
-        Assert.False(Sessions.CanStartPlacement(csj00, progress, Date));
-
-        var rightAnswers = core.PlacementQuestions!.Select(q => q.AnswerIndex).ToArray();
-        Sessions.RecordCoursePlacement(core, progress, rightAnswers, Date);
-
-        Assert.False(Sessions.CanStartPlacement(csj01, progress, Date));
-    }
-
-    [Fact]
     public void CoursePlacementRetake_CoversAll24ChaptersAndResetsUntouchedPrimerOnLowScore()
     {
         var core = Content.Courses.Single(c => c.Id == Lesson.CSharpCoreSubject);
@@ -386,25 +439,25 @@ public sealed class JobReadyCoreTrackTests
         Planner.Configure(progress, new() { Paths = [core.Id], DailyMinutes = 45 });
 
         var rightAnswers = core.PlacementQuestions!.Select(q => q.AnswerIndex).ToArray();
-        var high = Sessions.RecordCoursePlacement(core, progress, rightAnswers, Date);
+        var high = Placements.RecordCoursePlacement(core, progress, rightAnswers, Date);
 
         Assert.False(high.NeedsFoundationPrimer);
         Assert.Equal(24, high.RecommendedReviewTopics.Length);
         Assert.Empty(high.RecommendedNewTopics);
         Assert.True(progress.Topics["CSJ00"].Mastered);
         for (var i = 1; i <= 24; i++)
-            Assert.Equal(TopicStudyMode.Review, StudySessionEngine.EffectiveMode(progress.Topics[$"CSJ{i:00}"]));
+            Assert.Equal(TopicStudyMode.Review, CoursePlacementService.EffectiveMode(progress.Topics[$"CSJ{i:00}"]));
 
         // Retake with < 70% while CSJ00 has no logged attempts/sessions -> CSJ00 resets to Lesson and CSJ01..CSJ24 reset to New mode
         var wrongAnswers = core.PlacementQuestions!.Select(q => (q.AnswerIndex + 1) % q.Options.Length).ToArray();
-        var low = Sessions.RecordCoursePlacement(core, progress, wrongAnswers, Date);
+        var low = Placements.RecordCoursePlacement(core, progress, wrongAnswers, Date);
 
         Assert.True(low.NeedsFoundationPrimer);
         Assert.Equal(24, low.RecommendedNewTopics.Length);
         Assert.False(progress.Topics["CSJ00"].Mastered);
         Assert.Equal(StudyStage.Lesson, progress.Topics["CSJ00"].Stage);
         for (var i = 1; i <= 24; i++)
-            Assert.Equal(TopicStudyMode.New, StudySessionEngine.EffectiveMode(progress.Topics[$"CSJ{i:00}"]));
+            Assert.Equal(TopicStudyMode.New, CoursePlacementService.EffectiveMode(progress.Topics[$"CSJ{i:00}"]));
     }
 
     [Fact]
@@ -414,17 +467,17 @@ public sealed class JobReadyCoreTrackTests
         var csj01 = Planner.Find("CSJ01")!;
         var progress = new StudyProgress();
         Planner.Configure(progress, new() { Paths = [core.Id], DailyMinutes = 30 });
-        Sessions.RecordCoursePlacement(core, progress, core.PlacementQuestions!.Select(q => q.AnswerIndex).ToArray(), Date);
+        Placements.RecordCoursePlacement(core, progress, core.PlacementQuestions!.Select(q => q.AnswerIndex).ToArray(), Date);
 
         var nextInReview = Planner.Next(csj01, progress, Date);
         Assert.NotNull(nextInReview);
         Assert.Equal(StudyStage.Assessment, nextInReview.Stage);
         Assert.Equal(8, nextInReview.Minutes);
 
-        StudySessionEngine.SetTopicMode(progress, csj01, TopicStudyMode.Review);
+        CoursePlacementService.SetTopicMode(progress, csj01, TopicStudyMode.Review);
         Assert.True(progress.Topics["CSJ01"].LessonPosition > 0);
 
-        StudySessionEngine.SetTopicMode(progress, csj01, TopicStudyMode.New);
+        CoursePlacementService.SetTopicMode(progress, csj01, TopicStudyMode.New);
         Assert.Equal(0, progress.Topics["CSJ01"].LessonPosition);
         var nextInNew = Planner.Next(csj01, progress, Date);
         Assert.NotNull(nextInNew);
@@ -439,20 +492,20 @@ public sealed class JobReadyCoreTrackTests
         var falseRubric = new bool[bonus.Rubric.Length];
         var falseFlags = new bool[bonus.Rubric.Length];
 
-        var bonusGrade = StudySessionEngine.GradeOfflineRubric(bonus, falseRubric, falseFlags, isPrimaryScenario: false);
+        var bonusGrade = InterviewSimulatorService.GradeOfflineRubric(bonus, falseRubric, falseFlags, isPrimaryScenario: false);
         Assert.Contains("بدون تغییر وضعیت تسلط فصل", bonusGrade.Summary);
 
         var state = new StudyTopicProgress();
-        Assert.Equal(0, StudySessionEngine.SelectReviewScenarioIndex(csj01.Source, state));
+        Assert.Equal(0, InterviewSimulatorService.SelectReviewScenarioIndex(csj01.Source, state));
 
         state.InterviewAttempts.Add(new InterviewSimulationRecord(Date, "m0", ["f0"], 95, true, "offline-rubric", "ok", ["c0"], [], [], "h", 0));
-        Assert.Equal(1, StudySessionEngine.SelectReviewScenarioIndex(csj01.Source, state));
+        Assert.Equal(1, InterviewSimulatorService.SelectReviewScenarioIndex(csj01.Source, state));
 
         state.InterviewAttempts.Add(new InterviewSimulationRecord(Date.AddDays(1), "m1", ["f1"], 95, true, "offline-rubric", "ok", ["c1"], [], [], "h", 1));
-        Assert.Equal(2, StudySessionEngine.SelectReviewScenarioIndex(csj01.Source, state));
+        Assert.Equal(2, InterviewSimulatorService.SelectReviewScenarioIndex(csj01.Source, state));
 
         state.InterviewAttempts.Add(new InterviewSimulationRecord(Date.AddDays(2), "m2", ["f2"], 95, true, "offline-rubric", "ok", ["c2"], [], [], "h", 2));
-        Assert.Equal(0, StudySessionEngine.SelectReviewScenarioIndex(csj01.Source, state));
+        Assert.Equal(0, InterviewSimulatorService.SelectReviewScenarioIndex(csj01.Source, state));
     }
 
     [Fact]
@@ -462,14 +515,14 @@ public sealed class JobReadyCoreTrackTests
         var csj01 = Planner.Find("CSJ01")!;
         var progress = new StudyProgress();
         Planner.Configure(progress, new() { Paths = [core.Id], DailyMinutes = 30 });
-        Sessions.RecordCoursePlacement(core, progress, core.PlacementQuestions!.Select(q => q.AnswerIndex).ToArray(), Date);
+        Placements.RecordCoursePlacement(core, progress, core.PlacementQuestions!.Select(q => q.AnswerIndex).ToArray(), Date);
 
         var iv = csj01.Source.JobReady!.Interview!;
         var allCriteria = iv.Rubric.Select(r => r.Criterion).ToArray();
-        Sessions.JumpToInterviewSimulator(csj01, progress, Date, Now);
+        Interviews.JumpToInterviewSimulator(csj01, progress, Date, Now);
 
         // Pass initial Assessment -> +1d
-        Sessions.SubmitInterviewSimulation(csj01, progress, Date, Now, "answer", ["f1", "f2"], 100, "offline-rubric", "ok", allCriteria, [], [], "next", scenarioIndex: 0);
+        Interviews.SubmitInterviewSimulation(csj01, progress, Date, Now, "answer", ["f1", "f2"], 100, "offline-rubric", "ok", allCriteria, [], [], "next", scenarioIndex: 0);
         Assert.Equal(Date.AddDays(1), progress.Topics["CSJ01"].ReviewOn);
 
         // Pass Review step 1..4 -> +4d, +10d, +25d, +60d
@@ -477,7 +530,7 @@ public sealed class JobReadyCoreTrackTests
         var cursor = Date.AddDays(1);
         for (var i = 0; i < expectedDeltas.Length; i++)
         {
-            Sessions.SubmitInterviewSimulation(csj01, progress, cursor, Now.AddDays(cursor.DayNumber - Date.DayNumber),
+            Interviews.SubmitInterviewSimulation(csj01, progress, cursor, Now.AddDays(cursor.DayNumber - Date.DayNumber),
                 "review answer", ["f1"], 95, "offline-rubric", "ok", allCriteria, [], [], "next",
                 scenarioIndex: 1, countAsOfficialReview: true);
             Assert.Equal(cursor.AddDays(expectedDeltas[i]), progress.Topics["CSJ01"].ReviewOn);
@@ -494,8 +547,8 @@ public sealed class JobReadyCoreTrackTests
         var progress = new StudyProgress();
         Planner.Configure(progress, new() { Paths = [core.Id], DailyMinutes = 30 });
 
-        Sessions.RecordMockInterviewOutcome(
-            csj02, progress, Date, Now,
+        Interviews.RecordMockInterviewOutcome(
+            csj02, progress, Date,
             new InterviewSimulationRecord(Date, "weak", ["f1"], 55, false, "offline-rubric", "weak", [], ["MissingInvariant"], ["MutableKey"], "review", 0));
 
         Assert.True(progress.Topics["CSJ02"].WeakReviewPending);
@@ -503,8 +556,8 @@ public sealed class JobReadyCoreTrackTests
         Assert.Contains("MissingInvariant", progress.Topics["CSJ02"].WeakSkills);
         Assert.Contains("MutableKey", progress.Topics["CSJ02"].WeakSkills);
 
-        Sessions.RecordMockInterviewOutcome(
-            csj03, progress, Date, Now,
+        Interviews.RecordMockInterviewOutcome(
+            csj03, progress, Date,
             new InterviewSimulationRecord(Date, "strong", ["f1"], 95, true, "offline-rubric", "good", ["ConstVsReadonly"], [], [], "ok", 0));
 
         Assert.False(progress.Topics["CSJ03"].WeakReviewPending);
@@ -531,7 +584,7 @@ public sealed class JobReadyCoreTrackTests
 
         var studyXp = StudyTracker.TotalStudyXp(userProgress.Study);
         Assert.Equal(5 + 25 + 20 + 15, studyXp);
-        Assert.Equal(studyXp, LearningService.Xp(Content, userProgress));
+        Assert.Equal(studyXp, LearningService.Xp(userProgress));
     }
 
     [Fact]
@@ -542,12 +595,12 @@ public sealed class JobReadyCoreTrackTests
         Planner.Configure(progress, new() { Paths = [core.Id], DailyMinutes = 30 });
 
         // First take placement with high score to verify retake as beginner resets untouched primer
-        Sessions.RecordCoursePlacement(core, progress, core.PlacementQuestions!.Select(q => q.AnswerIndex).ToArray(), Date);
+        Placements.RecordCoursePlacement(core, progress, core.PlacementQuestions!.Select(q => q.AnswerIndex).ToArray(), Date);
         Assert.True(progress.Topics["CSJ00"].Mastered);
 
-        var beginner = Sessions.RecordBeginnerPlacement(core, progress, Date);
+        var beginner = Placements.RecordBeginnerPlacement(core, progress, Date);
 
-        Assert.False(StudySessionEngine.NeedsCoursePlacement(core, progress));
+        Assert.False(CoursePlacementService.NeedsCoursePlacement(core, progress));
         Assert.True(beginner.SkippedAsBeginner);
         Assert.True(beginner.NeedsFoundationPrimer);
         Assert.Equal(12, beginner.TotalCount);
@@ -560,7 +613,7 @@ public sealed class JobReadyCoreTrackTests
         Assert.True(Planner.Unlocked(Planner.Find("CSJ00")!, progress));
         Assert.False(Planner.Unlocked(Planner.Find("CSJ01")!, progress));
         for (var i = 1; i <= 24; i++)
-            Assert.Equal(TopicStudyMode.New, StudySessionEngine.EffectiveMode(progress.Topics[$"CSJ{i:00}"]));
+            Assert.Equal(TopicStudyMode.New, CoursePlacementService.EffectiveMode(progress.Topics[$"CSJ{i:00}"]));
     }
 
     [Fact]
@@ -572,18 +625,18 @@ public sealed class JobReadyCoreTrackTests
 
         // 9 right (indices 0..8 -> 75% >= 70%), 3 explicit "I don't know" (-1 at indices 9, 10, 11 -> CSJ17..CSJ24)
         var answers = core.PlacementQuestions!
-            .Select((q, idx) => idx < 9 ? q.AnswerIndex : StudySessionEngine.UnknownPlacementAnswer)
+            .Select((q, idx) => idx < 9 ? q.AnswerIndex : CoursePlacementService.UnknownPlacementAnswer)
             .ToArray();
-        var result = Sessions.RecordCoursePlacement(core, progress, answers, Date);
+        var result = Placements.RecordCoursePlacement(core, progress, answers, Date);
 
         Assert.False(result.SkippedAsBeginner);
         Assert.False(result.NeedsFoundationPrimer);
         Assert.Equal(75, result.Score);
         Assert.Equal(9, result.CorrectCount);
         Assert.Equal(3, result.UnknownCount);
-        Assert.Equal(TopicStudyMode.Review, StudySessionEngine.EffectiveMode(progress.Topics["CSJ01"]));
-        Assert.Equal(TopicStudyMode.New, StudySessionEngine.EffectiveMode(progress.Topics["CSJ17"]));
-        Assert.Equal(TopicStudyMode.New, StudySessionEngine.EffectiveMode(progress.Topics["CSJ24"]));
+        Assert.Equal(TopicStudyMode.Review, CoursePlacementService.EffectiveMode(progress.Topics["CSJ01"]));
+        Assert.Equal(TopicStudyMode.New, CoursePlacementService.EffectiveMode(progress.Topics["CSJ17"]));
+        Assert.Equal(TopicStudyMode.New, CoursePlacementService.EffectiveMode(progress.Topics["CSJ24"]));
     }
 
     [Fact]
@@ -598,95 +651,59 @@ public sealed class JobReadyCoreTrackTests
     }
 
     [Fact]
-    public void MigrateLegacyAcademyToCore_ReplacesOldPathsAndClearsLegacyProgressWhilePreservingBudget()
+    public void PruneUnknownContent_ReplacesRetiredPathsAndTopicsWhilePreservingCoreProgressAndBudget()
     {
         var coreTopicIds = Planner.Catalog
-            .Where(t => t.Path == Lesson.CSharpCoreSubject)
-            .Select(t => t.Id)
-            .ToHashSet(StringComparer.Ordinal);
-
-        var progress = new Progress { Lesson = "R023", Position = 2, CodeRoomExercise = "old-ex", InterviewQuestion = "old-q" };
-        progress.Entries["code-room/csharp/R017/infer-text-rule"] = new() { Complete = true, Draft = "ok" };
-        progress.Positions["R001"] = 1;
-        progress.IntroductionsRead.Add("csharp/R001");
-        progress.IntroductionSessions["R001"] = 1;
-        progress.Study.Settings = new StudySettings
-        {
-            Paths = ["csharp", "rest-api", "sql-fundamentals", "postgresql"],
-            DailyMinutes = 30,
-            EmergencyMinutes = 2,
-            Goal = "آمادگی مصاحبه بک‌اند .NET"
-        };
-        progress.Study.Topics["R001"] = new StudyTopicProgress { Mastered = true, Stage = StudyStage.Review };
-        progress.Study.Days[Date] = new StudyDay { Completed = true, PlannedMinutes = 30 };
-        progress.Study.Overrides[Date] = 45;
-
-        var migrated = StudyPlanner.MigrateLegacyAcademyToCore(progress, [Lesson.CSharpCoreSubject], coreTopicIds);
-
-        Assert.True(migrated);
-        Assert.Equal([Lesson.CSharpCoreSubject], progress.Study.Settings.Paths);
-        Assert.Equal(30, progress.Study.Settings.DailyMinutes);
-        Assert.Equal(2, progress.Study.Settings.EmergencyMinutes);
-        Assert.Equal("آمادگی مصاحبه بک‌اند .NET", progress.Study.Settings.Goal);
-        Assert.Empty(progress.Study.Topics);
-        Assert.Empty(progress.Study.Days);
-        Assert.Empty(progress.Study.Overrides);
-        Assert.Empty(progress.Entries);
-        Assert.Empty(progress.Positions);
-        Assert.Empty(progress.IntroductionsRead);
-        Assert.Empty(progress.IntroductionSessions);
-        Assert.Equal("", progress.Lesson);
-        Assert.Equal(0, progress.Position);
-        Assert.Equal("", progress.CodeRoomExercise);
-        Assert.Equal("", progress.InterviewQuestion);
-        Assert.Equal(0, LearningService.Xp(Content, progress));
-
-        // Second invocation is idempotent
-        Assert.False(StudyPlanner.MigrateLegacyAcademyToCore(progress, [Lesson.CSharpCoreSubject], coreTopicIds));
-    }
-
-    [Fact]
-    public void MigrateLegacyAcademyToCore_PreservesCoreOrderAndExistingCoreProgress()
-    {
-        var coreTopicIds = Planner.Catalog
-            .Where(t => t.Path == Lesson.CSharpCoreSubject)
             .Select(t => t.Id)
             .ToHashSet(StringComparer.Ordinal);
         var coreDate = Date.AddDays(-1);
         var legacyDate = Date.AddDays(-3);
 
-        var progress = new Progress();
-        progress.Study.Settings = new StudySettings
+        var study = new StudyProgress
         {
-            Paths = ["csharp", "aspnet-core", Lesson.CSharpCoreSubject],
-            DailyMinutes = 40
+            Settings = new StudySettings
+            {
+                Paths = ["csharp", Lesson.CSharpCoreSubject, "aspnet-core"],
+                DailyMinutes = 40,
+                EmergencyMinutes = 2,
+                Goal = "آمادگی مصاحبه بک‌اند .NET"
+            }
         };
-        progress.Study.Topics["CSJ00"] = new StudyTopicProgress
+        study.Topics["CSJ00"] = new StudyTopicProgress
         {
             Mastered = true,
             Stage = StudyStage.Review,
             Sessions = [new(StudyStage.Lesson, coreDate, true, 180, 0)]
         };
-        progress.Study.Topics["R001"] = new StudyTopicProgress
+        study.Topics["R001"] = new StudyTopicProgress
         {
             Mastered = true,
             Stage = StudyStage.Review,
             Sessions = [new(StudyStage.Lesson, legacyDate, true, 120, 0)]
         };
-        progress.Study.Days[coreDate] = new StudyDay { Completed = true };
-        progress.Study.Days[legacyDate] = new StudyDay { Completed = true };
+        study.Days[coreDate] = new StudyDay { Completed = true };
+        study.Days[legacyDate] = new StudyDay { Completed = true };
 
-        var migrated = StudyPlanner.MigrateLegacyAcademyToCore(
-            progress,
-            [Lesson.CSharpCoreSubject, "aspnet-core"],
+        var pruned = StudyScheduleSettings.PruneUnknownContent(
+            study,
+            [Lesson.CSharpCoreSubject, Lesson.RestApiCoreSubject],
             coreTopicIds);
 
-        Assert.True(migrated);
-        Assert.Equal(["aspnet-core", Lesson.CSharpCoreSubject], progress.Study.Settings.Paths);
-        Assert.True(progress.Study.Topics.ContainsKey("CSJ00"));
-        Assert.False(progress.Study.Topics.ContainsKey("R001"));
-        Assert.True(progress.Study.Days.ContainsKey(coreDate));
-        Assert.False(progress.Study.Days.ContainsKey(legacyDate));
+        Assert.True(pruned);
+        Assert.Equal([Lesson.CSharpCoreSubject], study.Settings.Paths);
+        Assert.Equal(40, study.Settings.DailyMinutes);
+        Assert.Equal(2, study.Settings.EmergencyMinutes);
+        Assert.Equal("آمادگی مصاحبه بک‌اند .NET", study.Settings.Goal);
+        Assert.True(study.Topics.ContainsKey("CSJ00"));
+        Assert.False(study.Topics.ContainsKey("R001"));
+        Assert.True(study.Days.ContainsKey(coreDate));
+        Assert.False(study.Days.ContainsKey(legacyDate));
+
+        // Second invocation is idempotent
+        Assert.False(StudyScheduleSettings.PruneUnknownContent(
+            study,
+            [Lesson.CSharpCoreSubject, Lesson.RestApiCoreSubject],
+            coreTopicIds));
     }
 
     [Fact]
@@ -695,7 +712,7 @@ public sealed class JobReadyCoreTrackTests
         var core = Content.Courses.Single(c => c.Id == Lesson.CSharpCoreSubject);
         var progress = new StudyProgress();
         Planner.Configure(progress, new() { Paths = [core.Id], DailyMinutes = 60 });
-        Sessions.RecordBeginnerPlacement(core, progress, Date);
+        Placements.RecordBeginnerPlacement(core, progress, Date);
         progress.Topics["CSJ00"] = new StudyTopicProgress { Mastered = true, Stage = StudyStage.Review };
 
         var daily = Planner.BuildDailyPlan(progress, Date);
@@ -711,103 +728,199 @@ public sealed class JobReadyCoreTrackTests
     {
         static int CleanLen(string opt) => Regex.Replace(opt, "`([^`]+)`", "$1").Trim().Length;
 
-        var coreCourse = Content.Courses.Single(c => c.Id == Lesson.CSharpCoreSubject);
-        var coreLessons = Content.Lessons.Where(l => l.Subject == Lesson.CSharpCoreSubject).ToArray();
-        Assert.Equal(25, coreLessons.Length);
-
         var shomaRegex = new Regex(
-            @"(?:^|[\s،.:؛؟!\(\)\[\]«»""'`—–\-])(شما|کنید|دهید|ببرید|بفرستید|ننویسید|بزنید|شوید|ببینید|بگذارید|بفرمایید)(?=$|[\s،.:؛؟!\(\)\[\]«»""'`—–\-])");
+            @"(?:^|[\s،.:؛؟!\(\)\[\]«»""'`—–\-])(شما|می‌توانید|می‌کنید|می‌دهید|می‌بینید|می‌زنید|دارید|هستید|باشید|کنید|دهید|ببرید|بفرستید|ننویسید|بنویسید|بزنید|شوید|ببینید|بگذارید|نگذارید|بگیرید|بسازید|بخوانید|بدهید|بگویید|بیایید|بفرمایید)(?=$|[\s،.:؛؟!\(\)\[\]«»""'`—–\-])");
+        var bidiControlRegex = new Regex(@"[\u200E\u200F\u202A-\u202E\u2066-\u2069]", RegexOptions.Compiled);
         var codeFenceRegex = new Regex(@"```[\s\S]*?```");
         var listOrTableRegex = new Regex(@"(?m)^\s*(?:[-*•]|[0-9۰-۹]+[.)]|\|)");
         var listPrefixRegex = new Regex(@"^\s*(?:[-*•]|[0-9۰-۹]+[.)])\s+");
 
-        foreach (var lesson in coreLessons)
+        foreach (var coreCourseId in new[] { Lesson.CSharpCoreSubject, Lesson.RestApiCoreSubject })
         {
-            foreach (var session in lesson.Sessions)
-            {
-                var h3Count = Regex.Matches(session.Text, @"(?m)^###\s+").Count;
-                Assert.True(h3Count >= 2, $"{lesson.Id}/{session.Title}: expected >= 2 h3 headings, got {h3Count}");
-                Assert.True(listOrTableRegex.IsMatch(session.Text), $"{lesson.Id}/{session.Title}: missing structured list/table");
-                Assert.False(shomaRegex.IsMatch(session.Text), $"{lesson.Id}/{session.Title}: contains shoma/formal plural verb");
+            var coreCourse = Content.Courses.Single(c => c.Id == coreCourseId);
+            var coreLessons = Content.Lessons.Where(l => l.Subject == coreCourseId).ToArray();
+            Assert.Equal(25, coreLessons.Length);
 
-                var stripped = codeFenceRegex.Replace(session.Text, "");
-                Assert.DoesNotMatch(@"(?i)\bwhy\b", stripped);
-                foreach (var rawBlk in stripped.Split("\n\n"))
+            foreach (var lesson in coreLessons)
+            {
+                Assert.DoesNotContain("`", lesson.Title, StringComparison.Ordinal);
+                foreach (var session in lesson.Sessions)
                 {
-                    var blk = rawBlk.Trim();
-                    if (string.IsNullOrEmpty(blk) || blk.StartsWith('#') || blk.StartsWith('|') || listPrefixRegex.IsMatch(blk))
-                        continue;
-                    Assert.True(blk.Length <= 450, $"{lesson.Id}/{session.Title}: prose block too long ({blk.Length} chars)");
+                    var h3Count = Regex.Matches(session.Text, @"(?m)^###\s+").Count;
+                    Assert.True(h3Count >= 2, $"{lesson.Id}/{session.Title}: expected >= 2 h3 headings, got {h3Count}");
+                    Assert.True(listOrTableRegex.IsMatch(session.Text), $"{lesson.Id}/{session.Title}: missing structured list/table");
+                    Assert.False(shomaRegex.IsMatch(session.Text), $"{lesson.Id}/{session.Title}: contains shoma/formal plural verb");
+
+                    var stripped = codeFenceRegex.Replace(session.Text, "");
+                    Assert.DoesNotMatch(@"(?i)\bwhy\b", stripped);
+                    Assert.DoesNotContain("- - ", stripped, StringComparison.Ordinal);
+                    foreach (var rawBlk in stripped.Split("\n\n"))
+                    {
+                        var blk = rawBlk.Trim();
+                        if (string.IsNullOrEmpty(blk) || blk.StartsWith('#') || blk.StartsWith('|') || listPrefixRegex.IsMatch(blk))
+                            continue;
+                        Assert.True(blk.Length <= 450, $"{lesson.Id}/{session.Title}: prose block too long ({blk.Length} chars)");
+                    }
+                }
+
+                if (lesson.JobReady is not null)
+                {
+                    var interviewBlob = JsonSerializer.Serialize(lesson.JobReady);
+                    Assert.False(shomaRegex.IsMatch(interviewBlob), $"{lesson.Id}: JobReady contains shoma/formal plural verb");
+                    foreach (var iv in lesson.JobReady.AllInterviews)
+                    {
+                        Assert.False((iv.MainQuestion ?? "").TrimEnd().EndsWith('?'), $"{lesson.Id}: interview MainQuestion ends with ASCII '?'");
+                        foreach (var fu in iv.FollowUps)
+                            Assert.False((fu ?? "").TrimEnd().EndsWith('?'), $"{lesson.Id}: interview FollowUp ends with ASCII '?'");
+                    }
                 }
             }
 
-            if (lesson.JobReady is not null)
+            // Placement gates
+            var pq = coreCourse.PlacementQuestions!;
+            Assert.Equal(12, pq.Length);
+            var pqSlots = pq.GroupBy(q => q.AnswerIndex).ToDictionary(g => g.Key, g => g.Count());
+            for (var slot = 0; slot < 4; slot++)
+                Assert.Equal(3, pqSlots.GetValueOrDefault(slot));
+            Assert.True(pq.Count(q => !string.IsNullOrWhiteSpace(q.Code)) >= 10);
+            var pqLongest = pq.Count(q => CleanLen(q.Options[q.AnswerIndex]) == q.Options.Max(CleanLen));
+            var pqShortest = pq.Count(q => CleanLen(q.Options[q.AnswerIndex]) == q.Options.Min(CleanLen));
+            Assert.True(pqLongest <= 4, $"{coreCourseId} Placement longest-is-correct {pqLongest}/12 > 4");
+            Assert.True(pqShortest <= 4, $"{coreCourseId} Placement shortest-is-correct {pqShortest}/12 > 4");
+            Assert.DoesNotContain(pq, q => shomaRegex.IsMatch(JsonSerializer.Serialize(q)));
+
+            var forbiddenCharRegex = new Regex(@"[\u1100-\u11FF\u3130-\u318F\uAC00-\uD7AF\u4E00-\u9FFF\u0400-\u04FF\u064A\u0643\u0629\u0649\u0660-\u0669]", RegexOptions.Compiled);
+            static IEnumerable<string> AllStrings(object? node)
             {
-                var interviewBlob = JsonSerializer.Serialize(lesson.JobReady);
-                Assert.False(shomaRegex.IsMatch(interviewBlob), $"{lesson.Id}: JobReady contains shoma/formal plural verb");
+                if (node is null) yield break;
+                if (node is string s) { yield return s; yield break; }
+                if (node is System.Collections.IEnumerable seq)
+                {
+                    foreach (var item in seq)
+                        foreach (var sub in AllStrings(item))
+                            yield return sub;
+                    yield break;
+                }
+                foreach (var prop in node.GetType().GetProperties())
+                    if (prop.GetIndexParameters().Length == 0)
+                        foreach (var sub in AllStrings(prop.GetValue(node)))
+                            yield return sub;
             }
-        }
-
-        // Placement gates
-        var pq = coreCourse.PlacementQuestions!;
-        Assert.Equal(12, pq.Length);
-        var pqSlots = pq.GroupBy(q => q.AnswerIndex).ToDictionary(g => g.Key, g => g.Count());
-        for (var slot = 0; slot < 4; slot++)
-            Assert.Equal(3, pqSlots.GetValueOrDefault(slot));
-        Assert.True(pq.Count(q => !string.IsNullOrWhiteSpace(q.Code)) >= 10);
-        var pqLongest = pq.Count(q => CleanLen(q.Options[q.AnswerIndex]) == q.Options.Max(CleanLen));
-        Assert.True(pqLongest <= 4, $"Placement longest-is-correct {pqLongest}/12 > 4");
-        Assert.DoesNotContain(pq, q => shomaRegex.IsMatch(JsonSerializer.Serialize(q)));
-
-        // Guided activities psychometrics & anti-identity
-        var guidedChoices = coreLessons.SelectMany(l => l.Activities).Where(a => a.Kind == "choice").ToArray();
-        Assert.NotEmpty(guidedChoices);
-        var guidedSlots = new int[4];
-        var guidedLongest = 0;
-        foreach (var act in guidedChoices)
-        {
-            var ansIdx = int.Parse(act.Answers[0]);
-            guidedSlots[ansIdx]++;
-            if (CleanLen(act.Options[ansIdx]) == act.Options.Max(CleanLen))
-                guidedLongest++;
-        }
-        Assert.True((double)guidedSlots.Max() / guidedChoices.Length <= 0.35);
-        Assert.True((double)guidedLongest / guidedChoices.Length <= 0.35);
-
-        foreach (var act in coreLessons.SelectMany(l => l.Activities))
-        {
-            if (act.Kind == "order")
-                Assert.NotEqual(Enumerable.Range(0, act.Options.Length).Select(i => i.ToString()).ToArray(), act.Answers);
-            if (act.Kind == "match")
+            foreach (var lesson in coreLessons)
             {
-                var identityPairs = Enumerable.Range(0, act.Rows.Length).Select(i => $"{i}:{i}").ToArray();
-                var identityIndices = Enumerable.Range(0, act.Rows.Length).Select(i => i.ToString()).ToArray();
-                Assert.NotEqual(identityPairs, act.Answers);
-                Assert.NotEqual(identityIndices, act.Answers);
-            }
-        }
+                Assert.DoesNotContain("...", lesson.ExampleOutput ?? "");
+                foreach (var s in AllStrings(lesson))
+                {
+                    Assert.DoesNotContain("\\u200", s, StringComparison.OrdinalIgnoreCase);
+                    Assert.DoesNotContain("____", s, StringComparison.Ordinal);
+                    Assert.DoesNotMatch(forbiddenCharRegex, s);
+                    Assert.DoesNotMatch(bidiControlRegex, s);
+                }
 
-        // Core StudyAssessments psychometrics & anti-identity
-        var coreAssess = coreLessons.SelectMany(l => Content.StudyAssessments[l.Id]).SelectMany(v => v).ToArray();
-        var assessChoices = coreAssess.Where(q => q.Kind == "choice").ToArray();
-        var assessSlots = new int[4];
-        var assessLongest = 0;
-        foreach (var q in assessChoices)
-        {
-            var ansIdx = int.Parse(q.Answer!);
-            assessSlots[ansIdx]++;
-            var opts = q.Options!;
-            if (CleanLen(opts[ansIdx]) == opts.Max(CleanLen))
-                assessLongest++;
-            Assert.DoesNotMatch(shomaRegex, JsonSerializer.Serialize(q));
+                var chGuidedChoices = lesson.Activities.Where(a => a.Kind == "choice").ToArray();
+                if (chGuidedChoices.Length >= 2)
+                {
+                    var chGuidedLongest = chGuidedChoices.Count(a => CleanLen(a.Options[int.Parse(a.Answers[0])]) == a.Options.Max(CleanLen));
+                    Assert.True(chGuidedLongest <= 1, $"{lesson.Id}: per-chapter guided longest {chGuidedLongest}/{chGuidedChoices.Length} > 1");
+                }
+
+                foreach (var act in lesson.Activities)
+                {
+                    if (!string.IsNullOrEmpty(act.Code))
+                        Assert.True(act.Code == act.Code.Trim('\r', '\n'), $"{lesson.Id}.{act.Id}: activity Code has leading/trailing newline");
+                    Assert.DoesNotContain("`", act.Placeholder ?? "", StringComparison.Ordinal);
+                    Assert.False((act.Prompt ?? "").TrimEnd().EndsWith('?'), $"{lesson.Id}.{act.Id}: activity Prompt ends with ASCII '?'");
+                    if (act.Kind == "bug-line")
+                    {
+                        var lines = (act.Code ?? "").Replace("\r\n", "\n", StringComparison.Ordinal).Split('\n');
+                        var ln = int.Parse(act.Answers[0]);
+                        Assert.InRange(ln, 1, lines.Length);
+                        Assert.False(string.IsNullOrWhiteSpace(lines[ln - 1]), $"{lesson.Id}.{act.Id}: bug-line points to blank line {ln}");
+                        Assert.False(lines[ln - 1].TrimStart().StartsWith("//", StringComparison.Ordinal), $"{lesson.Id}.{act.Id}: bug-line points to pure comment line {ln}");
+                    }
+                }
+                var chAssessChoices = Content.StudyAssessments[lesson.Id].SelectMany(v => v).Where(q => q.Kind == "choice").ToArray();
+                var chAssessLongest = chAssessChoices.Count(q => CleanLen(q.Options![int.Parse(q.Answer!)]) == q.Options!.Max(CleanLen));
+                Assert.True(chAssessLongest <= 2, $"{lesson.Id}: per-chapter assess longest {chAssessLongest}/{chAssessChoices.Length} > 2");
+                foreach (var v in Content.StudyAssessments[lesson.Id])
+                {
+                    foreach (var s in AllStrings(v))
+                    {
+                        Assert.DoesNotContain("\\u200", s, StringComparison.OrdinalIgnoreCase);
+                        Assert.DoesNotContain("____", s, StringComparison.Ordinal);
+                        Assert.DoesNotMatch(forbiddenCharRegex, s);
+                        Assert.DoesNotMatch(bidiControlRegex, s);
+                    }
+                    foreach (var q in v)
+                    {
+                        if (!string.IsNullOrEmpty(q.Code))
+                            Assert.True(q.Code == q.Code.Trim('\r', '\n'), $"{lesson.Id}: assess Code has leading/trailing newline");
+                        Assert.DoesNotContain("`", q.Placeholder ?? "", StringComparison.Ordinal);
+                        if (q.Kind is "code-blank" or "code-fix" or "bug-line")
+                            Assert.DoesNotContain("`", q.Code ?? "", StringComparison.Ordinal);
+                        Assert.False((q.Prompt ?? "").TrimEnd().EndsWith('?'), $"{lesson.Id}: assess Prompt ends with ASCII '?'");
+                        if (q.Kind == "bug-line")
+                        {
+                            var lines = (q.Code ?? "").Replace("\r\n", "\n", StringComparison.Ordinal).Split('\n');
+                            var ln = int.Parse(q.Answer!);
+                            Assert.InRange(ln, 1, lines.Length);
+                            Assert.False(string.IsNullOrWhiteSpace(lines[ln - 1]), $"{lesson.Id}: assess bug-line points to blank line {ln}");
+                            Assert.False(lines[ln - 1].TrimStart().StartsWith("//", StringComparison.Ordinal), $"{lesson.Id}: assess bug-line points to pure comment line {ln}");
+                        }
+                    }
+                }
+            }
+
+            // Guided activities psychometrics & anti-identity
+            var guidedChoices = coreLessons.SelectMany(l => l.Activities).Where(a => a.Kind == "choice").ToArray();
+            Assert.NotEmpty(guidedChoices);
+            var guidedSlots = new int[4];
+            var guidedLongest = 0;
+            foreach (var act in guidedChoices)
+            {
+                var ansIdx = int.Parse(act.Answers[0]);
+                guidedSlots[ansIdx]++;
+                if (CleanLen(act.Options[ansIdx]) == act.Options.Max(CleanLen))
+                    guidedLongest++;
+            }
+            Assert.True((double)guidedSlots.Max() / guidedChoices.Length <= 0.35, $"{coreCourseId} Guided slots {string.Join(",", guidedSlots)}");
+            Assert.True((double)guidedLongest / guidedChoices.Length <= 0.35, $"{coreCourseId} Guided longest {guidedLongest}/{guidedChoices.Length}");
+
+            foreach (var act in coreLessons.SelectMany(l => l.Activities))
+            {
+                if (act.Kind == "order")
+                    Assert.NotEqual(Enumerable.Range(0, act.Options.Length).Select(i => i.ToString()).ToArray(), act.Answers);
+                if (act.Kind == "match")
+                {
+                    var identityPairs = Enumerable.Range(0, act.Rows.Length).Select(i => $"{i}:{i}").ToArray();
+                    var identityIndices = Enumerable.Range(0, act.Rows.Length).Select(i => i.ToString()).ToArray();
+                    Assert.NotEqual(identityPairs, act.Answers);
+                    Assert.NotEqual(identityIndices, act.Answers);
+                }
+            }
+
+            // Core StudyAssessments psychometrics & anti-identity
+            var coreAssess = coreLessons.SelectMany(l => Content.StudyAssessments[l.Id]).SelectMany(v => v).ToArray();
+            var assessChoices = coreAssess.Where(q => q.Kind == "choice").ToArray();
+            var assessSlots = new int[4];
+            var assessLongest = 0;
+            foreach (var q in assessChoices)
+            {
+                var ansIdx = int.Parse(q.Answer!);
+                assessSlots[ansIdx]++;
+                var opts = q.Options!;
+                if (CleanLen(opts[ansIdx]) == opts.Max(CleanLen))
+                    assessLongest++;
+                Assert.DoesNotMatch(shomaRegex, JsonSerializer.Serialize(q));
+            }
+            Assert.True((double)assessSlots.Max() / assessChoices.Length <= 0.35, $"{coreCourseId} MCQ slots {string.Join(",", assessSlots)}");
+            Assert.True((double)assessLongest / assessChoices.Length <= 0.35, $"{coreCourseId} Core MCQ longest {assessLongest}/{assessChoices.Length}");
+            foreach (var ord in coreAssess.Where(q => q.Kind == "order"))
+                Assert.NotEqual(string.Join(",", Enumerable.Range(0, ord.Options!.Length)), ord.Answer);
         }
-        Assert.True((double)assessSlots.Max() / assessChoices.Length <= 0.35);
-        Assert.True((double)assessLongest / assessChoices.Length <= 0.35, $"Core MCQ longest {assessLongest}/{assessChoices.Length}");
-        foreach (var ord in coreAssess.Where(q => q.Kind == "order"))
-            Assert.NotEqual(string.Join(",", Enumerable.Range(0, ord.Options!.Length)), ord.Answer);
 
         // Forward-reference isolation checks
-        string BlobFor(string cid) => JsonSerializer.Serialize(new { Lesson = coreLessons.Single(l => l.Id == cid), Assess = Content.StudyAssessments[cid] });
+        string BlobFor(string cid) => JsonSerializer.Serialize(new { Lesson = Content.Lessons.Single(l => l.Id == cid), Assess = Content.StudyAssessments[cid] });
         var csj05 = BlobFor("CSJ05");
         foreach (var tok in new[] { "private protected", "protected internal", "InternalsVisibleTo" })
             Assert.DoesNotContain(tok, csj05);
@@ -817,6 +930,8 @@ public sealed class JobReadyCoreTrackTests
         var csj16 = BlobFor("CSJ16");
         foreach (var tok in new[] { "IAsyncEnumerable", "await foreach", "EnumeratorCancellation" })
             Assert.DoesNotContain(tok, csj16);
+        var raj05 = BlobFor("RAJ05");
+        Assert.DoesNotContain("DbUpdateConcurrencyException", raj05);
     }
 
     [Fact]
@@ -842,22 +957,25 @@ public sealed class JobReadyCoreTrackTests
             }
         }
 
-        var coreCourse = Content.Courses.Single(c => c.Id == Lesson.CSharpCoreSubject);
-        Check("CoreCourse.Summary", coreCourse.Summary);
-        for (var pi = 0; pi < (coreCourse.PlacementQuestions?.Length ?? 0); pi++)
+        foreach (var coreCourseId in new[] { Lesson.CSharpCoreSubject, Lesson.RestApiCoreSubject })
         {
-            var q = coreCourse.PlacementQuestions![pi];
-            Check($"Placement[{pi}].Skill", q.Skill);
-            Check($"Placement[{pi}].Prompt", q.Prompt);
-            Check($"Placement[{pi}].Feedback", q.Feedback);
-            for (var oi = 0; oi < q.Options.Length; oi++)
+            var coreCourse = Content.Courses.Single(c => c.Id == coreCourseId);
+            Check($"{coreCourseId}.Summary", coreCourse.Summary);
+            for (var pi = 0; pi < (coreCourse.PlacementQuestions?.Length ?? 0); pi++)
             {
-                Check($"Placement[{pi}].Option[{oi}]", q.Options[oi]);
-                Check($"Placement[{pi}].OptionHint[{oi}]", q.OptionHints[oi]);
+                var q = coreCourse.PlacementQuestions![pi];
+                Check($"{coreCourseId}.Placement[{pi}].Skill", q.Skill);
+                Check($"{coreCourseId}.Placement[{pi}].Prompt", q.Prompt);
+                Check($"{coreCourseId}.Placement[{pi}].Feedback", q.Feedback);
+                for (var oi = 0; oi < q.Options.Length; oi++)
+                {
+                    Check($"{coreCourseId}.Placement[{pi}].Option[{oi}]", q.Options[oi]);
+                    Check($"{coreCourseId}.Placement[{pi}].OptionHint[{oi}]", q.OptionHints[oi]);
+                }
             }
         }
 
-        foreach (var lesson in Content.Lessons.Where(l => l.Subject == Lesson.CSharpCoreSubject))
+        foreach (var lesson in Content.Lessons.Where(l => l.Subject is Lesson.CSharpCoreSubject or Lesson.RestApiCoreSubject))
         {
             Check($"{lesson.Id}.Title", lesson.Title);
             Check($"{lesson.Id}.Summary", lesson.Summary);
@@ -925,6 +1043,62 @@ public sealed class JobReadyCoreTrackTests
         }
 
         Assert.Empty(leaks);
+    }
+
+    [Fact]
+    public void RestApiCorePlacementAndDualCoreSchedulingWorkIndependently()
+    {
+        var restCore = Content.Courses.Single(c => c.Id == Lesson.RestApiCoreSubject);
+        var primer = Planner.Find("RAJ00")!;
+        var firstInterview = Planner.Find("RAJ01")!;
+
+        // < 70% placement activates RAJ00 primer and locks RAJ01
+        var lowProgress = new StudyProgress();
+        Planner.Configure(lowProgress, new() { Paths = [restCore.Id], DailyMinutes = 45 });
+        Assert.True(CoursePlacementService.NeedsCoursePlacement(restCore, lowProgress));
+        var wrongAnswers = restCore.PlacementQuestions!.Select(q => (q.AnswerIndex + 1) % q.Options.Length).ToArray();
+        var lowResult = Placements.RecordCoursePlacement(restCore, lowProgress, wrongAnswers, Date);
+
+        Assert.False(CoursePlacementService.NeedsCoursePlacement(restCore, lowProgress));
+        Assert.True(lowResult.NeedsFoundationPrimer);
+        Assert.True(Planner.Unlocked(primer, lowProgress));
+        Assert.False(Planner.Unlocked(firstInterview, lowProgress));
+
+        // >= 70% skips RAJ00, unlocks RAJ01 + marks cluster topics Review when correct
+        var highProgress = new StudyProgress();
+        Planner.Configure(highProgress, new() { Paths = [restCore.Id], DailyMinutes = 45 });
+        var rightAnswers = restCore.PlacementQuestions!.Select(q => q.AnswerIndex).ToArray();
+        var highResult = Placements.RecordCoursePlacement(restCore, highProgress, rightAnswers, Date);
+
+        Assert.False(highResult.NeedsFoundationPrimer);
+        Assert.Equal(100, highResult.Score);
+        Assert.True(highProgress.Topics["RAJ00"].Mastered);
+        Assert.True(Planner.Unlocked(firstInterview, highProgress));
+        Assert.Equal(TopicStudyMode.Review, CoursePlacementService.EffectiveMode(highProgress.Topics.GetValueOrDefault("RAJ01")));
+        Assert.Equal(TopicStudyMode.Review, CoursePlacementService.EffectiveMode(highProgress.Topics.GetValueOrDefault("RAJ10")));
+        Assert.Equal(TopicStudyMode.Review, CoursePlacementService.EffectiveMode(highProgress.Topics.GetValueOrDefault("RAJ24")));
+
+        // Dual-core scheduling activates both CSJ00 and RAJ00 independently
+        var dualProgress = new StudyProgress();
+        Planner.Configure(dualProgress, new() { Paths = [Lesson.CSharpCoreSubject, Lesson.RestApiCoreSubject], DailyMinutes = 60 });
+        Assert.True(CoursePlacementService.NeedsCoursePlacement(Content.Courses.Single(c => c.Id == Lesson.CSharpCoreSubject), dualProgress));
+        Assert.True(CoursePlacementService.NeedsCoursePlacement(restCore, dualProgress));
+        var nextTopics = Planner.Catalog
+            .Where(t => (dualProgress.Settings?.Paths?.Contains(t.Path) ?? false) && Planner.Unlocked(t, dualProgress))
+            .Select(t => t.Id)
+            .ToHashSet(StringComparer.Ordinal);
+        Assert.Contains("CSJ00", nextTopics);
+        Assert.Contains("RAJ00", nextTopics);
+    }
+
+    [Fact]
+    public void RestApiCoreAssessmentsAcceptCaseInsensitiveHttpHeadersAndRoutes()
+    {
+        Assert.True(AssessmentGrader.Matches(Content.StudyAssessments["RAJ02"][0][1], "IDEMPOTENCY-KEY", Lesson.RestApiCoreSubject));
+        Assert.True(AssessmentGrader.Matches(Content.StudyAssessments["RAJ10"][0][1], "IF-MATCH", Lesson.RestApiCoreSubject));
+        Assert.True(AssessmentGrader.Matches(Content.StudyAssessments["RAJ12"][2][1], "SUNSET", Lesson.RestApiCoreSubject));
+        Assert.True(AssessmentGrader.Matches(Content.StudyAssessments["RAJ01"][0][1], "Get /api/tickets/90", Lesson.RestApiCoreSubject));
+        Assert.True(AssessmentGrader.Matches(Content.StudyAssessments["RAJ01"][3][1], "get /api/tickets?status=Open&priority=high", Lesson.RestApiCoreSubject));
     }
 
     sealed class StubResponseHandler(string responseBody) : HttpMessageHandler

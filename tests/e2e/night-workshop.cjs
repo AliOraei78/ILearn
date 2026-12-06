@@ -41,8 +41,8 @@ async function audit(page, base) {
     await go('/', '#profile-name');
     const assetBase = base + '/_content/ILearn.Presentation/';
     for (const asset of ['styles/foundation.css', 'styles/workspace.css', 'styles/academy.css',
-        'styles/practice.css', 'styles/accounts.css', 'fonts/IRANSansWeb.woff2',
-        'fonts/IRANSansWeb_Bold.woff2', 'brand.svg', 'avatars.js', 'textarea.js', 'tutor-chat.js', 'study.js']) {
+        'styles/tutor-chat.css', 'styles/accounts.css', 'fonts/IRANSansWeb.woff2',
+        'fonts/IRANSansWeb_Bold.woff2', 'brand.svg', 'avatars.js', 'tutor-chat.js', 'study.js']) {
         const response = await page.request.get(assetBase + asset);
         assert.ok(response.ok(), `Missing published asset ${asset}`);
     }
@@ -139,43 +139,54 @@ async function audit(page, base) {
     const toggle = page.locator('.sidebar-toggle');
     await toggle.press('Enter');
     await expect(toggle).toHaveAttribute('aria-expanded', 'true');
-    const referenceLink = page.locator('#game-navigation a[href="/study?section=reference"]');
-    await referenceLink.focus();
+    await expect(page.locator('#game-navigation a[href="/study?section=reference"]')).toHaveCount(0);
+    await expect(page.locator('#game-navigation a[href="/code-room"]')).toHaveCount(0);
+    await expect(page.locator('#game-navigation a[href="/interview"]')).toHaveCount(0);
+    const pathsLink = page.locator('#game-navigation a[href="/study?section=paths"]');
+    await pathsLink.focus();
     await page.keyboard.press('Escape');
     await expect(toggle).toHaveAttribute('aria-expanded', 'false');
     await expect(toggle).toBeFocused();
     await toggle.press('Space');
-    await referenceLink.press('Enter');
-    await expect(page.locator('#reference-archive-title')).toBeVisible();
-    await expect(referenceLink).toHaveAttribute('aria-current', 'page');
+    await pathsLink.press('Enter');
+    await expect(page.locator('#study-topic-search')).toBeVisible();
+    await expect(pathsLink).toHaveAttribute('aria-current', 'page');
     await expect(page.locator('#game-navigation')).toBeHidden();
     record('mobile menu keyboard open, Escape focus return, and path selection');
 
-    await page.locator('#reference-topic-search').fill('R001');
-    await expect(page.locator('.reference-archive-list li[data-reference-unit="R001"]')).toBeVisible();
-    await inspect('reference-archive', true);
+    await page.locator('#study-topic-search').fill('CSJ00');
+    await expect(page.locator('li[data-study-unit="CSJ00"]')).toBeVisible();
+    await inspect('paths-search', true);
 
-    await go('/study?section=lesson&unit=R001', '#chapter-preview-title');
+    await go('/study?section=lesson&unit=CSJ00', '#chapter-preview-title');
     const tutor = page.getByRole('button', { name: 'گفت‌وگو با مربی هوش مصنوعی' });
     await tutor.click();
     await expect(page.locator('#tutor-chat-panel:modal')).toBeVisible();
     await inspect('tutor', true);
     await page.keyboard.press('Escape');
     await expect(tutor).toBeFocused();
-    record('reference archive search and native tutor dialog keyboard behavior');
+    record('Core path search and native tutor dialog keyboard behavior');
 
-    await page.goto(base + '/code-room');
-    await expect(page).toHaveURL(base + '/study');
-    await page.goto(base + '/interview');
-    await expect(page).toHaveURL(base + '/study');
+    for (const removed of ['/code-room', '/interview', '/lobby']) {
+        await page.goto(base + removed);
+        await expect(page.getByRole('heading', { name: 'این صفحه پیدا نشد' })).toBeVisible();
+        await expect(page.locator('a[href="/study"]')).toBeVisible();
+    }
 
+    await go('/study?section=lesson&unit=CSJ01', '#chapter-preview-title');
+    await expect(page.locator('.chapter-simulator-details')).toHaveCount(0);
+    await page.evaluate(async () => {
+        const progress = JSON.parse(await ilearnOffline.read('progress'));
+        progress.Study.Topics.CSJ00 = { ...progress.Study.Topics.CSJ00, Mastered: true, Stage: 4 };
+        await ilearnOffline.write('progress', JSON.stringify(progress));
+    });
     await go('/study?section=lesson&unit=CSJ01', '#chapter-preview-title');
     await page.locator('.chapter-simulator-details > summary').click();
     await expect(page.locator('#sim-main-CSJ01')).toBeVisible();
     assert.equal(await page.locator('#sim-main-CSJ01').evaluate(el => getComputedStyle(el).direction), 'rtl');
     await inspect('interview-sim', true);
 
-    await go('/study?section=lesson&unit=R001', '#chapter-preview-title');
+    await go('/study?section=lesson&unit=CSJ00', '#chapter-preview-title');
     await expect(page.locator('.study-lesson-nav [aria-current=page]')).toHaveCount(1);
     await page.locator('.study-lesson-nav a').nth(1).click();
     await expect(page.locator('.study-lesson-nav a').nth(1)).toHaveAttribute('aria-current', 'page');

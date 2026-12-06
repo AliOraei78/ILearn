@@ -1,5 +1,4 @@
 using System.Text.Json;
-using ILearn.ContentTool;
 
 namespace ILearn.Tests;
 
@@ -8,17 +7,18 @@ public sealed class StudyEditionTests
     static readonly CurriculumSnapshot Content = CurriculumFixture.Load();
 
     [Fact]
-    public void OnlyPublishedCurriculumWithSubjectsAndTemplatesCanBeServed()
+    public void OnlyPublishedCurriculumWithCoursesLessonsAndAssessmentsCanBeServed()
     {
-        Assert.Throws<InvalidDataException>(() => (Content with { CodeTemplates = [] }).RequirePublishedEdition());
-        Assert.Throws<InvalidDataException>(() => (Content with { CodeSubjects = [] }).RequirePublishedEdition());
+        Assert.Throws<InvalidDataException>(() => (Content with { Courses = [] }).RequirePublishedEdition());
+        Assert.Throws<InvalidDataException>(() => (Content with { Lessons = [] }).RequirePublishedEdition());
+        Assert.Throws<InvalidDataException>(() => (Content with { StudyAssessments = new Dictionary<string, StudyQuestion[][]>() }).Validate());
         Assert.Same(Content, Content.RequirePublishedEdition());
     }
 
     [Fact]
     public void GuidedDraftsFollowStableSessionIdsAndDoNotGrantMastery()
     {
-        var lesson = Content.Lessons.Single(chapter => chapter.Id == "R001");
+        var lesson = Content.Lessons.Single(chapter => chapter.Id == "CSJ00");
         var topic = StudyCatalog.FromCurriculum(Content).Single(item => item.Id == lesson.Id);
         var planner = new StudyPlanner([topic]);
         var sessions = new StudySessionEngine(planner);
@@ -44,7 +44,7 @@ public sealed class StudyEditionTests
     [Fact]
     public void GuidedResponsesRecordTheVersionOfTheQuestionAnswered()
     {
-        var lesson = Content.Lessons.Single(chapter => chapter.Id == "R001");
+        var lesson = Content.Lessons.Single(chapter => chapter.Id == "CSJ00");
         var activity = lesson.Activities.Single(item => item.Id == "constraints");
         activity.ContentVersion = 2;
         var state = new StudyTopicProgress
@@ -63,30 +63,23 @@ public sealed class StudyEditionTests
     }
 
     [Fact]
-    public void ReplacingCurriculumPreservesEarnedExperienceForRemovedActivities()
+    public void PruningUnknownTopicsPreservesValidCoreStudyProgress()
     {
-        var removedLesson = Content.Lessons.Single(l => l.Id == "R003");
-        var updated = new CurriculumSnapshot(
-            Content.Courses,
-            Content.Lessons.Where(l => l.Id != "R003").ToArray(),
-            Content.CodeRoomSamples,
-            Content.Interviews,
-            Content.StudyAssessments.Where(kv => kv.Key != "R003").ToDictionary(kv => kv.Key, kv => kv.Value),
-            Content.RetiredActivityXp)
+        var study = new StudyProgress
         {
-            CodeSubjects = Content.CodeSubjects,
-            CodeTemplates = Content.CodeTemplates
+            Settings = new() { Paths = ["legacy-course", Lesson.CSharpCoreSubject], DailyMinutes = 45 }
         };
+        study.Topics["CSJ00"] = new() { Mastered = true };
+        study.Topics["R001"] = new() { Mastered = true };
 
-        var published = CurriculumPublisher.KeepEarnedRewards(updated, Content);
-        var retiredKey = removedLesson.ActivityKey("match-types");
-        var progress = new Progress();
-        progress.Entries[retiredKey] = new() { Complete = true };
-        progress.Entries["csharp/S08/assessment"] = new() { Complete = true };
+        var pruned = StudyScheduleSettings.PruneUnknownContent(
+            study,
+            [Lesson.CSharpCoreSubject, Lesson.RestApiCoreSubject],
+            new HashSet<string>(StringComparer.Ordinal) { "CSJ00", "CSJ01" });
 
-        var previousCalc = new ExperienceCalculator(Content, Content);
-        var updatedCalc = new ExperienceCalculator(published, published);
-        Assert.Equal(previousCalc.Calculate(progress), updatedCalc.Calculate(progress));
-        Assert.Equal(20, updatedCalc.Calculate(progress));
+        Assert.True(pruned);
+        Assert.Equal([Lesson.CSharpCoreSubject], study.Settings.Paths);
+        Assert.True(study.Topics.ContainsKey("CSJ00"));
+        Assert.False(study.Topics.ContainsKey("R001"));
     }
 }

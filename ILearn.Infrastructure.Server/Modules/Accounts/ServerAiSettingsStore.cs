@@ -12,7 +12,7 @@ public sealed class ServerAiSettingsStore(
     IDataProtectionProvider protection,
     IConfiguration config,
     SchemaInitializer schema,
-    IHttpClientFactory httpFactory) : IAiSettingsStore
+    IHttpClientFactory httpFactory) : IAiSettingsStore, IAiProfileResolver
 {
     readonly IDataProtector protector = protection.CreateProtector("ILearn.AiSettings.ApiKey.v1");
 
@@ -91,6 +91,9 @@ public sealed class ServerAiSettingsStore(
         return await LoadForPlayer(playerId, ct);
     }
 
+    public Task<ResolvedAiProfile> Resolve(Guid playerId, CancellationToken ct = default) =>
+        ResolveForPlayer(playerId, ct);
+
     public async Task<ResolvedAiProfile> ResolveForPlayer(Guid playerId, CancellationToken ct = default)
     {
         var record = await ReadStoredRecord(playerId, ct);
@@ -130,7 +133,7 @@ public sealed class ServerAiSettingsStore(
         var resolved = AiDefaults.ValidateAndResolveEndpoint(
             AiProviderKind.Ollama,
             endpoint,
-            AiDefaults.IsRunningInContainer);
+            AiSettingsMapper.IsRunningInContainer);
         var effectiveKey = apiKey?.Trim();
         if (string.IsNullOrWhiteSpace(effectiveKey))
         {
@@ -161,23 +164,8 @@ public sealed class ServerAiSettingsStore(
 
     NormalizedRecord NormalizeUpdate(AiSettingsUpdate update, StoredRecord? existing, bool allowEmptyOllamaModel = false)
     {
-        AiDefaults.ValidateAndResolveEndpoint(
-            update.Provider,
-            update.Endpoint,
-            AiDefaults.IsRunningInContainer,
-            ServerDefaultUrl);
-
-        var displayEndpoint = AiDefaults.NormalizeEndpointForDisplay(update.Provider, update.Endpoint, ServerDefaultUrl);
-        var model = update.Model?.Trim() ?? "";
-        if (update.Provider == AiProviderKind.OpenRouter && model.Length == 0)
-            model = AiDefaults.OpenRouterModel;
-        else if (!allowEmptyOllamaModel && model.Length == 0)
-            throw new ArgumentException("نام مدل هوش مصنوعی را وارد کن.");
-
-        if (model.Length > 200 || model.Any(char.IsControl))
-            throw new ArgumentException("نام مدل معتبر نیست.");
-        if (displayEndpoint.Length > 500 || displayEndpoint.Any(char.IsControl))
-            throw new ArgumentException("آدرس Endpoint معتبر نیست.");
+        var normalized = AiSettingsMapper.ValidateAndNormalize(
+            update, ServerDefaultUrl, AiSettingsMapper.IsRunningInContainer, allowEmptyOllamaModel);
 
         string protectedKey;
         if (update.ClearApiKey)
@@ -196,62 +184,20 @@ public sealed class ServerAiSettingsStore(
             protectedKey = existing?.ProtectedKey ?? "";
         }
 
-        return new(update.Provider, displayEndpoint, model, update.Reasoning, protectedKey);
+        return new(normalized.Provider, normalized.Endpoint, normalized.Model, normalized.Reasoning, protectedKey);
     }
 
-    AiSettingsView BuildView(StoredRecord? record)
-    {
-        var provider = record?.Provider ?? AiProviderKind.OpenRouter;
-        var defaultEndpoint = provider == AiProviderKind.Ollama ? AiDefaults.OllamaEndpoint : ServerDefaultUrl;
-        var defaultModel = provider == AiProviderKind.OpenRouter ? AiDefaults.OpenRouterModel : "";
+    AiSettingsView BuildView(StoredRecord? record) => AiSettingsMapper.BuildView(
+        record?.Provider ?? AiProviderKind.OpenRouter,
+        record?.Endpoint,
+        record?.Model,
+        record?.Reasoning ?? AiReasoningLevel.Off,
+        hasCustomKey: !string.IsNullOrWhiteSpace(UnprotectKey(record?.ProtectedKey)),
+        hasServerDefaultKey: !string.IsNullOrWhiteSpace(ServerDefaultKey),
+        defaultOpenRouterUrl: ServerDefaultUrl);
 
-        var endpoint = string.IsNullOrWhiteSpace(record?.Endpoint)
-            ? defaultEndpoint
-            : AiDefaults.NormalizeEndpointForDisplay(provider, record.Endpoint, ServerDefaultUrl);
-        var model = string.IsNullOrWhiteSpace(record?.Model) ? defaultModel : record.Model;
-        var reasoning = record?.Reasoning ?? AiReasoningLevel.Off;
-        var hasCustomKey = !string.IsNullOrWhiteSpace(UnprotectKey(record?.ProtectedKey));
-
-        var isLocal = Uri.TryCreate(endpoint, UriKind.Absolute, out var parsed) && AiDefaults.IsLoopbackOrDockerHost(parsed.Host);
-        return new(
-            provider,
-            endpoint,
-            model,
-            reasoning,
-            hasCustomKey,
-            !string.IsNullOrWhiteSpace(ServerDefaultKey),
-            defaultEndpoint,
-            defaultModel,
-            isLocal);
-    }
-
-    ResolvedAiProfile BuildProfile(AiSettingsView view, string? customKey)
-    {
-        var endpoint = AiDefaults.ValidateAndResolveEndpoint(
-            view.Provider,
-            view.Endpoint,
-            AiDefaults.IsRunningInContainer,
-            ServerDefaultUrl);
-
-        var defaultEndpoint = AiDefaults.ValidateAndResolveEndpoint(
-            AiProviderKind.OpenRouter,
-            ServerDefaultUrl,
-            AiDefaults.IsRunningInContainer,
-            ServerDefaultUrl);
-
-        var hasCustomKey = !string.IsNullOrWhiteSpace(customKey);
-        var usesServerDefaultEndpoint = view.Provider == AiProviderKind.OpenRouter && endpoint == defaultEndpoint;
-        // Never send the server's own OpenRouter API key to a user-overridden host.
-        var apiKey = view.Provider == AiProviderKind.OpenRouter
-            ? (hasCustomKey ? customKey : (usesServerDefaultEndpoint ? ServerDefaultKey : null))
-            : (hasCustomKey ? customKey : null);
-
-        var isDefaultFree = usesServerDefaultEndpoint &&
-                            !hasCustomKey &&
-                            string.Equals(view.Model, AiDefaults.OpenRouterModel, StringComparison.OrdinalIgnoreCase);
-
-        return new(view.Provider, endpoint, view.Model, view.Reasoning, apiKey, isDefaultFree);
-    }
+    ResolvedAiProfile BuildProfile(AiSettingsView view, string? customKey) => AiSettingsMapper.BuildProfile(
+        view, customKey, ServerDefaultKey, ServerDefaultUrl, AiSettingsMapper.IsRunningInContainer);
 
     string? UnprotectKey(string? protectedValue)
     {

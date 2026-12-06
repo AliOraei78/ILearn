@@ -106,7 +106,7 @@ public final class MainActivity extends Activity {
         String path = uri.getPath();
         if (path == null || path.contains("..") || path.contains("\\")) return response(403, "Forbidden", "text/plain", new ByteArrayInputStream(new byte[0]));
         path = path.substring(1);
-        if (path.isEmpty() || path.equals("study") || path.equals("lobby") || path.equals("code-room") || path.equals("interview") || path.equals("profile")) path = "index.html";
+        if (path.isEmpty() || path.equals("study") || path.equals("profile")) path = "index.html";
         if (!mainFrame && path.endsWith(".html")) return response(403, "Forbidden", "text/plain", new ByteArrayInputStream(new byte[0]));
         try { return response(200, "OK", mime(path), getAssets().open(path)); }
         catch (IOException ex) { return response(404, "Not Found", "text/plain", new ByteArrayInputStream(new byte[0])); }
@@ -192,11 +192,15 @@ public final class MainActivity extends Activity {
             String json = pendingBackup; pendingBackup = null;
             if (uri != null && json != null) {
                 new Thread(() -> {
-                    try (OutputStream output = getContentResolver().openOutputStream(uri, "wt")) {
-                        if (output == null) throw new IOException("No destination");
-                        output.write(json.getBytes(StandardCharsets.UTF_8));
+                    try {
+                        try (OutputStream output = getContentResolver().openOutputStream(uri, "wt")) {
+                            if (output == null) throw new IOException("No destination");
+                            output.write(json.getBytes(StandardCharsets.UTF_8));
+                        }
                         runOnUiThread(() -> toast("پشتیبان ذخیره شد."));
-                    } catch (IOException ex) { runOnUiThread(() -> toast("پشتیبان ذخیره نشد؛ دوباره امتحان کن.")); }
+                    } catch (IOException | SecurityException ex) {
+                        runOnUiThread(() -> toast("پشتیبان ذخیره نشد؛ دوباره امتحان کن."));
+                    }
                 }).start();
             }
         }
@@ -204,8 +208,8 @@ public final class MainActivity extends Activity {
 
     private void toast(String message) { Toast.makeText(this, message, Toast.LENGTH_LONG).show(); }
     @Override public void onBackPressed() {
-        web.evaluateJavascript("(()=>{const menu=document.querySelector('.sidebar-toggle[aria-expanded=\"true\"]');if(menu){menu.click();return false;}if(history.length>1){history.back();return false;}return true;})()",
-            result -> { if ("true".equals(result)) finish(); });
+        web.evaluateJavascript("window.ilearnOffline?.handleAndroidBack() === true",
+            result -> { if (!"true".equals(result)) super.onBackPressed(); });
     }
     @Override protected void onSaveInstanceState(Bundle state) { web.saveState(state); super.onSaveInstanceState(state); }
     @Override protected void onPause() { web.onPause(); super.onPause(); }

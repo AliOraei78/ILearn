@@ -1,0 +1,428 @@
+@using System.Globalization
+@using System.Text.Json
+@implements IAsyncDisposable
+@inject IAcademyCatalog Content
+@inject IJSRuntime JS
+
+<section class="work">
+    <h2>@(Saved is null ? "برنامهٔ خودت را بساز" : "تنظیمات یادگیری")</h2>
+    <p>مسیرهای دلخواهت را انتخاب کن، اولویتشان را بچین و زمان روزانه‌ات را مشخص کن.</p>
+    @if (weekdayError) { <p class="feedback error" role="alert">برای بودجهٔ روزها یک عدد وارد کن.</p> }
+    <EditForm class="study-settings" Model="settings" OnSubmit="SaveSettings" novalidate>
+        <ValidationSummary />
+        <fieldset class="study-course-section" disabled="@Busy">
+            <legend>مسیرهای فعال آموزشگاه (مصاحبه‌محور)</legend>
+            <div class="study-section-head">
+                <p class="muted study-section-note">مسیرهای مصاحبه‌محور فعال را انتخاب کن و اولویت روزانه را بچین. دروس جدید بعدی (SQL، ASP.NET Core، EF Core، Redis و...) پس از ساخت خودکار به همین فهرست اضافه می‌شوند.</p>
+                <span class="study-limit-badge @(AtLimit ? "is-full" : null)" role="status">
+                    انتخاب‌شده: @settings.Paths.Length از @EffectiveLimit مسیر
+                </span>
+            </div>
+            @if (settings.Paths.Length == 0)
+            {
+                <p class="feedback error" role="alert">حداقل یک مسیر یادگیری انتخاب کن تا برنامه ساخته شود.</p>
+            }
+            else if (AtLimit && Paths.Count > EffectiveLimit)
+            {
+                <p class="muted study-limit-note">به سقف @EffectiveLimit مسیر هم‌زمان رسیدی؛ برای انتخاب مسیر دیگر ابتدا یکی از مسیرهای فعال را بردار.</p>
+            }
+
+            <div class="study-course-grid" role="group" aria-label="انتخاب مسیرهای یادگیری">
+                @foreach (var path in Paths)
+                {
+                    @CourseCard(path)
+                }
+            </div>
+
+            @{
+                var missingPrereqCourses = MissingPrerequisiteCourses();
+            }
+            @if (settings.Paths.Length > 0 && missingPrereqCourses.Count > 0)
+            {
+                <div class="feedback study-prereq-warning" role="status">
+                    <p>
+                        مسیرهای انتخابی فعلی برای شروع رسمی نیازمند تکمیل پیش‌نیاز در
+                        <strong>@string.Join(" و ", missingPrereqCourses.Select(Content.CourseTitle))</strong>
+                        هستند؛ تا پیش از تسلط بر پیش‌نیاز، برنامهٔ روزانهٔ رسمی آن‌ها خالی خواهد بود (اما مطالعه و تمرین آزاد همیشه در بخش «دروس و فصل‌ها» باز است).
+                    </p>
+                    @if (!AtLimit)
+                    {
+                        <div class="toolbar">
+                            @foreach (var requiredCourse in missingPrereqCourses.Where(id => !settings.Paths.Contains(id)))
+                            {
+                                var req = requiredCourse;
+                                <button type="button" disabled="@(Busy || AtLimit)" @onclick="() => PrependPath(req)">
+                                    + افزودن @Content.CourseTitle(req) به‌عنوان اولویت اول
+                                </button>
+                            }
+                        </div>
+                    }
+                </div>
+            }
+
+            @if (settings.Paths.Length > 0)
+            {
+                <div class="study-priority-section">
+                    <div class="study-priority-head">
+                        <h3>ترتیب اولویت در برنامهٔ روزانه</h3>
+                        <p class="muted">مسیر اول زودتر در زمان روزانه قرار می‌گیرد. @(settings.Paths.Length > 1 ? "با کشیدن دستگیره یا دکمه‌های بالا و پایین (یا Alt + ↑/↓) ترتیب را عوض کن." : "")</p>
+                    </div>
+                    <span class="sr-only" role="status" aria-live="polite">@priorityAnnouncement</span>
+                    <ol class="priority-queue" @ref="priorityList">
+                        @for (var i = 0; i < settings.Paths.Length; i++)
+                        {
+                            var index = i;
+                            var path = settings.Paths[index];
+                            var course = CourseInfo(path);
+                            var total = LessonCount(path);
+                            <li class="priority-row" @key="path" data-path="@path" data-index="@index"
+                                tabindex="0" @onkeydown="e => OnPriorityKeyDown(e, index)">
+                                <div class="priority-lead">
+                                    @if (settings.Paths.Length > 1)
+                                    {
+                                        <span class="priority-handle" data-drag-handle="true" aria-hidden="true" title="برای تغییر اولویت بکش">⋮⋮</span>
+                                    }
+                                    <span class="priority-rank @(index == 0 ? "is-primary" : null)">@(index == 0 ? "۱ · اصلی" : (index + 1).ToString())</span>
+                                    <div class="priority-meta">
+                                        <span class="priority-title"><LearningText Text="@course.DisplayTitle" Inline="true" /></span>
+                                        <span class="muted">@total فصل</span>
+                                    </div>
+                                </div>
+                                <div class="priority-actions">
+                                    @if (settings.Paths.Length > 1)
+                                    {
+                                        <button type="button" class="priority-btn"
+                                                disabled="@(Busy || index == 0)"
+                                                aria-label="@($"اولویت بالاتر برای {course.Title}")"
+                                                @onclick="() => MovePath(index, index - 1)">↑</button>
+                                        <button type="button" class="priority-btn"
+                                                disabled="@(Busy || index == settings.Paths.Length - 1)"
+                                                aria-label="@($"اولویت پایین‌تر برای {course.Title}")"
+                                                @onclick="() => MovePath(index, index + 1)">↓</button>
+                                    }
+                                    <button type="button" class="priority-btn priority-remove"
+                                            disabled="@Busy"
+                                            aria-label="@($"حذف {course.Title} از برنامه")"
+                                            @onclick="() => RemovePath(path)">×</button>
+                                </div>
+                            </li>
+                        }
+                    </ol>
+                </div>
+            }
+        </fieldset>
+
+        <fieldset class="study-fields" disabled="@Busy">
+            <legend>زمان تنظیم برنامهٔ عادی</legend>
+            <p class="muted">این زمان برای تعیین حجم درس‌های برنامهٔ روزانه استفاده می‌شود؛ اگر درسی بیشتر یا کمتر از تخمین طول بکشد، همچنان معیار تکمیل روز یادگیری درس‌های همان برنامه است.</p>
+            <label class="study-budget">دقیقه در روز <InputNumber min="0" max="1440" @bind-Value="settings.DailyMinutes" /></label>
+            <div class="study-budget-presets" role="group" aria-label="انتخاب سریع زمان روزانه">
+                @foreach (var preset in BudgetPresets)
+                {
+                    <button type="button" class="study-preset-btn"
+                            aria-pressed="@(settings.DailyMinutes == preset ? "true" : "false")"
+                            @onclick="() => settings.DailyMinutes = preset">@preset دقیقه</button>
+                }
+            </div>
+            @if (settings.DailyMinutes is > 0 and < 12)
+            {
+                <p class="muted">بخش‌های درسی معمولاً بین ۳ تا ۱۲ دقیقه تخمین زده می‌شوند؛ برای هر روز فعال (بیش از صفر دقیقه) حداقل یک درس در برنامه قرار می‌گیرد.</p>
+            }
+            <div class="study-emergency-setting">
+                <label class="study-budget" for="study-emergency-minutes">تایم اضطراری (دقیقه)
+                    <InputNumber id="study-emergency-minutes" min="1" max="120" @bind-Value="settings.EmergencyMinutes" />
+                </label>
+                <div class="study-budget-presets" role="group" aria-label="انتخاب سریع تایم اضطراری">
+                    @foreach (var preset in EmergencyPresets)
+                    {
+                        var mins = preset;
+                        <button type="button" class="study-preset-btn"
+                                aria-pressed="@(settings.EmergencyMinutes == mins ? "true" : "false")"
+                                @onclick="() => settings.EmergencyMinutes = mins">@mins دقیقه</button>
+                    }
+                </div>
+                <p class="muted">در روزهای پرمشغله با کلیک روی دکمهٔ «تایم اضطراری» در صفحهٔ امروز، برنامه به این زمان کوتاه تنظیم می‌شود.</p>
+            </div>
+            <details>
+                <summary>زمان جداگانه برای روزهای هفته</summary>
+                <p>خانهٔ خالی از بودجهٔ عادی استفاده می‌کند. صفر یعنی روز آزاد.</p>
+                <div class="study-fields">
+                    @foreach (var day in Weekdays)
+                    {
+                        <label>@DayName(day)
+                            <input type="number" min="0" max="1440" value="@dayDraft.GetValueOrDefault(day)" @onchange="e => SetWeekday(day, e)" />
+                        </label>
+                    }
+                </div>
+            </details>
+            <details>
+                <summary>هدف‌ها و پیشنهاد تغییر بودجه</summary>
+                <div class="study-fields">
+                    <label>هدف میان‌مدت <InputText @bind-Value="settings.Goal" maxlength="250" /></label>
+                    <label>هدف بلندمدت <InputText @bind-Value="settings.LongTermGoal" maxlength="250" /></label>
+                    <label class="study-option"><InputCheckbox @bind-Value="settings.Suggestions" /> پیشنهاد تغییر بودجه</label>
+                    @if (settings.Suggestions)
+                    {
+                        <label class="study-budget">سقف دلخواه برای پیشنهاد افزایش (اختیاری) <InputNumber min="0" max="1440" @bind-Value="settings.GrowthLimit" /></label>
+                    }
+                </div>
+            </details>
+        </fieldset>
+        <div class="toolbar">
+            <button class="primary" type="submit" disabled="@(Busy || settings.Paths.Length == 0)">ذخیرهٔ برنامه</button>
+            <a class="button-link" href="/profile#ai-settings">تنظیمات هوش مصنوعی</a>
+        </div>
+    </EditForm>
+</section>
+
+@code {
+    static readonly int[] BudgetPresets = [15, 30, 45, 60];
+    static readonly int[] EmergencyPresets = [2, 5, 10];
+
+    [Parameter] public StudySettings? Saved { get; set; }
+    [Parameter] public StudyProgress? Progress { get; set; }
+    [Parameter] public StudyPlanner? Planner { get; set; }
+    [Parameter, EditorRequired] public IReadOnlyList<string> Paths { get; set; } = [];
+    [Parameter] public int PathLimit { get; set; } = 4;
+    [Parameter] public bool Busy { get; set; }
+    [Parameter] public EventCallback<StudySettings> OnSave { get; set; }
+
+    readonly Dictionary<DayOfWeek, string> dayDraft = [];
+    StudySettings settings = new();
+    StudySettings? lastSaved;
+    ElementReference priorityList;
+    IJSObjectReference? studyModule;
+    DotNetObjectReference<StudySettingsForm>? selfRef;
+    bool weekdayError, dragAttached, disposed, initialized;
+    string priorityAnnouncement = "";
+
+    RenderFragment<string> CourseCard => path => __builder =>
+    {
+        var course = CourseInfo(path);
+        var rank = Array.IndexOf(settings.Paths, path) + 1;
+        var selected = rank > 0;
+        var readiness = Readiness(path);
+        var total = readiness?.TotalChapters ?? LessonCount(path);
+        var mastered = readiness?.MasteredChapters ?? MasteredCount(path);
+        var percent = total > 0 ? (int)Math.Round(mastered * 100d / total) : 0;
+        var summary = FormatSummary(course, total);
+        var statusText = CourseStatusText(readiness, total, mastered);
+
+        <button type="button"
+                class="study-course-card @(selected ? "is-selected" : null)"
+                data-course-id="@path"
+                aria-pressed="@(selected ? "true" : "false")"
+                disabled="@(Busy || (!selected && AtLimit))"
+                @onclick="() => TogglePath(path)">
+            <span class="course-card-top">
+                <span class="course-emblem"><bdi>@CourseEmblem(course)</bdi></span>
+                <span class="course-state-pill @(selected ? "is-selected" : null)">
+                    @(selected ? $"✓ اولویت {rank}" : AtLimit ? "سقف تکمیل" : "+ افزودن")
+                </span>
+            </span>
+            <span class="course-card-title"><LearningText Text="@course.DisplayTitle" Inline="true" /></span>
+            @if (!string.IsNullOrWhiteSpace(summary))
+            {
+                <span class="course-card-summary"><LearningText Text="@summary" Inline="true" /></span>
+            }
+            <span class="course-card-footer">
+                <span class="course-card-stat">@statusText</span>
+                @if (mastered > 0)
+                {
+                    <span class="course-card-meter" aria-hidden="true">
+                        <span style="width:@($"{percent}%")"></span>
+                    </span>
+                }
+            </span>
+        </button>
+    };
+
+    int EffectiveLimit => Math.Max(1, PathLimit);
+    bool AtLimit => settings.Paths.Length >= EffectiveLimit;
+
+    protected override void OnParametersSet()
+    {
+        if (initialized && ReferenceEquals(Saved, lastSaved)) return;
+        initialized = true;
+        lastSaved = Saved;
+        dayDraft.Clear();
+        if (Saved is null)
+        {
+            settings = new() { Paths = Paths.Count > 0 ? [Paths[0]] : [] };
+            return;
+        }
+        settings = JsonSerializer.Deserialize<StudySettings>(JsonSerializer.Serialize(Saved))!;
+        if (Paths.Count > 0)
+        {
+            var kept = settings.Paths.Where(Paths.Contains).Distinct(StringComparer.Ordinal).ToArray();
+            settings.Paths = kept.Length > 0 ? kept : [Paths[0]];
+        }
+        if (settings.EmergencyMinutes <= 0) settings.EmergencyMinutes = StudyScheduleSettings.DefaultEmergencyMinutes;
+        foreach (var (day, minutes) in settings.WeekdayMinutes)
+            dayDraft[day] = minutes.ToString(CultureInfo.InvariantCulture);
+    }
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (disposed) return;
+        try
+        {
+            if (settings.Paths.Length > 1 && !dragAttached)
+            {
+                studyModule ??= await JS.InvokeAsync<IJSObjectReference>("import", "./_content/ILearn.Presentation/study.js");
+                selfRef ??= DotNetObjectReference.Create(this);
+                await studyModule.InvokeVoidAsync("attachPriorityDrag", priorityList, selfRef);
+                dragAttached = true;
+            }
+            else if (settings.Paths.Length <= 1 && dragAttached && studyModule is not null)
+            {
+                await studyModule.InvokeVoidAsync("detachPriorityDrag", priorityList);
+                dragAttached = false;
+            }
+        }
+        catch (JSDisconnectedException) { }
+    }
+
+    CourseReadinessInfo? Readiness(string pathId) =>
+        Planner is null || Progress is null ? null : Planner.CourseReadiness(pathId, Progress);
+
+    string CourseStatusText(CourseReadinessInfo? readiness, int total, int mastered)
+    {
+        if (readiness is { AvailableChapters: 0, RequiredCourseIds.Count: > 0 } && mastered < total)
+        {
+            var req = string.Join(" و ", readiness.RequiredCourseIds.Select(Content.CourseTitle));
+            return $"{total} فصل · نیازمند {req}";
+        }
+        if (mastered > 0 && mastered >= total) return $"{total} فصل · کامل تسلط‌یافته ✓";
+        if (mastered > 0) return $"{total} فصل · {mastered} تسلط‌یافته";
+        return $"{total} فصل · آمادهٔ شروع";
+    }
+
+    IReadOnlyList<string> MissingPrerequisiteCourses()
+    {
+        if (Planner is null || Progress is null || settings.Paths.Length == 0) return [];
+        var infos = settings.Paths.Select(p => Planner.CourseReadiness(p, Progress)).ToArray();
+        if (infos.Any(i => i.AvailableChapters > 0)) return [];
+        return infos
+            .SelectMany(i => i.RequiredCourseIds)
+            .Distinct(StringComparer.Ordinal)
+            .Where(req => !settings.Paths.Contains(req))
+            .ToArray();
+    }
+
+    Course CourseInfo(string id) =>
+        Content.Courses.FirstOrDefault(course => course.Id == id)
+        ?? new(id, Content.CourseTitle(id), Content.CourseTitle(id), "");
+
+    int LessonCount(string pathId) => Content.Lessons.Count(lesson => lesson.Subject == pathId);
+
+    int MasteredCount(string pathId) => Progress is null
+        ? 0
+        : Content.Lessons.Count(lesson =>
+            lesson.Subject == pathId && Progress.Topics.GetValueOrDefault(lesson.Id)?.Mastered == true);
+
+    static string FormatSummary(Course course, int count)
+    {
+        if (string.IsNullOrWhiteSpace(course.Summary)) return "";
+        return course.Summary.StartsWith("واحد", StringComparison.Ordinal)
+            ? $"{count} {course.Summary}"
+            : course.Summary;
+    }
+
+    static string CourseEmblem(Course course)
+    {
+        if (course.Id == Lesson.CSharpCoreSubject) return "C# CORE";
+        if (course.Id == Lesson.RestApiCoreSubject) return "API CORE";
+        return course.Title.Split(' ', StringSplitOptions.RemoveEmptyEntries).FirstOrDefault() ?? course.Id;
+    }
+
+    void TogglePath(string path)
+    {
+        var selected = settings.Paths.Contains(path);
+        if (selected) RemovePath(path);
+        else if (!AtLimit)
+        {
+            settings.Paths = [.. settings.Paths, path];
+            priorityAnnouncement = $"{CourseInfo(path).Title} با اولویت {settings.Paths.Length} اضافه شد.";
+        }
+    }
+
+    void PrependPath(string path)
+    {
+        if (AtLimit || settings.Paths.Contains(path)) return;
+        settings.Paths = [path, .. settings.Paths];
+        priorityAnnouncement = $"{CourseInfo(path).Title} به اولویت ۱ اضافه شد.";
+    }
+
+    void RemovePath(string path)
+    {
+        settings.Paths = settings.Paths.Where(value => value != path).ToArray();
+        priorityAnnouncement = $"{CourseInfo(path).Title} از برنامه حذف شد.";
+    }
+
+    [JSInvokable]
+    public void ReorderPath(int fromIndex, int toIndex)
+    {
+        if (fromIndex == toIndex || fromIndex < 0 || toIndex < 0 ||
+            fromIndex >= settings.Paths.Length || toIndex >= settings.Paths.Length)
+            return;
+        MovePath(fromIndex, toIndex);
+        StateHasChanged();
+    }
+
+    void MovePath(int fromIndex, int toIndex)
+    {
+        if (fromIndex == toIndex || fromIndex < 0 || toIndex < 0 ||
+            fromIndex >= settings.Paths.Length || toIndex >= settings.Paths.Length)
+            return;
+        var list = settings.Paths.ToList();
+        var item = list[fromIndex];
+        list.RemoveAt(fromIndex);
+        list.Insert(toIndex, item);
+        settings.Paths = [.. list];
+        priorityAnnouncement = $"{CourseInfo(item).Title} به اولویت {toIndex + 1} منتقل شد.";
+    }
+
+    void OnPriorityKeyDown(KeyboardEventArgs e, int index)
+    {
+        if (!e.AltKey || Busy) return;
+        if (e.Key == "ArrowUp") MovePath(index, index - 1);
+        else if (e.Key == "ArrowDown") MovePath(index, index + 1);
+    }
+
+    void SetWeekday(DayOfWeek day, ChangeEventArgs e) => dayDraft[day] = e.Value?.ToString() ?? "";
+
+    async Task SaveSettings(EditContext context)
+    {
+        weekdayError = false;
+        if (Busy || settings.Paths.Length == 0 || !context.Validate()) return;
+        var weekdays = new Dictionary<DayOfWeek, int>();
+        foreach (var (day, raw) in dayDraft)
+        {
+            var normalized = ActivityEvaluation.NormalizeDigits(raw).Trim();
+            if (string.IsNullOrWhiteSpace(normalized)) continue;
+            if (!int.TryParse(normalized, NumberStyles.Integer, CultureInfo.InvariantCulture, out var minutes))
+            {
+                weekdayError = true;
+                return;
+            }
+            weekdays[day] = minutes;
+        }
+        settings.WeekdayMinutes = weekdays;
+        await OnSave.InvokeAsync(settings);
+    }
+
+    public async ValueTask DisposeAsync()
+    {
+        disposed = true;
+        try
+        {
+            if (dragAttached && studyModule is not null)
+                await studyModule.InvokeVoidAsync("detachPriorityDrag", priorityList);
+            if (studyModule is not null)
+                await studyModule.DisposeAsync();
+        }
+        catch (JSDisconnectedException) { }
+        selfRef?.Dispose();
+    }
+}

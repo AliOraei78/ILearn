@@ -8,7 +8,7 @@
 
 @if (deterministic || repairMatch)
 {
-    <p class="@(correct ? "feedback" : "feedback error")" role="status">@StatusMessage(correct)</p>
+    <p class="@(correct ? "feedback" : "feedback error")" role="status"><LearningText Text="@StatusMessage(correct)" Inline="true" RichMarkdown="true" /></p>
 }
 
 <details open="@correct">

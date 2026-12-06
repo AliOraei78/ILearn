@@ -1,6 +1,5 @@
 using ILearn.Infrastructure.Accounts;
 using ILearn.Infrastructure.Server;
-using ILearn.Infrastructure.Reviewing;
 using ILearn.Presentation;
 using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.DataProtection;
@@ -40,10 +39,16 @@ public static class Services
         builder.Services.AddScoped<ICurrentPlayer, CurrentPlayer>();
         builder.Services.AddScoped<PlayerStore>();
         builder.Services.AddScoped<ExperienceCalculator>();
+        builder.Services.AddScoped(sp => new StudyPlanner(StudyCatalog.FromCurriculum(sp.GetRequiredService<IAcademyCatalog>())));
+        builder.Services.AddScoped<StudySessionEngine>();
+        builder.Services.AddScoped<CoursePlacementService>();
+        builder.Services.AddScoped<InterviewSimulatorService>();
+        builder.Services.AddScoped(_ => new StudyTime());
+        builder.Services.AddSingleton(new AiPolicyOptions());
         builder.Services.AddSingleton(new LearningUiOptions());
         builder.Services.AddScoped<WebReviewer>(sp => new WebReviewer(
             sp.GetRequiredService<ICurrentPlayer>(),
-            sp.GetRequiredService<ServerAiSettingsStore>(),
+            sp.GetRequiredService<IAiProfileResolver>(),
             sp.GetRequiredService<IHttpClientFactory>(),
             sp.GetRequiredService<System.Threading.RateLimiting.PartitionedRateLimiter<Guid>>()));
         builder.Services.AddScoped<IReviewer>(sp => sp.GetRequiredService<WebReviewer>());
@@ -70,8 +75,6 @@ public static class Services
             });
         });
         builder.Services.AddHttpClient("AiModel", client => client.Timeout = TimeSpan.FromSeconds(180))
-            .ConfigurePrimaryHttpMessageHandler(() => new HttpClientHandler { AllowAutoRedirect = false });
-        builder.Services.AddHttpClient<Reviewer>(client => client.Timeout = TimeSpan.FromSeconds(180))
             .ConfigurePrimaryHttpMessageHandler(() => new HttpClientHandler { AllowAutoRedirect = false });
     }
 }

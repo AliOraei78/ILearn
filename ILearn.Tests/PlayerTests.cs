@@ -27,7 +27,4 @@ public class PlayerTests
         var rank = Levels.Rank(xp);
         Assert.Equal((earned, target, next), (rank.Earned, rank.Target, rank.NextTitle));
     }
-    [Fact]
-    public void ViewingAnswerDoesNotCompleteOrChangeDraft()
-    { var entry = new Entry { Draft = "پاسخ من" }; entry.FullAnswer = "توضیح مدل"; Assert.False(entry.Complete); Assert.Equal("پاسخ من", entry.Draft); }
 }

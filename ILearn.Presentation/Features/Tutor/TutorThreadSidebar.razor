@@ -1,0 +1,152 @@
+<aside class="tutor-sidebar" aria-label="تاریخچهٔ گفت‌وگوهای شخصی">
+    <div class="tutor-sidebar-top">
+        <button type="button" class="primary tutor-new-btn" disabled="@(Sending || Expired)" @onclick="OnStartNew">
+            <PixelIcon Kind="plus" />
+            <span>گفت‌وگوی جدید</span>
+        </button>
+        @if (Threads.Count > 3 || !string.IsNullOrEmpty(ThreadSearch))
+        {
+            <input type="search" class="tutor-thread-search"
+                   placeholder="جستجو در گفت‌وگوها…"
+                   aria-label="جستجو در گفت‌وگوها"
+                   value="@ThreadSearch"
+                   @oninput="HandleSearchInput" />
+        }
+    </div>
+    <div class="tutor-thread-scroll">
+        @if (LoadingThreads && !ThreadsLoaded)
+        {
+            <p class="muted tutor-sidebar-note" role="status">در حال بارگذاری گفت‌وگوها…</p>
+        }
+        else if (Threads.Count == 0)
+        {
+            <p class="muted tutor-sidebar-note">هنوز گفت‌وگویی ذخیره نشده است.</p>
+        }
+        else if (!FilteredThreads.Any())
+        {
+            <div class="tutor-sidebar-empty">
+                <p class="muted tutor-sidebar-note">گفت‌وگویی با این عبارت پیدا نشد.</p>
+                <button type="button" class="tutor-clear-search-btn" @onclick="OnClearSearch">پاک‌کردن جستجو</button>
+            </div>
+        }
+        else
+        {
+            <ul class="tutor-thread-list">
+                @foreach (var thread in FilteredThreads)
+                {
+                    var isCurrent = ActiveThreadId == thread.Id;
+                    <li class="tutor-thread-item @(isCurrent ? "is-active" : null)" data-thread-id="@thread.Id" @key="thread.Id">
+                        @if (RenamingThreadId == thread.Id)
+                        {
+                            <form class="tutor-rename-form" @onsubmit="() => OnSubmitRename.InvokeAsync(thread.Id)" @onsubmit:preventDefault>
+                                <label class="tutor-rename-label muted" for="@($"rename-{thread.Id}")">تغییر نام: @Shorten(thread.Title, 28)</label>
+                                <input id="@($"rename-{thread.Id}")" type="text" dir="auto"
+                                       maxlength="@TutorChat.MaxTitleLength"
+                                       value="@RenameDraft"
+                                       @oninput="HandleRenameInput"
+                                       @ref="renameInput" />
+                                <div class="tutor-inline-actions">
+                                    <button type="submit" class="primary" disabled="@string.IsNullOrWhiteSpace(RenameDraft)">ذخیره</button>
+                                    <button type="button" @onclick="OnCancelRename">انصراف</button>
+                                </div>
+                            </form>
+                        }
+                        else if (DeletingThreadId == thread.Id)
+                        {
+                            <div class="tutor-delete-confirm" role="group" aria-label="تأیید حذف گفت‌وگو">
+                                <span>حذف «@Shorten(thread.Title, 28)»؟</span>
+                                <div class="tutor-inline-actions">
+                                    <button type="button" class="tutor-danger-btn" disabled="@Sending" @onclick="() => OnConfirmDelete.InvokeAsync(thread.Id)">حذف</button>
+                                    <button type="button" @onclick="OnCancelDelete">انصراف</button>
+                                </div>
+                            </div>
+                        }
+                        else
+                        {
+                            <button type="button"
+                                    class="tutor-thread-select @(isCurrent ? "is-active" : null)"
+                                    disabled="@Sending"
+                                    aria-current="@(isCurrent ? "true" : null)"
+                                    @onclick="() => OnSelectThread.InvokeAsync(thread)">
+                                <span class="tutor-thread-title">@thread.Title</span>
+                                <span class="tutor-thread-meta muted">
+                                    <span class="tutor-thread-topic"><LearningText Text="@thread.Topic" Inline="true" /></span> · @thread.TurnCount پیام · @RelativeTime(thread.UpdatedAt)
+                                </span>
+                            </button>
+                            <div class="tutor-thread-actions">
+                                <button type="button" class="tutor-icon-btn"
+                                        disabled="@Sending"
+                                        aria-label="@($"تغییر نام گفت‌وگوی {thread.Title}")"
+                                        title="تغییر نام"
+                                        @onclick="() => OnBeginRename.InvokeAsync(thread)">
+                                    <PixelIcon Kind="edit" />
+                                </button>
+                                <button type="button" class="tutor-icon-btn"
+                                        disabled="@Sending"
+                                        aria-label="@($"حذف گفت‌وگوی {thread.Title}")"
+                                        title="حذف"
+                                        @onclick="() => OnBeginDelete.InvokeAsync(thread)">
+                                    <PixelIcon Kind="trash" />
+                                </button>
+                            </div>
+                        }
+                    </li>
+                }
+            </ul>
+        }
+    </div>
+</aside>
+
+@code {
+    [Parameter, EditorRequired] public IReadOnlyList<TutorThread> Threads { get; set; } = [];
+    [Parameter] public Guid? ActiveThreadId { get; set; }
+    [Parameter] public Guid? RenamingThreadId { get; set; }
+    [Parameter] public Guid? DeletingThreadId { get; set; }
+    [Parameter] public string ThreadSearch { get; set; } = "";
+    [Parameter] public EventCallback<string> ThreadSearchChanged { get; set; }
+    [Parameter] public string RenameDraft { get; set; } = "";
+    [Parameter] public EventCallback<string> RenameDraftChanged { get; set; }
+    [Parameter] public bool Sending { get; set; }
+    [Parameter] public bool Expired { get; set; }
+    [Parameter] public bool LoadingThreads { get; set; }
+    [Parameter] public bool ThreadsLoaded { get; set; }
+    [Parameter] public EventCallback OnStartNew { get; set; }
+    [Parameter] public EventCallback OnClearSearch { get; set; }
+    [Parameter] public EventCallback<TutorThread> OnSelectThread { get; set; }
+    [Parameter] public EventCallback<TutorThread> OnBeginRename { get; set; }
+    [Parameter] public EventCallback<Guid> OnSubmitRename { get; set; }
+    [Parameter] public EventCallback OnCancelRename { get; set; }
+    [Parameter] public EventCallback<TutorThread> OnBeginDelete { get; set; }
+    [Parameter] public EventCallback<Guid> OnConfirmDelete { get; set; }
+    [Parameter] public EventCallback OnCancelDelete { get; set; }
+
+    ElementReference renameInput;
+    public ElementReference RenameInput => renameInput;
+
+    IEnumerable<TutorThread> FilteredThreads => string.IsNullOrWhiteSpace(ThreadSearch)
+        ? Threads
+        : Threads.Where(t =>
+            t.Title.Contains(ThreadSearch.Trim(), StringComparison.CurrentCultureIgnoreCase) ||
+            t.Topic.Contains(ThreadSearch.Trim(), StringComparison.CurrentCultureIgnoreCase));
+
+    Task HandleSearchInput(ChangeEventArgs e) => ThreadSearchChanged.InvokeAsync(e.Value?.ToString() ?? "");
+    Task HandleRenameInput(ChangeEventArgs e) => RenameDraftChanged.InvokeAsync(e.Value?.ToString() ?? "");
+
+    static string Shorten(string text, int max)
+    {
+        if (string.IsNullOrEmpty(text) || text.Length <= max) return text;
+        var cut = max - 1;
+        if (cut > 0 && char.IsHighSurrogate(text[cut - 1])) cut--;
+        return text[..cut] + "…";
+    }
+
+    static string RelativeTime(DateTimeOffset value)
+    {
+        if (value == default) return "";
+        var age = DateTimeOffset.UtcNow - value;
+        if (age.TotalMinutes < 1) return "اکنون";
+        if (age.TotalHours < 1) return $"{(int)age.TotalMinutes} دقیقه پیش";
+        if (age.TotalDays < 1) return $"{(int)age.TotalHours} ساعت پیش";
+        return $"{(int)age.TotalDays} روز پیش";
+    }
+}

@@ -26,6 +26,6 @@ app.MapAccounts();
 app.MapStaticAssets();
 app.MapRazorComponents<App>()
     .AddInteractiveServerRenderMode()
-    .AddAdditionalAssemblies(typeof(ILearn.Features.LegacyRedirect.Home).Assembly);
+    .AddAdditionalAssemblies(typeof(ILearn.Features.Study.Study).Assembly);
 
 app.Run();

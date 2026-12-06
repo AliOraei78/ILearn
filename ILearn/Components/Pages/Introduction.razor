@@ -25,11 +25,9 @@
         </Microsoft.AspNetCore.Components.Authorization.AuthorizeView>
     </div>
     @{
-        var coreCourses = Content.Courses.Where(c => c.IsCore).ToArray();
-        var listedCourses = coreCourses.Length > 0 ? coreCourses : Content.Courses.ToArray();
+        var listedCourses = Content.Courses.ToArray();
         var listedIds = listedCourses.Select(c => c.Id).ToHashSet(StringComparer.Ordinal);
         var coreLessonCount = Content.Lessons.Count(l => listedIds.Contains(l.Subject));
-        var archivedCourseCount = Content.Courses.Count(c => !c.IsCore);
     }
     <section class="work paper-surface introduction-catalog" aria-labelledby="introduction-courses">
         <h2 id="introduction-courses">مسیرهای یادگیری آموزشگاه</h2>
@@ -40,9 +38,5 @@
                 <li><LearningText Text="@course.DisplayTitle" Inline="true" /></li>
             }
         </ul>
-        @if (archivedCourseCount > 0)
-        {
-            <p class="muted">علاوه بر این، @PersianDates.ToPersianDigits(archivedCourseCount) دورهٔ قبلی در بخش «آرشیو دروس قبلی» نگهداری می‌شوند.</p>
-        }
     </section>
 </main>

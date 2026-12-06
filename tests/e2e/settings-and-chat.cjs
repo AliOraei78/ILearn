@@ -82,7 +82,7 @@ async function audit(page, base) {
         req.onupgradeneeded = () => {
             req.result.createObjectStore('state');
             req.result.createObjectStore('tutorChat', { keyPath: 'id', autoIncrement: true })
-                .add({ topic: 'R001 · نمونهٔ قدیمی', question: 'سؤال قدیمی پیش از ارتقا', answer: 'پاسخ قدیمی پیش از ارتقا' });
+                .add({ topic: 'CSJ00 · متغیرها', question: 'سؤال قدیمی پیش از ارتقا', answer: 'پاسخ قدیمی پیش از ارتقا' });
         };
         req.onsuccess = () => { req.result.close(); resolve(); };
         req.onerror = () => reject(req.error);
@@ -100,7 +100,8 @@ async function audit(page, base) {
     // --- PART A: Study Settings Core-Only + Presets + Goal + Persistence ---
     await expect(page.locator('.study-course-card[data-course-id="csharp-core"]')).toHaveAttribute('aria-pressed', 'true');
     await expect(page.locator('.study-reference-picker')).toHaveCount(0);
-    await expect(page.locator('.study-settings-archive-note a[href="/study?section=reference"]')).toBeVisible();
+    await expect(page.locator('.study-settings-archive-note')).toHaveCount(0);
+    await expect(page.locator('#game-navigation a[href*="section=reference"]')).toHaveCount(0);
     await expect(page.locator('.study-limit-badge')).toContainText('1 از 4');
 
     const priorityRows = page.locator('.priority-row');
@@ -146,12 +147,13 @@ async function audit(page, base) {
     record('tutor launcher available in /study and locked during interview simulator');
 
     // --- PART C: Standard Multi-Thread Resizable AI Chatbox ---
-    await page.goto(base + '/study?section=lesson&unit=R001');
+    await page.goto(base + '/study?section=lesson&unit=CSJ00');
     await expect(page.locator('#chapter-preview-title')).toBeVisible();
     const tutorBtn = page.getByRole('button', { name: 'گفت‌وگو با مربی هوش مصنوعی' });
     await tutorBtn.click();
     const dialog = page.locator('#tutor-chat-panel:modal');
     await expect(dialog).toBeVisible();
+    assert.equal(await dialog.evaluate(element => element.getAttributeNames().some(name => name.startsWith('@on'))), false);
 
     // Opening chat focuses composer immediately and textarea resize is managed (resize: none)
     const composer = dialog.locator('#tutor-question');

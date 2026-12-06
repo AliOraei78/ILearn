@@ -1,0 +1,94 @@
+<div class="tutor-compose">
+    <span class="sr-only" role="status" aria-live="polite">@LiveAnnouncement</span>
+    @if (!string.IsNullOrEmpty(TransientNotice))
+    {
+        <span class="tutor-status" role="status">@TransientNotice</span>
+    }
+    @if (Error is not null)
+    {
+        <div class="tutor-error-box" role="alert">
+            <p class="tutor-error">@Error</p>
+            @if (!Expired && HasFailedQuestion && !Sending)
+            {
+                <div class="tutor-error-actions">
+                    <button type="button" @onclick="OnRetrySend">تلاش دوباره</button>
+                </div>
+            }
+        </div>
+    }
+    @if (Expired)
+    {
+        <a href="@LoginUrl" data-enhance-nav="false">ورود دوباره به حساب</a>
+    }
+    else if (!TurnsLoaded && !LoadingTurns && !LoadingThreads)
+    {
+        <button type="button" @onclick="OnRetryLoad">تلاش دوباره</button>
+    }
+    @if (!Expired || Draft.Length > 0)
+    {
+        <form @onsubmit="OnSend" @onsubmit:preventDefault>
+            <div class="tutor-compose-head">
+                <label for="tutor-question">سؤال تو</label>
+                @if (Draft.Length > 0)
+                {
+                    <span class="muted tutor-char-count @(Draft.Length >= 3600 ? "is-near-limit" : null)" dir="rtl">
+                        @Draft.Length از @TutorChat.MaxQuestionLength
+                    </span>
+                }
+            </div>
+            <textarea id="tutor-question" rows="2" dir="@(string.IsNullOrEmpty(Draft) ? "rtl" : "auto")"
+                      maxlength="@TutorChat.MaxQuestionLength"
+                      placeholder="سؤالت را بنویس…"
+                      value="@Draft"
+                      @oninput="HandleInput"
+                      readonly="@Expired"
+                      data-sending="@(Sending ? "true" : "false")"
+                      data-busy="@((LoadingTurns || LoadingThreads || Expired) ? "true" : "false")"
+                      @ref="composerInput"></textarea>
+            @if (!Expired)
+            {
+                <div class="tutor-actions">
+                    @if (Sending)
+                    {
+                        <button class="tutor-stop-btn" type="button" @onclick="OnCancelSend">
+                            <PixelIcon Kind="stop" />
+                            <span>توقف پاسخ</span>
+                        </button>
+                    }
+                    else
+                    {
+                        <button class="primary" type="submit"
+                                disabled="@(LoadingTurns || LoadingThreads || string.IsNullOrWhiteSpace(Draft))">ارسال سؤال</button>
+                    }
+                    <span class="muted tutor-shortcut-hint" aria-hidden="true">Enter ارسال · Shift+Enter خط جدید</span>
+                    <a class="tutor-settings-link" href="/profile#ai-settings" @onclick="OnClosePanel">تنظیمات هوش مصنوعی</a>
+                </div>
+            }
+        </form>
+    }
+</div>
+
+@code {
+    [Parameter] public string Draft { get; set; } = "";
+    [Parameter] public EventCallback<string> DraftChanged { get; set; }
+    [Parameter] public string LiveAnnouncement { get; set; } = "";
+    [Parameter] public string TransientNotice { get; set; } = "";
+    [Parameter] public string? Error { get; set; }
+    [Parameter] public bool HasFailedQuestion { get; set; }
+    [Parameter] public bool Expired { get; set; }
+    [Parameter] public bool Sending { get; set; }
+    [Parameter] public bool TurnsLoaded { get; set; }
+    [Parameter] public bool LoadingTurns { get; set; }
+    [Parameter] public bool LoadingThreads { get; set; }
+    [Parameter] public string LoginUrl { get; set; } = "/login";
+    [Parameter] public EventCallback OnSend { get; set; }
+    [Parameter] public EventCallback OnCancelSend { get; set; }
+    [Parameter] public EventCallback OnRetrySend { get; set; }
+    [Parameter] public EventCallback OnRetryLoad { get; set; }
+    [Parameter] public EventCallback OnClosePanel { get; set; }
+
+    ElementReference composerInput;
+    public ElementReference Input => composerInput;
+
+    Task HandleInput(ChangeEventArgs e) => DraftChanged.InvokeAsync(e.Value?.ToString() ?? "");
+}

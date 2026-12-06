@@ -31,7 +31,7 @@ public sealed class ReviewerSecurityTests
     public async Task NeverSendsCredentialsToOtherEndpoints(string url)
     {
         var handler = new Reply(_ => Task.FromResult(Response("متن")));
-        await Assert.ThrowsAsync<InvalidOperationException>(() => new Reviewer(new(handler), Config(url)).Answer(new(), default));
+        await Assert.ThrowsAsync<InvalidOperationException>(() => new Reviewer(new(handler), Config(url)).Get(new(), "پاسخ", default));
         Assert.Equal(0, handler.Calls);
     }
 
@@ -65,7 +65,7 @@ public sealed class ReviewerSecurityTests
         {
             return Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK) { Content = knownLength ? new ByteArrayContent(new byte[65537]) : new StreamContent(new Chunked(new byte[65537])) });
         });
-        await Assert.ThrowsAsync<InvalidDataException>(() => new Reviewer(new(handler), Config()).Answer(new(), default));
+        await Assert.ThrowsAsync<InvalidDataException>(() => new Reviewer(new(handler), Config()).Reply(new("آموزشگاه"), "سؤال", [], default));
     }
 
     sealed class Chunked(byte[] bytes) : MemoryStream(bytes) { public override bool CanSeek => false; }
@@ -76,13 +76,26 @@ public sealed class ReviewerSecurityTests
         public Task<SessionIdentity> Get() => Revoked ? throw new UnauthorizedAccessException() : Task.FromResult(new SessionIdentity(id, id, "stamp"));
     }
 
+    sealed class FixedProfileResolver(ResolvedAiProfile profile) : IAiProfileResolver
+    {
+        public Task<ResolvedAiProfile> Resolve(Guid playerId, CancellationToken ct) => Task.FromResult(profile);
+    }
+
+    sealed class HttpFactory(HttpMessageHandler handler) : IHttpClientFactory
+    {
+        public HttpClient CreateClient(string _) => new(handler, disposeHandler: false);
+    }
+
+    static WebReviewer CreateWebReviewer(ICurrentPlayer current, HttpMessageHandler handler, PartitionedRateLimiter<Guid> limiter) =>
+        new(current, new FixedProfileResolver(new(AiProviderKind.OpenRouter, new(AiDefaults.OpenRouterEndpoint), AiDefaults.OpenRouterModel, AiReasoningLevel.Low, "synthetic-test-key", false)), new HttpFactory(handler), limiter);
+
     [Fact]
     public async Task RevokedSessionsNeverReachTheProvider()
     {
         var handler = new Reply(_ => Task.FromResult(Response("متن")));
         using var limiter = PartitionedRateLimiter.Create<Guid, Guid>(id => RateLimitPartition.GetNoLimiter(id));
-        var reviewer = new WebReviewer(new Identity(Guid.NewGuid()) { Revoked = true }, new(new(handler), Config()), limiter);
-        await Assert.ThrowsAsync<UnauthorizedAccessException>(() => reviewer.Answer(new(), default));
+        var reviewer = CreateWebReviewer(new Identity(Guid.NewGuid()) { Revoked = true }, handler, limiter);
+        await Assert.ThrowsAsync<UnauthorizedAccessException>(() => reviewer.Reply(new("آموزشگاه"), "سؤال", [], default));
         Assert.Equal(0, handler.Calls);
     }
 
@@ -93,16 +106,16 @@ public sealed class ReviewerSecurityTests
         var handler = new Reply(async ct => { await release.Task.WaitAsync(ct); return Response("پاسخ فارسی"); });
         using var limiter = PartitionedRateLimiter.Create<Guid, Guid>(id => RateLimitPartition.GetConcurrencyLimiter(id, _ => new() { PermitLimit = 1, QueueLimit = 0 }));
         var identity = new Identity(Guid.NewGuid());
-        var first = new WebReviewer(identity, new(new(handler), Config()), limiter);
-        var second = new WebReviewer(identity, new(new(handler), Config()), limiter);
-        var other = new WebReviewer(new Identity(Guid.NewGuid()), new(new(handler), Config()), limiter);
-        var pending = first.Answer(new(), default);
+        var first = CreateWebReviewer(identity, handler, limiter);
+        var second = CreateWebReviewer(identity, handler, limiter);
+        var other = CreateWebReviewer(new Identity(Guid.NewGuid()), handler, limiter);
+        var pending = first.Reply(new("آموزشگاه"), "سؤال", [], default);
         await Assert.ThrowsAsync<InvalidOperationException>(() => second.Reply(new("آموزشگاه"), "سؤال", [], default));
-        var otherPending = other.Answer(new(), default);
+        var otherPending = other.Reply(new("آموزشگاه"), "سؤال", [], default);
         Assert.Equal(2, handler.Calls);
         release.SetResult();
         await Task.WhenAll(pending, otherPending);
-        await second.Answer(new(), default);
+        await second.Reply(new("آموزشگاه"), "سؤال", [], default);
     }
 
     [Fact]

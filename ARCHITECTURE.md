@@ -1,6 +1,6 @@
 # معماری ILearn
 
-`ILearn` بر پایهٔ **Clean Architecture** و جداسازی ماژولار (Modular Clean Architecture) طراحی شده است تا قواعد دامنه و کاربرد هیچ وابستگی به میزبان (Blazor Server / WebAssembly / Android) یا جزئیات دیتابیس نداشته باشند و هر ویژگی رابط کاربری فقط به پورت کاتالوگ مورد نیاز خودش دسترسی داشته باشد.
+`ILearn` بر پایهٔ **Clean Architecture** و جداسازی ماژولار طراحی شده است تا قواعد دامنه و کاربرد هیچ وابستگی به میزبان (Blazor Server / WebAssembly / Android) یا جزئیات دیتابیس نداشته باشند. کل پلتفرم بر پایهٔ **مسیرهای هستهٔ مهندسی‌معکوس‌شده از مصاحبه‌ها** (`csharp-core` و `rest-api-core`) سازمان‌دهی شده است و هیچ محتوای بایگانی، کُد روم یا بانک مصاحبهٔ مجزا ندارد.
 
 ```mermaid
 flowchart TD
@@ -22,49 +22,49 @@ flowchart TD
 
 ## ماژول‌ها و مرزهای لایه
 
-- **`ILearn.Domain`**: شامل `Academy/` (`Course`، `Lesson`، `LessonSession`، `Activity`، `ActivityEvaluation`)، `CodeRoom/` (`CodeSubject`، `CodeTemplate`، `CodeExercise`)، `Interviews/` (`InterviewSubject`، `InterviewQuestion`، `InterviewSource`)، `Accounts/`، `Progress/` و `Reviewing/`.
+- **`ILearn.Domain`**: شامل `Academy/` (`Course`، `CoursePlacementQuestion`، `Lesson`، `LessonSession`، `Activity`، `ActivityEvaluation`، `JobReadyModule`، `StudyQuestion`)، `Accounts/` (`Player`، `PlayerPolicies`، `EmailAddress`، `Levels`، `PasswordPolicy`، `SessionIdentity`)، `Progress/` (`Progress`، `StudyProgress`) و `Reviewing/` (`Review`، `InterviewEvaluation`). بدون وابستگی به فریم‌ورک یا دیتابیس.
 - **`ILearn.Application`**:
-  - تفکیک رابط‌ها (ISP): `IAcademyCatalog`، `ICodeRoomCatalog` و `IInterviewCatalog` هرکدام بخشی مجزا از `ICurriculum` را ارائه می‌دهند؛ صفحهٔ کُد روم فقط `ICodeRoomCatalog` و `IAcademyCatalog` را می‌بیند (بدون دسترسی به مصاحبه) و صفحهٔ مصاحبه فقط `IInterviewCatalog` را دریافت می‌کند.
-  - قواعد یادگیری: `StudyCatalog`، `StudyPlanner`، `StudyTime`، `GuidedResponseValidator`، `AssessmentGrader`، `StudyHintProvider` و `StudySessionEngine`.
-  - امتیاز تجربه: `Progression/LearningService` و سرویس تزریق‌شوندهٔ `ExperienceCalculator`.
+  - کاتالوگ آموزشگاه (`IAcademyCatalog`)، ردیابی پیشرفت و نقشهٔ پیش‌نیازها (`StudyCatalog`، `PrerequisiteGraph`، `StudyPlanner`، `StudyScheduleSettings`، `StudyTime`، `CoursePlacementService`، `InterviewSimulatorService`، `StudyTracker`، `StudySessionEngine`، `GuidedResponseValidator`، `AssessmentGrader`، `StudyHintProvider`).
+  - امتیاز تجربه: `Progression/LearningService` و `ExperienceCalculator`.
+  - حساب، تنظیمات AI و چت مربی: `Accounts/`، `Reviewing/` (`AiSettings`، `IAiProfileResolver`، `IReviewer`، `InterviewRubricScorer`، `TutorChat`) و `Common/PersianDates`.
 - **`ILearn.Infrastructure`**:
-  - `Curriculum/CurriculumSnapshot` (بدون هیچ وابستگی به داده‌های درسی درون سورس)، به‌همراه اعتبارسنج‌های ماژولار `AcademyValidator`، `AssessmentValidator`، `CodeRoomValidator` و `InterviewValidator`.
-  - `Reviewing/`: کلاینت `OpenRouterClient`، ساخت پرامپت `ReviewPrompts` و هماهنگ‌کنندهٔ `Reviewer`.
+  - `Curriculum/CurriculumSnapshot` (بدون نگهداری داده‌های درسی درون سورس C#)، به‌همراه اعتبارسنج‌های `AcademyValidator` و `AssessmentValidator`.
+  - `Reviewing/`: کلاینت `AiModelClient`، مپینگ `AiSettingsMapper`، ساخت پرامپت `ReviewPrompts` و هماهنگ‌کنندهٔ `Reviewer`.
 - **`ILearn.Infrastructure.Server`**:
-  - سازمان‌یافته زیر `Modules/`: `Academy/` (`AcademySchema`، `AcademyReader`)، `CodeRoom/` (`CodeRoomSchema`، `CodeRoomReader`)، `Interviews/` (`InterviewSchema`، `InterviewReader`)، `Curriculum/` (`CurriculumSchema`، `CurriculumMigration`، `PostgresCurriculum`، `CurriculumRuntime`) و `Accounts/`.
-  - هیچ جدول محتوایی ستون `json` یا `jsonb` ندارد؛ همهٔ داده‌های درسی، جلسه‌ها، فایل‌های مرجع، گزینه‌ها، معیارها، تمرین‌های کُد روم و سؤال‌های مصاحبه در ستون‌ها و جدول‌های رابطه‌ای نرمال شده‌اند.
+  - پیاده‌سازی PostgreSQL زیر `Modules/`: `Academy/` (`AcademySchema`، `AcademyReader`)، `Curriculum/` (`CurriculumSchema`، `PostgresCurriculum`، `CurriculumRuntime`، `SqlReaderHelpers`) و `Accounts/` (۱۲ جدول حساب، نشست، ایمیل، تنظیمات AI و چت مربی).
+  - هیچ جدول محتوایی ستون `json` یا `jsonb` ندارد؛ همهٔ دوره‌ها، پرسش‌های تعیین سطح، فصل‌ها، سناریوهای مصاحبه و روبریک‌ها، جلسه‌ها، فعالیت‌ها و آزمون‌ها در ۱۴ جدول رابطه‌ای نرمال شده‌اند.
 - **`ILearn.Presentation`**:
-  - بدون هیچ ارجاع به `IServiceProvider`، `Npgsql` یا لایهٔ Infrastructure.
-  - زیر `Shared/`: مؤلفه‌های مشترک `GameShell`، `WorkspaceNavigation`، `PlayerBar`، `TutorChatPanel`، `LearningText`، `SearchPicker`، `CodeAnswerEditor` و کلاس پایهٔ `AnswerWorkspace`.
-  - زیر `Features/`: `Study/` (شامل `Exercises/` برای ۸ نوع تمرین هدایت‌شده و `Views/` شامل `StudyToday`، `StudyPathsView`، `StudyCalendar`، `StudyProgressView`، `StudySessionView` و `StudyReviewPanel`)، `CodeRoom/`، `Interview/` و `LegacyRedirect/Home.razor` (مسیر `/lobby`).
+  - بدون هیچ ارجاع به `IServiceProvider`، `Npgsql` یا لایه‌های Infrastructure.
+  - زیر `Shared/`: `GameShell`، `WorkspaceNavigation`، `PlayerBar`، `Avatar`، `AvatarPicker`، `Brand`، `LearningText` و `PixelIcon`.
+  - زیر `Features/`:
+    - `Study/`: `Study` (بخش‌های `.Schedule.cs` و `.Session.cs` و `StudyLinks`) به‌همراه زیرپوشه‌های `Today/`، `Curriculum/`، `Session/`، `Placement/`، `Interview/`، `Calendar/`، `Tracking/`، `Settings/` و `Exercises/`.
+    - `Tutor/`: `TutorChatPanel`، `TutorThreadSidebar`، `TutorTranscript` و `TutorComposer`.
+    - `Settings/`: `AiSettingsPanel`.
 
-## مدل دادهٔ Entity-محور PostgreSQL (۱۸ جدول محتوا + `curriculum_revision`)
+## ابزار تولید محتوای هسته (`tools/curriculum/`)
+
+اسکریپت‌های پایتون تولید و صحت‌سنجی محتوای دو مسیر هسته (`csharp-core` و `rest-api-core`) در `tools/curriculum/` نگهداری می‌شوند و با اجرای `tools/curriculum/build_core_pack.py` بستهٔ `artifacts/curriculum-study.pack` (نسخهٔ ۴: ۲ دوره، ۵۰ فصل، ۱۱۹ جلسه، ۱۳۰ سناریوی مصاحبه، ۲۴ پرسش تعیین سطح و ۵۰۰ پرسش ارزیابی) را تولید می‌کنند.
+
+## مدل دادهٔ Entity-محور PostgreSQL (۱۴ جدول محتوا)
 
 ```mermaid
 erDiagram
     curriculum_courses ||--o{ curriculum_phases : "contains"
+    curriculum_courses ||--o{ curriculum_course_placements : "places"
     curriculum_phases ||--o{ curriculum_chapters : "contains"
     curriculum_chapters ||--o{ curriculum_chapter_prerequisites : "requires"
+    curriculum_chapters ||--o| curriculum_chapter_job_ready : "enriches"
+    curriculum_chapter_job_ready ||--o{ curriculum_chapter_interview_scenarios : "scenarios"
+    curriculum_chapter_job_ready ||--o{ curriculum_chapter_interview_rubric : "rubric"
     curriculum_chapters ||--o{ curriculum_sessions : "contains"
     curriculum_chapters ||--o{ curriculum_activities : "contains"
     curriculum_activities ||--o{ curriculum_activity_files : "includes"
     curriculum_sessions ||--o{ curriculum_session_activities : "assigns"
     curriculum_activities ||--|| curriculum_session_activities : "mapped"
     curriculum_chapters ||--o{ curriculum_assessment_questions : "assesses"
-    curriculum_courses ||--o{ code_room_subjects : "optional"
-    code_room_subjects ||--o{ code_room_exercises : "groups"
-    code_room_templates ||--o{ code_room_exercises : "formats"
-    curriculum_chapters ||--o{ code_room_exercises : "optional_source"
-    code_room_exercises ||--o{ code_room_exercise_files : "includes"
-    curriculum_courses ||--o{ interview_subjects : "maps"
-    interview_subjects ||--o{ interview_sources : "lists"
-    interview_subjects ||--o{ interview_questions : "asks"
-    curriculum_sessions ||--o{ interview_questions : "prepares"
-    interview_questions ||--o{ interview_question_sources : "cites"
-    interview_sources ||--o{ interview_question_sources : "cited"
 ```
 
-هر ۱۸ جدول محتوا دارای تریگر `bump_curriculum_revision` روی `INSERT / UPDATE / DELETE` هستند تا وب هر ۳۰ ثانیه با خواندن `curriculum_revision` نسخهٔ جدید را به‌صورت اتمیک و بدون وقفه بارگذاری کند. جدول `curriculum_retired_xp` امتیاز فعالیت‌های بازنشسته را برای سازگاری سیوهای قدیمی نگه می‌دارد.
+هر ۱۳ جدول موجودیتی محتوا (`CurriculumSchema.AllEntityTables`) دارای تریگر `curriculum_changed` با تابع `bump_curriculum_revision()` هستند تا جدول `curriculum_revision` (`schema_version = 3`) با هر تغییر به‌روزرسانی شود و `CurriculumRuntime` هر ۳۰ ثانیه نسخهٔ جدید را به‌صورت اتمیک بارگذاری کند.
 
 ## بررسی و تست
 
@@ -73,14 +73,14 @@ dotnet build ILearn.slnx -p:UsingBrowserRuntimeWorkload=false -m:1
 dotnet test ILearn.Tests/ILearn.Tests.csproj --no-build --verbosity normal
 ```
 
-- `ArchitectureTests` جهت وابستگی پروژه‌ها، ممنوعیت `IServiceProvider` در `ILearn.Presentation`، ایزوله‌بودن کُد روم و مصاحبه، و نبود فایل‌های `.py` یا داده‌های درسی درون سورس را به‌صورت خودکار کنترل می‌کند.
-- `PostgresCurriculumIntegrationTests`، `PersistenceIntegrationTests` و `SecurityIntegrationTests` به‌طور خودکار یک کلاستر موقت PostgreSQL 18 محلی راه‌اندازی کرده و کامل بودن ۱۸ جدول، تریگرهای revision، محدودیت‌های FK/CHECK، هم‌زمانی ذخیره، امنیت OTP و نقش کم‌اختیار را می‌آزمایند.
+- `ArchitectureTests` وابستگی لایه‌ها، نبود `IServiceProvider` در `ILearn.Presentation`، نبود شناسه‌های حذف‌شدهٔ بایگانی/کُدروم/بانک مصاحبه در کد، نبود فایل‌های `.py` بیرون از `tools/curriculum/` و نبود داده‌های درسی درون سورس C# را کنترل می‌کند.
+- `PostgresCurriculumIntegrationTests`، `PersistenceIntegrationTests` و `SecurityIntegrationTests` با کلاستر موقت PostgreSQL 18 کامل بودن ۱۴ جدول محتوا، تریگرهای revision، محدودیت‌های FK/CHECK، هم‌زمانی ذخیره، امنیت OTP و نقش کم‌اختیار `ilearn_app` را می‌آزمایند.
 - آزمون‌های مرورگر در `tests/e2e/` با Playwright اجرا می‌شوند:
 
 ```powershell
-dotnet publish ILearn.Offline/ILearn.Offline.csproj -c Release -p:UsingBrowserRuntimeWorkload=false -o artifacts/architecture-offline
-dotnet run --project deployment/ILearn.ContentTool -- export-offline artifacts/architecture-offline/wwwroot
-$env:ILEARN_OFFLINE_ROOT = (Resolve-Path artifacts/architecture-offline/wwwroot).Path
+dotnet publish ILearn.Offline/ILearn.Offline.csproj -c Release -p:UsingBrowserRuntimeWorkload=false -o artifacts/offline
+dotnet run --project deployment/ILearn.ContentTool -- export-offline artifacts/offline/wwwroot
+$env:ILEARN_OFFLINE_ROOT = (Resolve-Path artifacts/offline/wwwroot).Path
 node tests/e2e/curriculum-offline.cjs
 node tests/e2e/academy-layout.cjs
 node tests/e2e/night-workshop.cjs

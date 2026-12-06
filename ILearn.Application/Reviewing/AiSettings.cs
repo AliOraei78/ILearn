@@ -64,9 +64,6 @@ public static class AiDefaults
     public const string OpenRouterModel = "nvidia/nemotron-3.5-super-vl:free";
     public const string OllamaEndpoint = "http://localhost:11434";
 
-    public static bool IsRunningInContainer =>
-        string.Equals(Environment.GetEnvironmentVariable("DOTNET_RUNNING_IN_CONTAINER"), "true", StringComparison.OrdinalIgnoreCase);
-
     public static AiProviderKind ParseProvider(string? value) => value?.Trim().ToLowerInvariant() switch
     {
         "custom" or "customopenai" or "custom-openai" or "openai" => AiProviderKind.CustomOpenAi,

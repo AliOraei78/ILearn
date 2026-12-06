@@ -55,16 +55,6 @@ public sealed class StudyTime(int weeklyDays = 7, int growthPercent = 10, int co
         return proposed < daily.BudgetMinutes ? new(proposed, true) : null;
     }
 
-    public static StudyTimeSuggestion? LightenToday(StudyProgress progress, DateOnly date, DateTimeOffset now)
-    {
-        var budget = StudyPlanner.Budget(progress, date);
-        var completedEstimated = progress.Topics.Values
-            .SelectMany(t => t.Sessions)
-            .Where(s => s.Date == date && s.Completed)
-            .Sum(s => StudyPlanner.FallbackStageMinutes(s.Stage));
-        return budget > completedEstimated ? new(Math.Max(completedEstimated, budget / 2), true) : null;
-    }
-
     public void Decide(StudyProgress progress, DateOnly date, StudyTimeDecision decision, int? agreedMinutes = null)
     {
         if (progress.Settings is not { } settings) return;

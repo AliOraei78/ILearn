@@ -41,7 +41,7 @@ public sealed class EmailVerification(NpgsqlDataSource source, SchemaInitializer
         {
             email = Normalize(email);
             name = name?.Trim();
-            if (name is not null && (name.Length is < 1 or > 50 || !Enumerable.Range(1, 48).Any(i => avatar == $"avatar-{i:00}")))
+            if (name is not null && (!PlayerPolicies.IsValidName(name) || !PlayerPolicies.IsValidAvatar(avatar)))
                 throw new ArgumentException("نام یا کاراکتر معتبر نیست.");
 
             await database.Initialize();

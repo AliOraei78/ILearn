@@ -62,27 +62,25 @@ public sealed class InteractiveQuestionTests
     }
 
     [Fact]
-    public void CodeBlankAndTextNormalizeSafelyWhilePreservingQuotedSqlCase()
+    public void CodeBlankAndTextNormalizeSafelyForCoreTracks()
     {
-        var sqlQ = new StudyQuestion("تکمیل پرس‌وجو", "شرط نام شهر را کامل کن.", "WHERE city = 'North'",
-            "رشته در SQL با کوتیشن تکی و حساس به حروف بزرگ و کوچک است.")
+        var httpQ = new StudyQuestion("تکمیل مسیر", "مسیر دریافت تیکت را کامل کن.", "GET /api/tickets",
+            "در HTTP فاصله‌های اضافی و حروف بزرگ/کوچک متد نرمال می‌شوند.")
         {
             Kind = "code-blank",
-            AcceptedAnswers = ["where city='North'"]
+            AcceptedAnswers = ["get /api/tickets"]
         };
 
-        Assert.True(AssessmentGrader.Matches(sqlQ, "where   city = 'North'", Lesson.SqlSubject));
-        Assert.False(AssessmentGrader.Matches(sqlQ, "where city = 'north'", Lesson.SqlSubject));
-        Assert.True(AssessmentGrader.Matches(sqlQ, "where   city = 'North'", Lesson.SqlServerSubject));
-        Assert.False(AssessmentGrader.Matches(sqlQ, "where city = 'north'", Lesson.SqlServerSubject));
+        Assert.True(AssessmentGrader.Matches(httpQ, "get   /api/tickets", Lesson.RestApiCoreSubject));
+        Assert.False(AssessmentGrader.Matches(httpQ, "post /api/tickets", Lesson.RestApiCoreSubject));
 
         var csharpQ = new StudyQuestion("تکمیل کد", "کلیدواژهٔ خواندن فقط‌خواندنی را بنویس.", "readonly",
             "فیلد readonly فقط هنگام ساخت مقدار می‌گیرد.")
         {
             Kind = "code-blank"
         };
-        Assert.True(AssessmentGrader.Matches(csharpQ, "readonly", Lesson.CSharpSubject));
-        Assert.False(AssessmentGrader.Matches(csharpQ, "ReadOnly", Lesson.CSharpSubject));
+        Assert.True(AssessmentGrader.Matches(csharpQ, "readonly", Lesson.CSharpCoreSubject));
+        Assert.False(AssessmentGrader.Matches(csharpQ, "ReadOnly", Lesson.CSharpCoreSubject));
 
         var textQ = new StudyQuestion("مفهوم", "این سازوکار چه نام دارد؟", "بستار یا closure",
             "بستار متغیر محیطی را نگه می‌دارد.")
@@ -90,8 +88,8 @@ public sealed class InteractiveQuestionTests
             Kind = "text",
             AcceptedAnswers = ["closure"]
         };
-        Assert.True(AssessmentGrader.Matches(textQ, "Closure", Lesson.CSharpSubject));
-        Assert.True(AssessmentGrader.Matches(textQ, "بستار یا closure", Lesson.CSharpSubject));
+        Assert.True(AssessmentGrader.Matches(textQ, "Closure", Lesson.CSharpCoreSubject));
+        Assert.True(AssessmentGrader.Matches(textQ, "بستار یا closure", Lesson.CSharpCoreSubject));
     }
 
     [Fact]
@@ -184,42 +182,17 @@ public sealed class InteractiveQuestionTests
         var pack = CurriculumSnapshot.ReadPack(File.ReadAllBytes(packPath));
         pack.Validate();
 
-        Assert.Equal(13, pack.Courses.Count);
-        Assert.Equal(1, pack.Courses.Count(c => c.IsCore));
-        Assert.Equal(12, pack.Courses.Count(c => !c.IsCore));
-        Assert.Equal(458, pack.Lessons.Count);
-        var referenceCourses = pack.Courses.Where(c => !c.IsCore).Select(c => c.Id).ToHashSet(StringComparer.Ordinal);
-        Assert.Equal(433, pack.Lessons.Count(l => referenceCourses.Contains(l.Subject)));
-        Assert.Equal(1168, pack.Lessons.Where(l => referenceCourses.Contains(l.Subject)).Sum(l => l.Sessions.Count()));
-        Assert.Equal(12, pack.CodeTemplates.Count);
+        Assert.Equal(2, pack.Courses.Count);
+        Assert.Equal([Lesson.CSharpCoreSubject, Lesson.RestApiCoreSubject], pack.Courses.Select(c => c.Id).ToArray());
+        Assert.Equal(50, pack.Lessons.Count);
+        Assert.Equal(119, pack.Lessons.Sum(l => l.Sessions.Length));
+        Assert.Equal(130, pack.Lessons.Sum(l => l.JobReady!.AllInterviews.Count));
+        Assert.Equal(24, pack.Courses.Sum(c => c.PlacementQuestions?.Length ?? 0));
+        Assert.Equal(500, pack.StudyAssessments.Values.Sum(v => v.Sum(q => q.Length)));
 
         var guidedKinds = pack.Lessons.SelectMany(l => l.Activities).Select(a => a.Kind).ToHashSet(StringComparer.Ordinal);
         string[] expectedGuided = ["choice", "bug-line", "fill-blank", "order", "match", "repair", "explain", "workshop"];
         foreach (var kind in expectedGuided)
             Assert.Contains(kind, guidedKinds);
-
-        string[] expectedAssess = ["choice", "multi-choice", "number", "text", "code-blank", "bug-line", "order", "code-fix"];
-        foreach (var course in pack.Courses.Where(c => !c.IsCore))
-        {
-            var courseKinds = pack.Lessons
-                .Where(l => l.CourseId == course.Id)
-                .SelectMany(l => pack.StudyAssessments[l.Id])
-                .SelectMany(v => v)
-                .Select(q => q.EffectiveKind)
-                .ToHashSet(StringComparer.Ordinal);
-            foreach (var kind in expectedAssess)
-                Assert.Contains(kind, courseKinds);
-        }
-
-        var crSubjects = pack.CodeRoomSamples.Select(s => s.Subject).ToHashSet(StringComparer.Ordinal);
-        foreach (var subject in new[] { "csharp", "git", "sql-fundamentals", "rest-api", "postgresql", "sql-server", "ef-core", "dapper", "docker", "auth-security", "di-testing-tdd", "architecture-patterns", "redis" })
-            Assert.Contains(subject, crSubjects);
-
-        var ivById = pack.Interviews.ToDictionary(i => i.Id, StringComparer.Ordinal);
-        foreach (var subject in new[] { "csharp", "git", "sql-fundamentals", "rest-api", "postgresql", "sql-server", "ef-core", "dapper", "docker", "auth-security", "di-testing-tdd", "architecture-patterns" })
-        {
-            Assert.True(ivById.TryGetValue(subject, out var bank), $"Missing interview subject {subject}");
-            Assert.True(bank.Questions.Count >= 25, $"Expected >=25 questions for {subject}, found {bank.Questions.Count}");
-        }
     }
 }

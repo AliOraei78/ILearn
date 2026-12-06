@@ -27,7 +27,7 @@ if (!$SkipPublish) {
         if ($resolvedPublish -ne "$workspace\artifacts\offline") { throw 'Unexpected publish directory.' }
         Remove-Item -LiteralPath $resolvedPublish -Recurse -Force
     }
-    Invoke-Checked 'dotnet' @('publish', "$workspace\ILearn.Offline\ILearn.Offline.csproj", '-c', 'Release', '-m:1', '-o', $publish)
+    Invoke-Checked 'dotnet' @('publish', "$workspace\ILearn.Offline\ILearn.Offline.csproj", '-c', 'Release', '-m:1', '-p:UsingBrowserRuntimeWorkload=false', '-o', $publish)
     Invoke-Checked 'dotnet' @('run', '--project', "$workspace\deployment\ILearn.ContentTool", '--', 'export-offline', "$publish\wwwroot")
 }
 if (!(Test-Path -LiteralPath "$publish\wwwroot\_framework\blazor.webassembly.js")) { throw 'Publish the offline app first.' }
@@ -48,9 +48,10 @@ Invoke-Checked $javac (@('--release', '8', '-encoding', 'UTF-8', '-classpath', $
 $classes = @(Get-ChildItem "$build\classes" -Recurse -Filter '*.class' | ForEach-Object FullName)
 Invoke-Checked "$tools\d8.bat" (@('--release', '--min-api', '28', '--lib', $platform, '--output', "$build\dex") + $classes)
 Invoke-Checked "$tools\aapt2.exe" @('compile', '--dir', "$project\src\main\res", '-o', "$build\resources.zip")
-$linkArguments = @('link', '-o', "$build\unsigned.apk", '--manifest', "$project\src\main\AndroidManifest.xml", '-I', $platform, '--min-sdk-version', '28', '--target-sdk-version', '34', '--version-code', '3', '--version-name', '1.0.2', '-A', "$build\assets", "$build\resources.zip")
+$linkArguments = @('link', '-o', "$build\unsigned.apk", '--manifest', "$project\src\main\AndroidManifest.xml", '-I', $platform, '--min-sdk-version', '28', '--target-sdk-version', '34', '--version-code', '4', '--version-name', '1.0.3', '-A', "$build\assets", "$build\resources.zip")
 if ($Qa) { $linkArguments += '--debug-mode' }
 Invoke-Checked "$tools\aapt2.exe" $linkArguments
+Add-Type -AssemblyName System.IO.Compression
 Add-Type -AssemblyName System.IO.Compression.FileSystem
 $archive = [IO.Compression.ZipFile]::Open("$build\unsigned.apk", [IO.Compression.ZipArchiveMode]::Update)
 try {

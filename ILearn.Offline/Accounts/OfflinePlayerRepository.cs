@@ -10,22 +10,23 @@ public sealed class OfflinePlayerRepository(IJSRuntime js) : IPlayerRepository
     public async Task<Player> Profile(Guid owner)
     {
         var json = await js.InvokeAsync<string?>("ilearnOffline.read", "profile");
-        return json is null ? new Player(owner, "بازیکن", "avatar-01") :
+        return json is null ? new Player(owner, "بازیکن", PlayerPolicies.DefaultAvatar) :
             JsonSerializer.Deserialize<Player>(json) ?? throw new InvalidDataException("پروفایل خوانده نشد؛ از پشتیبان استفاده کن.");
     }
 
     public async Task Avatar(Guid owner, string avatar)
     {
-        if (!int.TryParse(avatar.Replace("avatar-", ""), out var number) || number is < 1 or > 48)
+        if (!PlayerPolicies.IsValidAvatar(avatar))
             throw new ArgumentException("کاراکتر نامعتبر است.");
-        await SaveProfile((await Profile(owner)) with { Avatar = $"avatar-{number:00}" });
+        await SaveProfile((await Profile(owner)) with { Avatar = avatar });
     }
 
     public async Task SaveProfile(Player player)
     {
-        var name = player.Name.Trim();
-        if (name.Length is < 1 or > 50) throw new ArgumentException("نام باید بین ۱ تا ۵۰ نویسه باشد.");
-        await js.InvokeVoidAsync("ilearnOffline.write", "profile", JsonSerializer.Serialize(player with { Name = name }));
+        if (!PlayerPolicies.IsValidName(player.Name) || !PlayerPolicies.IsValidAvatar(player.Avatar))
+            throw new ArgumentException("نام باید بین ۱ تا ۵۰ نویسه باشد.");
+        await js.InvokeVoidAsync("ilearnOffline.write", "profile",
+            JsonSerializer.Serialize(player with { Name = player.Name.Trim() }));
     }
 
     public async Task<Progress> Load(Guid owner)

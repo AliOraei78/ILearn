@@ -83,9 +83,12 @@ public sealed class SecurityIntegrationTests(PostgresTestCluster cluster)
 
         var repo = new PlayerRepository(source);
         var save = await repo.Load(first.Id);
-        save.Entries["csharp/R001/workshop"] = new() { Draft = "private first-player draft" };
+        save.Study.Topics["CSJ01"] = new()
+        {
+            GuidedResponses = { ["workshop"] = new("private first-player draft", [], false) }
+        };
         await repo.Save(first.Id, save);
-        Assert.Empty((await repo.Load(second.Id)).Entries);
+        Assert.Empty((await repo.Load(second.Id)).Study.Topics);
 
         var stale = await repo.Load(first.Id);
         var fresh = await repo.Load(first.Id);
@@ -101,7 +104,7 @@ public sealed class SecurityIntegrationTests(PostgresTestCluster cluster)
             new Claim("stamp", first.Stamp)
         ], "Cookies"));
         var current = new CurrentPlayer(new State(principal), accounts);
-        Assert.True((await new PlayerStore(repo, current).Load()).Entries.ContainsKey("csharp/R001/workshop"));
+        Assert.True((await new PlayerStore(repo, current).Load()).Study.Topics.ContainsKey("CSJ01"));
 
         await accounts.RevokeSession(session);
         await Assert.ThrowsAsync<UnauthorizedAccessException>(() => current.Get());
@@ -174,7 +177,7 @@ public sealed class SecurityIntegrationTests(PostgresTestCluster cluster)
         await Assert.ThrowsAsync<ArgumentException>(() => accounts.UpdateProfile(changedSession, "QA", "wrong", password));
         await accounts.UpdateProfile(changedSession, "<img src=x onerror=alert(1)>", replacement, password);
         Assert.False(await accounts.ValidSession(changedSession));
-        Assert.Equal("private first-player draft", (await repo.Load(first.Id)).Entries["csharp/R001/workshop"].Draft);
+        Assert.Equal("private first-player draft", (await repo.Load(first.Id)).Study.Topics["CSJ01"].GuidedResponses["workshop"].Draft);
 
         var retention = $"retention-{runId}";
         await Sql("INSERT INTO login_failures VALUES($1,'retention-test',clock_timestamp()-interval '2 days'),($1,'retention-test',clock_timestamp())", retention);
@@ -185,7 +188,7 @@ public sealed class SecurityIntegrationTests(PostgresTestCluster cluster)
         Assert.Equal(1, await Count("SELECT count(*) FROM login_failures WHERE email_hash=$1", retention));
         Assert.Equal(1, await Count("SELECT count(*) FROM email_deliveries WHERE email=$1", retention + "@example.test"));
         Assert.Equal(0, await Count("SELECT count(*) FROM pending_signups WHERE email=$1", retention + "@example.test"));
-        Assert.Equal("private first-player draft", (await repo.Load(first.Id)).Entries["csharp/R001/workshop"].Draft);
+        Assert.Equal("private first-player draft", (await repo.Load(first.Id)).Study.Topics["CSJ01"].GuidedResponses["workshop"].Draft);
     }
 
     sealed class MailFixture : IEmailSender

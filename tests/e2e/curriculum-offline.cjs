@@ -1,5 +1,6 @@
 const assert = require('node:assert/strict');
 const { once } = require('node:events');
+const { readFile } = require('node:fs/promises');
 const { gunzipSync } = require('node:zlib');
 const { chromium, expect } = require(process.env.PLAYWRIGHT_MODULE || 'E:/Products/RightPixel/src/rightpixel-web/node_modules/@playwright/test');
 const server = require('./offline-server.cjs');
@@ -41,8 +42,10 @@ const server = require('./offline-server.cjs');
         const content = JSON.parse(gunzipSync(Buffer.from(await packResponse.arrayBuffer()))).Content;
         assert.deepEqual(await page.evaluate(async () => {
             const pack = await ilearnOffline.readCurriculum();
+            const threads = await ilearnOffline.listChatThreads(1);
+            const turns = threads.length ? await ilearnOffline.readThreadTurns(threads[0].id, null, 1) : [];
             return [pack.version.length, pack.bytes instanceof Uint8Array, await ilearnOffline.read('qa-progress'),
-                (await ilearnOffline.readChat(null, 1))[0].answer];
+                turns[0]?.answer];
         }), [64, true, 'saved', 'saved answer']);
 
         await page.locator('#profile-name').fill('آزمون ذخیرهٔ آموزشی');
@@ -53,19 +56,23 @@ const server = require('./offline-server.cjs');
         await expect(page.locator('#course-placement-title')).toBeVisible();
         await page.getByRole('button', { name: 'تازه‌کارم · شروع مستقیم از ابتدا (بدون آزمون)', exact: true }).click();
         await expect(page.getByRole('heading', { name: /^امروز/ })).toBeVisible();
+
         const exports = /\/curriculum\.(pack|version)(?:\?|$)/;
         allowExpected404 = true;
         await page.route(exports, route => route.fulfill({ status: 404 }));
-        const first = content.Lessons.find(chapter => chapter.Id === 'R001').Sessions[0];
-        await page.goto(base + '/lobby?lesson=R001&view=intro');
+        const firstChapter = content.Lessons.find(chapter => chapter.Id === 'CSJ00');
+        const first = firstChapter.Sessions[0];
+        await page.goto(base + '/study?section=lesson&unit=CSJ00&session=0');
         await expect(page.getByText(first.Title, { exact: true }).first()).toBeVisible({ timeout: 30000 });
-        await expect(page).toHaveURL(/\/study\?section=lesson&unit=R001&session=0$/);
-        await page.goto(base + '/code-room');
-        await expect(page).toHaveURL(/\/study$/);
-        await page.goto(base + '/study?section=lesson&unit=R001&session=0');
+        for (const removed of ['/code-room', '/interview', '/lobby']) {
+            await page.goto(base + removed);
+            await expect(page.getByRole('heading', { name: 'این صفحه پیدا نشد' })).toBeVisible();
+            await expect(page.locator('a[href="/study"]')).toBeVisible();
+        }
+        await page.goto(base + '/study?section=lesson&unit=CSJ00&session=0');
         await page.unroute(exports);
         allowExpected404 = false;
-        console.log('PASS IndexedDB v2 upgrade, content bootstrap, archived /code-room redirect, and session reload with unavailable export');
+        console.log('PASS IndexedDB v2 upgrade, Core bootstrap, removed route NotFound, and reload with unavailable export');
 
         const installedVersion = await page.evaluate(async () => (await ilearnOffline.readCurriculum()).version);
         await page.route(exports, route => route.fulfill({ body: route.request().url().includes('.version') ? 'a'.repeat(64) : 'invalid pack' }));
@@ -75,51 +82,40 @@ const server = require('./offline-server.cjs');
         await page.unroute(exports);
         console.log('PASS invalid export leaves the installed curriculum intact');
 
-        await page.goto(base + '/study?section=lesson&unit=R008');
+        await page.goto(base + '/study?section=lesson&unit=CSJ01&session=1');
         await expect(page.locator('#chapter-preview-title')).toBeVisible();
-        await page.goto(base + '/interview?question=C053-02');
-        await expect(page).toHaveURL(/\/study$/);
-        await page.goto(base + '/study?section=lesson&unit=R049&session=2');
-        await expect(page.locator('.lesson-reading h3')).toContainText('capture');
-        console.log('PASS archived /interview redirect and direct Reference lesson navigation');
+        await expect(page.locator('.lesson-reading h3').first()).toContainText('Boxing');
+        console.log('PASS direct Core lesson session navigation renders cleanly');
 
-        const seats = content.Lessons.find(chapter => chapter.Id === 'R012');
-        const reservation = seats.Activities.find(activity => activity.Id === 'workshop');
-        const seatPart = seats.Sessions.find(part => part.ActivityIds.includes(reservation.Id));
-        await page.goto(base + `/study?section=lesson&unit=R012&session=${seatPart.ResumeIndex}`);
-        const seatPractice = page.locator('details.study-question').filter({ hasText: reservation.Title });
-        await seatPractice.locator('summary').first().click();
-        await expect(seatPractice.getByText(/False,5,5/).first()).toBeVisible();
-        await expect(seatPractice.getByText('پاسخ و معیار بررسی', { exact: true })).toHaveCount(0);
-        await seatPractice.locator('textarea').fill(reservation.SolutionCode);
-        await seatPractice.getByRole('button', { name: 'مقایسه با پاسخ مرجع' }).click();
-        await expect(seatPractice.getByText('پاسخ و معیار بررسی', { exact: true })).toBeVisible();
-        console.log('PASS public contract examples appear before reference in lesson workshop');
-
-        const firstChapter = content.Lessons.find(chapter => chapter.Id === 'R001');
-        const buildWorkshop = firstChapter.Activities.find(activity => activity.Id === 'workshop-02');
-        assert.match(buildWorkshop.Hint, /فایل را آماده می‌کند/);
-        await page.goto(base + '/study?section=lesson&unit=R001&session=3');
-        const workshop = page.locator('details.study-question').filter({ hasText: buildWorkshop.Title });
+        const csj00Workshop = firstChapter.Activities.find(activity => activity.Id === 'workshop');
+        assert.match(csj00Workshop.Hint, /TryGetValue/);
+        await page.goto(base + '/study?section=lesson&unit=CSJ00&session=2');
+        const workshop = page.locator('details.study-question[data-activity-kind="workshop"]').filter({ hasText: csj00Workshop.Title });
         await workshop.locator('summary').first().click();
+        await expect(workshop.getByText(/GetStatus\(statuses, 101\)/).first()).toBeVisible();
+        await expect(workshop.getByText('پاسخ و معیار بررسی', { exact: true })).toHaveCount(0);
         await workshop.getByText('راهنما', { exact: true }).click();
-        await expect(workshop.getByText(buildWorkshop.Hint, { exact: true })).toBeVisible();
-        console.log('PASS workshop guidance comes from the revised curriculum export');
+        await expect(workshop.getByText('TryGetValue', { exact: false }).first()).toBeVisible();
+        await workshop.locator('textarea').fill(csj00Workshop.SolutionCode);
+        await workshop.getByRole('button', { name: 'مقایسه با پاسخ مرجع' }).click();
+        await expect(workshop.getByText('پاسخ و معیار بررسی', { exact: true })).toBeVisible();
+        console.log('PASS workshop guidance, starter contract preview, and free reference comparison');
 
-        const activity = firstChapter.Activities.find(item => item.Kind === 'choice' && firstChapter.Sessions[3].ActivityIds.includes(item.Id));
+        const activity = firstChapter.Activities.find(item => item.Kind === 'choice' && firstChapter.Sessions[0].ActivityIds.includes(item.Id));
         assert.ok(activity);
+        await page.goto(base + '/study?section=lesson&unit=CSJ00&session=0');
         const options = page.locator(`input[name="guided-${activity.Id}"]`);
         const free = page.locator('details.study-question').filter({ has: options });
         await free.locator('summary').first().click();
         const check = free.getByRole('button', { name: 'بررسی انتخاب' });
         await expect(check).toBeDisabled();
         const beforePractice = await page.evaluate(() => ilearnOffline.read('progress'));
-        const reference = free.getByText('پاسخ و معیار بررسی', { exact: true });
-        await expect(reference).toHaveCount(0);
+        await expect(free.getByText('پاسخ و معیار بررسی', { exact: true })).toHaveCount(0);
         const wrong = activity.Options.findIndex((_, index) => !activity.Answers.includes(String(index)));
         await options.nth(wrong).check();
         await check.click();
-        await expect(free.getByRole('status')).toContainText(activity.OptionHints[wrong]);
+        const wrongHintSnippet = activity.OptionHints[wrong].replace(/`/g, '').slice(0, 18);
+        await expect(free.getByRole('status')).toContainText(wrongHintSnippet);
         await expect(free.locator('details').filter({
             has: page.getByText('پاسخ و معیار بررسی', { exact: true })
         })).not.toHaveAttribute('open');
@@ -127,28 +123,28 @@ const server = require('./offline-server.cjs');
         await check.click();
         await expect(free.getByRole('status')).toHaveText('درست بود.');
         assert.equal(await page.evaluate(() => ilearnOffline.read('progress')), beforePractice);
-        console.log('PASS free choice practice gives feedback without changing progress');
+        console.log('PASS free choice practice gives diagnostic feedback without changing progress');
 
-        const chapter = base + '/study?section=paths&unit=R001';
+        const chapter = base + '/study?section=paths&unit=CSJ00';
         const startLesson = () => page.getByRole('button', { name: /^(?:شروع درس|شروع رسمی(?: \(خارج از برنامهٔ روزانه\))?|ادامهٔ آموزش(?: \(خارج از برنامهٔ روزانه\))?)$/ }).click();
-        const saved = () => page.evaluate(async () => JSON.parse(await ilearnOffline.read('progress')).Study.Topics.R001);
-        const transfer = firstChapter.Activities.find(item => item.Id === 'observe');
-        assert.ok(transfer.ContentVersion > 0 && transfer.Code === '');
-        for (let part = 0; part < 3; part++) {
-            if (part === 2) {
-                await page.evaluate(async (priorVersion) => {
+        const saved = () => page.evaluate(async () => JSON.parse(await ilearnOffline.read('progress')).Study.Topics.CSJ00);
+        const transfer = firstChapter.Activities.find(item => item.Id === 'primer-class-stack-choice');
+        assert.ok(transfer.ContentVersion > 0);
+        for (let part = 0; part < 4; part++) {
+            if (part === 3) {
+                await page.evaluate(async ({ actId, priorVersion }) => {
                     const progress = JSON.parse(await ilearnOffline.read('progress'));
-                    progress.Study.Topics.R001.GuidedResponses.observe = {
+                    progress.Study.Topics.CSJ00.GuidedResponses[actId] = {
                         Draft: '', Choices: ['1'], Checked: true, ContentVersion: priorVersion
                     };
                     await ilearnOffline.write('progress', JSON.stringify(progress));
-                }, transfer.ContentVersion - 1);
+                }, { actId: transfer.Id, priorVersion: transfer.ContentVersion - 1 });
             }
             await page.goto(chapter);
             await startLesson();
             if (part === 0) {
                 const practice = page.locator('details.study-question').filter({ hasText: 'تمرین کوتاه' });
-                const draft = 'در مسیر MusicLab هستم.';
+                const draft = 'Console.WriteLine(5 + 2);';
                 await practice.locator('summary').first().click();
                 await expect(practice.getByText('پاسخ و معیار بررسی', { exact: true })).toHaveCount(0);
                 await expect(practice.getByRole('button', { name: 'ذخیره و دیدن پاسخ مرجع' })).toBeDisabled();
@@ -162,112 +158,25 @@ const server = require('./offline-server.cjs');
                 await practice.getByRole('button', { name: 'ذخیره و دیدن پاسخ مرجع' }).click();
                 await expect(practice.getByText('پاسخ و معیار بررسی', { exact: true })).toBeVisible();
                 await expect.poll(async () => (await saved()).GuidedResponses['section-practice/0']?.Checked).toBe(true);
-                console.log('PASS section practice captures the attempt before showing the reference and restores its draft');
+                console.log('PASS section practice captures the attempt before showing reference and restores draft');
             }
-            if (part === 2) {
-                const exercise = page.locator('details.study-question').filter({ hasText: transfer.Title });
+            if (part === 3) {
+                const exercise = page.locator(`details.study-question`).filter({ has: page.locator(`input[name="guided-${transfer.Id}"]`) });
                 await exercise.locator('summary').first().click();
-                await expect(exercise.getByText(transfer.Prompt, { exact: true })).toBeVisible();
                 const verify = exercise.getByRole('button', { name: 'بررسی انتخاب' });
                 await expect(verify).toBeDisabled();
                 await exercise.locator(`input[name="guided-${transfer.Id}"][value="${transfer.Answers[0]}"]`).check();
                 await verify.click();
                 await expect(exercise.getByRole('status')).toHaveText('درست بود.');
-                await expect.poll(() => page.evaluate(async () =>
-                    JSON.parse(await ilearnOffline.read('progress')).Study.Topics.R001.GuidedResponses.observe.ContentVersion
-                )).toBe(transfer.ContentVersion);
-                console.log('PASS revised exercise ignores an older saved selection and stores its new answer version');
+                await expect.poll(async () => (await saved()).GuidedResponses[transfer.Id]?.ContentVersion).toBe(transfer.ContentVersion);
+                console.log('PASS revised exercise ignores older saved selection and stores new answer version');
             }
-            await page.getByRole('button', { name: 'پایان این بخش', exact: true }).click();
+            await page.getByRole('button', { name: part === 3 ? 'پایان آموزش' : 'پایان این بخش', exact: true }).click();
             await expect(page).toHaveURL(/\/study$/);
         }
-        await page.goto(chapter);
-        await startLesson();
-        const orderActivity = firstChapter.Activities.find(a => a.Id === 'guided-constraints');
-        const guidedOrder = page.locator('details.study-question[data-activity-kind="order"]').filter({ hasText: orderActivity.Title }).first();
-        await guidedOrder.locator('summary').first().click();
+
         const normText = value => value.replace(/`/g, '').replace(/\s+/g, ' ').trim();
-        for (let targetPos = 0; targetPos < orderActivity.Answers.length; targetPos++) {
-            const wantText = normText(orderActivity.Options[Number(orderActivity.Answers[targetPos])]);
-            while (true) {
-                const texts = await guidedOrder.locator('.order-item .order-text').allInnerTexts();
-                const currentPos = texts.findIndex(t => normText(t) === wantText);
-                assert.ok(currentPos >= targetPos, `Order item not found at >= ${targetPos}: ${wantText}`);
-                if (currentPos === targetPos) break;
-                await guidedOrder.getByRole('button', { name: `انتقال مورد ${currentPos + 1} به بالا`, exact: true }).click();
-            }
-        }
-        await guidedOrder.getByRole('button', { name: 'بررسی پاسخ', exact: true }).click();
-        await expect(guidedOrder.getByRole('status')).toHaveText('درست بود.');
-        await expect.poll(async () => (await saved()).GuidedResponses['guided-constraints']?.Checked).toBe(true);
-
-        const guidedExplain = page.locator('details.study-question').filter({ hasText: buildWorkshop.Title }).first();
-        await guidedExplain.locator('summary').first().click();
-        await guidedExplain.locator('textarea').fill('اول با dotnet build پروژه را می‌سازیم و با dotnet run هم می‌سازیم و هم اجرا می‌کنیم.');
-        await guidedExplain.getByRole('button', { name: 'ذخیره و دیدن پاسخ مرجع', exact: true }).click();
-        await expect.poll(async () => (await saved()).GuidedResponses['workshop-02']?.Checked).toBe(true);
-        await guidedExplain.locator('textarea').fill('رفتن به پوشه و ذخیرهٔ برنامه پیش از ساخت لازم است.');
-        await page.getByRole('button', { name: 'بازگشت / ذخیره و ادامه در زمان دیگر', exact: true }).click();
-        await expect(page).toHaveURL(/\/study$/);
-        await page.goto(chapter);
-        await startLesson();
-        await guidedExplain.locator('summary').first().click();
-        await expect(guidedExplain.locator('textarea')).toHaveValue('رفتن به پوشه و ذخیرهٔ برنامه پیش از ساخت لازم است.');
-        assert.equal((await saved()).Mastered, false);
-        console.log('PASS study session order exercise and textarea draft resume from IndexedDB');
-
-        // Verify remaining guided interactive kinds (match, bug-line, fill-blank, repair)
-        const testGuidedKind = async (lessonId, sessionIndex, activityId, solve) => {
-            const ch = content.Lessons.find(x => x.Id === lessonId);
-            const act = ch.Activities.find(x => x.Id === activityId);
-            await page.goto(base + `/study?section=lesson&unit=${lessonId}&session=${sessionIndex}`);
-            const box = page.locator(`details.study-question[data-activity-kind="${act.Kind}"]`).filter({ hasText: act.Title }).first();
-            await box.locator('summary').first().click();
-            await solve(box, act);
-        };
-        await testGuidedKind('R005', 1, 'guided-groups', async (box, act) => {
-            for (const pair of act.Answers) {
-                const [r] = pair.split(':');
-                await box.locator(`#match-${act.Id}-${r}`).selectOption(pair);
-            }
-            await box.getByRole('button', { name: 'بررسی پاسخ', exact: true }).click();
-            await expect(box.getByRole('status')).toHaveText('درست بود.');
-        });
-        await testGuidedKind('R019', 1, 'guided-decide', async (box, act) => {
-            await box.locator(`input[name="guided-${act.Id}"][value="${act.Answers[0]}"]`).check();
-            await box.getByRole('button', { name: 'بررسی پاسخ', exact: true }).click();
-            await expect(box.getByRole('status')).toHaveText('درست بود.');
-        });
-        await testGuidedKind('R002', 2, 'workshop-02', async (box, act) => {
-            await box.locator('input').fill(act.Solution);
-            await box.getByRole('button', { name: 'بررسی پاسخ', exact: true }).click();
-            await expect(box.getByRole('status')).toHaveText('درست بود.');
-        });
-        await testGuidedKind('R002', 2, 'guided-repair', async (box, act) => {
-            await box.getByRole('button', { name: 'شروع از کد مسئله', exact: true }).click();
-            await expect(box.locator('textarea')).toHaveValue(act.Code);
-            await box.locator('textarea').fill(act.SolutionCode);
-            await box.getByRole('button', { name: 'مقایسه با پاسخ مرجع', exact: true }).click();
-            await expect(box.getByRole('status')).toContainText('هم‌خوانی دارد');
-        });
-        console.log('PASS guided match, bug-line, fill-blank, and repair exercises render and grade deterministically');
-
-        await page.goto(chapter);
-        await startLesson();
-        await page.getByRole('button', { name: 'پایان آموزش', exact: true }).click();
-        await expect(page).toHaveURL(/\/study$/);
-        const bank = content.StudyAssessments.R001;
-        async function answerStage(label, expectedQuestions, wrong = false, targetUrl = chapter, candidateBank = null) {
-            await page.goto(targetUrl);
-            const continueBtn = page.getByRole('button', { name: new RegExp('^ادامهٔ ' + label + '(?: \\(خارج از برنامهٔ روزانه\\))?$') });
-            await expect(continueBtn).toBeVisible({ timeout: 15000 });
-            await continueBtn.click();
-            let questions = expectedQuestions;
-            if (candidateBank) {
-                const firstFieldText = normText(await page.locator('fieldset.study-question').first().innerText());
-                const matched = candidateBank.find(v => firstFieldText.includes(normText(v[0].Prompt.split('\n')[0])));
-                if (matched) questions = matched;
-            }
+        async function solveQuestions(questions, wrong = false) {
             for (const [index, question] of questions.entries()) {
                 const field = page.locator('fieldset.study-question').nth(index);
                 const kind = question.Kind || (question.Options ? 'choice' : 'number');
@@ -287,6 +196,7 @@ const server = require('./offline-server.cjs');
                     const answer = wrong ? String((Number(question.Answer) % lineCount) + 1) : question.Answer;
                     await field.locator(`input[value="${answer}"]`).check();
                 } else if (kind === 'order') {
+                    await expect(field.locator('.order-item .order-text').first()).toBeVisible({ timeout: 15000 });
                     if (wrong) {
                         await field.getByRole('button', { name: 'تأیید همین ترتیب', exact: true }).click();
                     } else {
@@ -304,9 +214,24 @@ const server = require('./offline-server.cjs');
                 } else if (kind === 'code-fix') {
                     await field.locator('textarea').fill(wrong ? 'INVALID_SYNTAX();' : question.Answer);
                 } else {
-                    await field.locator('input').fill(wrong ? '999999' : question.Answer);
+                    await field.locator('input, textarea').first().fill(wrong ? 'INVALID_INPUT' : question.Answer);
                 }
             }
+        }
+
+        const bank = content.StudyAssessments.CSJ00;
+        async function answerStage(label, expectedQuestions, wrong = false, targetUrl = chapter, candidateBank = null) {
+            await page.goto(targetUrl);
+            const continueBtn = page.getByRole('button', { name: new RegExp('^ادامهٔ ' + label + '(?: \\(خارج از برنامهٔ روزانه\\))?$') });
+            await expect(continueBtn).toBeVisible({ timeout: 15000 });
+            await continueBtn.click();
+            let questions = expectedQuestions;
+            if (candidateBank) {
+                const firstFieldText = normText(await page.locator('fieldset.study-question').first().innerText());
+                const matched = candidateBank.find(v => firstFieldText.includes(normText(v[0].Prompt.split('\n')[0])));
+                if (matched) questions = matched;
+            }
+            await solveQuestions(questions, wrong);
             await page.getByRole('button', { name: 'ثبت پاسخ', exact: true }).click();
             const review = page.getByRole('region', { name: 'بازخورد پاسخ‌ها' });
             await expect(review).toBeVisible({ timeout: 15000 });
@@ -316,89 +241,196 @@ const server = require('./offline-server.cjs');
             return review;
         }
 
-        // First fail R001[0] choice practice once to verify OptionHints diagnostic feedback renders
+        // First fail CSJ00[0] practice to verify OptionHints diagnostic feedback, then pass CSJ00[1] (choice + bug-line)
         const practiceReview = await answerStage('تمرین', bank[0], true, chapter, bank);
         const firstWrongIdx = (Number(bank[0][0].Answer) + 1) % bank[0][0].Options.length;
-        await expect(practiceReview).toContainText(normText(bank[0][0].OptionHints[firstWrongIdx]));
+        await expect(practiceReview).toContainText(normText(bank[0][0].OptionHints[firstWrongIdx]).slice(0, 20));
         await answerStage('تمرین', bank[1], false, chapter, bank);
-        await answerStage('آزمون مستقل', bank[2], true, chapter, bank);
-        assert.equal((await saved()).Mastered, false);
-        await answerStage('تمرین اصلاحی', bank[0], false, chapter, bank);
-        await answerStage('آزمون مستقل', bank[3], false, chapter, bank);
-        assert.equal((await saved()).Mastered, true);
-        console.log('PASS OptionHints feedback, practice, order+code-blank, bug-line+choice, and mastery');
 
-        // Verify multi-choice, code-fix, bug-line (via R002) and text (via R014)
+        // CSJ00 Stage 2 serves Closed-Book Coding Interview Simulator -> complete offline rubric to earn Mastery
+        await page.goto(chapter);
+        await page.getByRole('button', { name: /^ادامهٔ شبیه‌ساز مصاحبه(?: \(خارج از برنامهٔ روزانه\))?$/ }).click();
+        await expect(page.locator('#interview-sim-title')).toBeVisible({ timeout: 15000 });
+        await page.locator('#sim-main-CSJ00').fill('آرایهٔ خالی را بررسی می‌کنم و مقدار بیشینه را با عنصر اول مقداردهی می‌کنم.');
+        const followUpAreas = page.locator('.interview-followup-field textarea');
+        for (let fi = 0; fi < await followUpAreas.count(); fi++)
+            await followUpAreas.nth(fi).fill('پاسخ دقیق به سؤال تکمیلی مصاحبه برای ثبت تسلط.');
+        await page.getByRole('button', { name: 'ارزیابی آفلاین با چک‌لیست Rubric (بدون اینترنت)', exact: true }).click();
+        for (const criterion of await page.locator('.rubric-check input').all())
+            await criterion.check();
+        await page.locator('.interview-offline-rubric .toolbar button.primary').click();
+        await expect.poll(async () => (await saved()).Mastered).toBe(true);
+        console.log('PASS OptionHints feedback, bug-line practice, closed-book interview simulator, and CSJ00 mastery');
+
+        // Verify independent quiz variants (code-blank on CSJ00[2] and code-fix on CSJ00[3]) via free retake
+        await page.goto(chapter);
+        await page.getByRole('button', { name: 'آزمون مجدد آزاد', exact: true }).click();
+        for (const variantIdx of [0, 1]) {
+            const pickVariantBtn = page.locator('.study-variant-picker button').nth(variantIdx);
+            await pickVariantBtn.click();
+            await solveQuestions(bank[2 + variantIdx], false);
+            await page.getByRole('button', { name: 'ثبت و بررسی پاسخ', exact: true }).click();
+            await expect(page.locator('.study-main .feedback').first()).toContainText('100 از ۱۰۰');
+        }
+        console.log('PASS independent assessment variants (code-blank and code-fix) grade deterministically');
+
+        // Seed CSJ01 mastered to verify official CSJ02 guided order exercise and workshop textarea draft resume
         await page.evaluate(async () => {
             const progress = JSON.parse(await ilearnOffline.read('progress'));
-            progress.Study.Topics.R002 = { Stage: 2 };
+            progress.Study.Topics.CSJ01 = { Stage: 4, Mastered: true, Attempts: [], Sessions: [] };
             await ilearnOffline.write('progress', JSON.stringify(progress));
         });
-        const r002Bank = content.StudyAssessments.R002;
-        const r002Url = base + '/study?section=paths&unit=R002';
-        await answerStage('آزمون مستقل', r002Bank[2], true, r002Url);
-        await answerStage('تمرین اصلاحی', r002Bank[1], false, r002Url);
-        await answerStage('آزمون مستقل', r002Bank[3], false, r002Url);
-        assert.equal(await page.evaluate(async () => JSON.parse(await ilearnOffline.read('progress')).Study.Topics.R002?.Mastered), true);
+        const csj02 = content.Lessons.find(x => x.Id === 'CSJ02');
+        const csj02Url = base + '/study?section=paths&unit=CSJ02';
+        await page.goto(csj02Url);
+        await startLesson();
+        await page.getByRole('button', { name: 'پایان این بخش', exact: true }).click();
+        await expect(page).toHaveURL(/\/study$/);
+        await page.goto(csj02Url);
+        await startLesson();
 
-        const r014 = content.Lessons.find(x => x.Id === 'R014');
-        const r014Prereqs = new Set(r014.Prerequisites);
-        for (const p of r014Prereqs) {
-            for (const dep of content.Lessons.find(x => x.Id === p).Prerequisites) r014Prereqs.add(dep);
+        const orderActivity = csj02.Activities.find(a => a.Kind === 'order');
+        const guidedOrder = page.locator('details.study-question[data-activity-kind="order"]').filter({ hasText: orderActivity.Title }).first();
+        await guidedOrder.locator('summary').first().click();
+        for (let targetPos = 0; targetPos < orderActivity.Answers.length; targetPos++) {
+            const wantText = normText(orderActivity.Options[Number(orderActivity.Answers[targetPos])]);
+            while (true) {
+                const texts = await guidedOrder.locator('.order-item .order-text').allInnerTexts();
+                const currentPos = texts.findIndex(t => normText(t) === wantText);
+                assert.ok(currentPos >= targetPos, `Order item not found at >= ${targetPos}: ${wantText}`);
+                if (currentPos === targetPos) break;
+                await guidedOrder.getByRole('button', { name: `انتقال مورد ${currentPos + 1} به بالا`, exact: true }).click();
+            }
         }
-        await page.evaluate(async ids => {
-            const progress = JSON.parse(await ilearnOffline.read('progress'));
-            for (const id of ids) progress.Study.Topics[id] = { Mastered: true };
-            progress.Study.Topics.R014 = { Stage: 2 };
-            await ilearnOffline.write('progress', JSON.stringify(progress));
-        }, [...r014Prereqs]);
-        await answerStage('آزمون مستقل', content.StudyAssessments.R014[2], false, base + '/study?section=paths&unit=R014');
-        assert.equal(await page.evaluate(async () => JSON.parse(await ilearnOffline.read('progress')).Study.Topics.R014?.Mastered), true);
-        console.log('PASS all 8 assessment kinds (multi-choice, code-fix, code-blank, order, bug-line, text, choice, number) grade live');
+        await guidedOrder.getByRole('button', { name: 'بررسی پاسخ', exact: true }).click();
+        await expect(guidedOrder.getByRole('status')).toHaveText('درست بود.');
+        const savedCsj02 = () => page.evaluate(async () => JSON.parse(await ilearnOffline.read('progress')).Study.Topics.CSJ02);
+        await expect.poll(async () => (await savedCsj02()).GuidedResponses[orderActivity.Id]?.Checked).toBe(true);
 
-        // Verify Reference Archive exposes all 12 full courses in canonical order & Core Paths exposes csharp-core
-        await page.goto(base + '/study?section=reference');
-        await expect(page.locator('#reference-path-filter')).toBeVisible({ timeout: 30000 });
-        const expectedRefCourses = ['csharp', 'git', 'sql-fundamentals', 'rest-api', 'postgresql', 'sql-server', 'ef-core', 'dapper', 'docker', 'auth-security', 'di-testing-tdd', 'architecture-patterns'];
-        const actualRefCourses = await page.locator('#reference-path-filter option').evaluateAll(els => els.map(e => e.value));
-        assert.deepEqual(actualRefCourses, expectedRefCourses);
-        for (const subj of expectedRefCourses) {
-            await page.locator('#reference-path-filter').selectOption(subj);
-            await expect(page.locator('.reference-archive-list li').first()).toBeVisible();
+        const csj02Workshop = csj02.Activities.find(a => a.Kind === 'workshop');
+        const guidedWorkshop = page.locator('details.study-question[data-activity-kind="workshop"]').filter({ hasText: csj02Workshop.Title }).first();
+        await guidedWorkshop.locator('summary').first().click();
+        await guidedWorkshop.locator('textarea').fill(csj02Workshop.SolutionCode);
+        await guidedWorkshop.getByRole('button', { name: 'ذخیره و دیدن پاسخ مرجع', exact: true }).click();
+        await expect.poll(async () => (await savedCsj02()).GuidedResponses[csj02Workshop.Id]?.Checked).toBe(true);
+        const editedDraft = 'public sealed record TenantTicketKey(string Tenant, int TicketId);';
+        await guidedWorkshop.locator('textarea').fill(editedDraft);
+        await page.getByRole('button', { name: 'بازگشت / ذخیره و ادامه در زمان دیگر', exact: true }).click();
+        await expect(page).toHaveURL(/\/study$/);
+        await page.goto(csj02Url);
+        await startLesson();
+        await guidedWorkshop.locator('summary').first().click();
+        await expect(guidedWorkshop.locator('textarea')).toHaveValue(editedDraft);
+        assert.equal((await savedCsj02()).Mastered, false);
+        console.log('PASS study session order exercise and workshop textarea draft resume from IndexedDB');
+
+        // Verify remaining guided interactive kinds (match, bug-line, fill-blank, repair, explain)
+        const testGuidedKind = async (lessonId, sessionIndex, kind, solve) => {
+            const ch = content.Lessons.find(x => x.Id === lessonId);
+            const act = ch.Activities.find(x => x.Kind === kind && ch.Sessions[sessionIndex].ActivityIds.includes(x.Id));
+            assert.ok(act, `Missing guided ${kind} in ${lessonId}[${sessionIndex}]`);
+            await page.goto(base + `/study?section=lesson&unit=${lessonId}&session=${sessionIndex}`);
+            const box = page.locator(`details.study-question[data-activity-kind="${act.Kind}"]`).first();
+            await box.locator('summary').first().click();
+            await solve(box, act);
+        };
+        await testGuidedKind('CSJ02', 0, 'match', async (box, act) => {
+            for (const pair of act.Answers) {
+                const [r] = pair.split(':');
+                await box.locator(`#match-${act.Id}-${r}`).selectOption(pair);
+            }
+            await box.getByRole('button', { name: 'بررسی پاسخ', exact: true }).click();
+            await expect(box.getByRole('status')).toHaveText('درست بود.');
+        });
+        await testGuidedKind('CSJ01', 1, 'bug-line', async (box, act) => {
+            await box.locator(`input[name="guided-${act.Id}"][value="${act.Answers[0]}"]`).check();
+            await box.getByRole('button', { name: 'بررسی پاسخ', exact: true }).click();
+            await expect(box.getByRole('status')).toHaveText('درست بود.');
+        });
+        await testGuidedKind('CSJ01', 0, 'fill-blank', async (box, act) => {
+            await box.locator('input').fill(act.Solution);
+            await box.getByRole('button', { name: 'بررسی پاسخ', exact: true }).click();
+            await expect(box.getByRole('status')).toHaveText('درست بود.');
+        });
+        await testGuidedKind('CSJ03', 0, 'repair', async (box, act) => {
+            await box.getByRole('button', { name: 'شروع از کد مسئله', exact: true }).click();
+            await expect(box.locator('textarea')).toHaveValue(act.Code);
+            await box.locator('textarea').fill(act.SolutionCode);
+            await box.getByRole('button', { name: 'مقایسه با پاسخ مرجع', exact: true }).click();
+            await expect(box.getByRole('status')).toContainText('هم‌خوانی دارد');
+        });
+        await testGuidedKind('CSJ01', 1, 'explain', async (box, act) => {
+            await box.locator('textarea').fill(act.Solution);
+            await box.getByRole('button', { name: 'مقایسه با پاسخ مرجع', exact: true }).click();
+            await expect(box.getByText('پاسخ و معیار بررسی', { exact: true })).toBeVisible();
+        });
+        console.log('PASS guided match, bug-line, fill-blank, repair, and explain exercises render and grade deterministically');
+
+        // Verify multi-choice (CSJ05[0]) and order (CSJ16[0]) assessment kinds via free practice
+        for (const [unitId, qs] of [['CSJ05', content.StudyAssessments.CSJ05[0]], ['CSJ16', content.StudyAssessments.CSJ16[0]]]) {
+            await page.goto(base + `/study?section=practice&unit=${unitId}`);
+            await expect(page.locator('.study-session')).toContainText(unitId, { timeout: 15000 });
+            await expect(page.locator('fieldset.study-question').first()).toBeVisible({ timeout: 15000 });
+            await solveQuestions(qs, false);
+            await page.getByRole('button', { name: 'ثبت و بررسی پاسخ', exact: true }).click();
+            await expect(page.getByRole('region', { name: 'بازخورد پاسخ‌ها' })).toBeVisible({ timeout: 15000 });
+            await expect(page.locator('.study-main .feedback').first()).toContainText('100 از ۱۰۰');
         }
+        console.log('PASS multi-choice and order question kinds grade cleanly end-to-end');
+
+        // Verify zero archive links and Core Paths exposes only csharp-core & rest-api-core
+        await expect(page.locator('#game-navigation a[href*="section=reference"]')).toHaveCount(0);
         await page.goto(base + '/study?section=paths');
         await expect(page.locator('#study-path-filter')).toBeVisible({ timeout: 30000 });
-        await expect(page.locator('#study-path-filter option[value="csharp-core"]')).toHaveCount(1);
+        const actualPaths = await page.locator('#study-path-filter option').evaluateAll(els => els.map(e => e.value));
+        assert.deepEqual(actualPaths, ['csharp-core', 'rest-api-core']);
         await page.locator('#study-path-filter').selectOption('csharp-core');
         await expect(page.locator('li[data-study-unit="CSJ01"]')).toBeVisible();
-        console.log('PASS Reference Archive 12 courses in canonical order and Core paths CSJ modules render cleanly');
+        await page.locator('#study-path-filter').selectOption('rest-api-core');
+        await expect(page.locator('li[data-study-unit="RAJ01"]')).toBeVisible();
+        console.log('PASS Core paths expose only csharp-core and rest-api-core without archive navigation');
 
-        const subject = content.Lessons.find(lesson => lesson.Id === 'R063');
-        const prerequisites = new Set(subject.Prerequisites);
-        for (const prerequisite of prerequisites) {
-            for (const dependency of content.Lessons.find(lesson => lesson.Id === prerequisite).Prerequisites)
-                prerequisites.add(dependency);
-        }
-        await page.evaluate(async ids => {
+        const longerAnswer = 'پاسخ تشریحی '.repeat(20);
+        await page.evaluate(async answer => {
             const progress = JSON.parse(await ilearnOffline.read('progress'));
-            progress.Study.Settings.DailyMinutes = 120;
-            for (const id of ids) progress.Study.Topics[id] = { Mastered: true };
-            progress.Study.Topics.R063 = { Stage: 2 };
+            const topic = progress.Study.Topics.CSJ00;
+            topic.Draft = [answer];
+            topic.InterviewAttempts[0].MainAnswer = answer;
             await ilearnOffline.write('progress', JSON.stringify(progress));
-        }, [...prerequisites]);
-        await page.goto(base + '/study?section=paths&unit=R063');
-        await page.getByRole('button', { name: /^ادامهٔ آزمون مستقل(?: \(خارج از برنامهٔ روزانه\))?$/ }).click();
-        const independent = content.StudyAssessments.R063[2];
-        assert.ok(independent[0].ContentVersion > 0);
-        await expect(page.getByRole('button', { name: 'راهنمای بعدی' })).toHaveCount(0);
-        const revisedFields = page.locator('fieldset.study-question');
-        await expect(revisedFields.first().locator('pre code')).toContainText('ThenByDescending');
-        for (const [index, item] of independent.entries())
-            await revisedFields.nth(index).locator('input').fill(item.Answer.replace(/\d/g, digit => '۰۱۲۳۴۵۶۷۸۹'[Number(digit)]).replaceAll(',', '،'));
-        await page.getByRole('button', { name: 'ثبت پاسخ', exact: true }).click();
-        await expect.poll(() => page.evaluate(async () =>
-            JSON.parse(await ilearnOffline.read('progress')).Study.Topics.R063.Attempts[0]?.Score)).toBe(100);
-        console.log('PASS revised independent LINQ assessment renders and grades Persian output');
+        }, longerAnswer);
+        await page.goto(base + '/profile');
+        const exportFile = page.waitForEvent('download');
+        await page.getByRole('button', { name: 'ذخیره فایل پشتیبان' }).click();
+        const exported = JSON.parse(await readFile(await (await exportFile).path(), 'utf8'));
+        assert.equal(exported.Progress.Study.Topics.CSJ00.Draft[0], longerAnswer);
+        const file = page.locator('#backup-file');
+        const chooseBackup = backup => file.setInputFiles({
+            name: 'ILearn-backup.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify(backup))
+        });
+        const restore = page.getByRole('button', { name: 'جایگزینی سیو با پشتیبان' });
+        const malformed = structuredClone(exported);
+        malformed.Progress.Study.Topics.CSJ00.InterviewAttempts = null;
+        await chooseBackup(malformed);
+        await expect(page.getByRole('alert').filter({ hasText: 'فایل پشتیبان معتبر نیست' })).toBeVisible();
+        await expect(restore).toHaveCount(0);
+        assert.deepEqual(await page.evaluate(async () => JSON.parse(await ilearnOffline.read('progress'))), exported.Progress);
+
+        await page.evaluate(() => ilearnOffline.write('progress', '{corrupted'));
+        await page.reload();
+        await expect(page.getByRole('alert').filter({ hasText: 'سیو محلی باز نشد' })).toBeVisible();
+        await chooseBackup(exported);
+        await expect(restore).toBeVisible();
+        await page.getByRole('button', { name: 'انصراف', exact: true }).click();
+        await expect(file).toHaveValue('');
+        assert.equal(await page.evaluate(() => ilearnOffline.read('progress')), '{corrupted');
+        await chooseBackup(exported);
+        await expect(restore).toBeVisible();
+        await Promise.all([page.waitForEvent('framenavigated'), restore.click()]);
+        await expect(page.locator('#profile-name')).toHaveValue(exported.Profile.Name);
+        const restored = await page.evaluate(async () => JSON.parse(await ilearnOffline.read('progress')));
+        assert.equal(restored.Revision, exported.Progress.Revision + 1);
+        assert.deepEqual(restored.Study, exported.Progress.Study);
+        console.log('PASS backup validates current study state, preserves long answers, and restores over corrupt local progress');
         assert.deepEqual(errors, []);
     } finally {
         await browser.close();

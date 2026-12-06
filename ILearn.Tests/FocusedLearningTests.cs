@@ -17,9 +17,7 @@ public class FocusedLearningTests
     {
         var content = Content();
         var reviewer = Create(new RejectNetwork());
-        var activities = content.Lessons.SelectMany(l => l.Activities).Where(a => a.IsAi)
-            .Concat(content.Interviews.SelectMany(s => s.Questions).Select(q => q.Activity))
-            .Concat(content.CodeExercises.Select(e => e.Activity)).Distinct();
+        var activities = content.Lessons.SelectMany(l => l.Activities).Where(a => a.IsAi).Distinct();
         foreach (var activity in activities)
         {
             Assert.Contains(activity.AnswerFormat, new[] { "code", "text" });
@@ -33,7 +31,6 @@ public class FocusedLearningTests
             var result = await reviewer.Get(activity, "\r\n" + draft.Replace("\n", "\r\n") + "\r\n", default);
             Assert.Equal(100, result.score);
             Assert.True(result.ReferenceMatch, activity.Id);
-            Assert.Equal("تطبیق پاسخ مرجع", result.Source);
         }
     }
 
@@ -76,7 +73,7 @@ public class FocusedLearningTests
     [Fact]
     public async Task PartialOrDifferentReferenceStillGoesToTheReviewer()
     {
-        var activity = Content().Lessons.Single(l => l.Id == "R001").Activities.Single(a => a.Id == "workshop");
+        var activity = Content().Lessons.Single(l => l.Id == "CSJ00").Activities.Single(a => a.Id == "workshop");
         var handler = new Capture();
         await Create(handler).Get(activity, "Console.WriteLine(9);", default);
         Assert.Equal(1, handler.Calls);

@@ -7,7 +7,7 @@ public class AccountNavigationTests
     [InlineData(null, "/study")]
     [InlineData("/study", "/study")]
     [InlineData("/profile", "/profile")]
-    [InlineData("/lobby?lesson=S08&activity=3", "/lobby?lesson=S08&activity=3")]
+    [InlineData("/lobby?lesson=S08&activity=3", "/study")]
     [InlineData("/code-room?subject=redis&template=predict", "/study")]
     [InlineData("/interview", "/study")]
     [InlineData("/interview?subject=csharp&question=C017", "/study")]

@@ -53,10 +53,10 @@
             if (error is null) { <p role="status">برنامه در حال بارگذاری است…</p> }
             else { <button disabled="@busy" @onclick="Load">تلاش دوباره</button> }
         }
-        else if (view == "settings" || (Data.Settings is null && view is not ("paths" or "reference" or "lesson" or "free" or "calendar" or "progress" or "placement")))
+        else if (view == "settings" || (Data.Settings is null && view is not ("paths" or "lesson" or "free" or "calendar" or "progress" or "placement")))
         {
             <StudySettingsForm Saved="Data.Settings" Progress="Data" Planner="Planner"
-                               Paths="PathOptions" CorePaths="CorePathOptions"
+                               Paths="PathOptions"
                                PathLimit="Planner.PathLimit" Busy="busy" OnSave="SaveSettings" />
         }
         else if (view == "placement")
@@ -69,8 +69,7 @@
                                      Busy="busy"
                                      OnSubmit="selected => SubmitCoursePlacement(placementCourse, selected)"
                                      OnSkipAsBeginner="() => SkipCoursePlacementAsBeginner(placementCourse)"
-                                     OnContinueStudy='() => Show("today")'
-                                     OnBrowseReference='() => Show("reference")' />
+                                     OnContinueStudy='() => Show("today")' />
             }
             else
             {
@@ -80,12 +79,6 @@
                     <button type="button" class="primary" @onclick='() => Show("today")'>بازگشت به برنامهٔ امروز</button>
                 </section>
             }
-        }
-        else if (view == "reference")
-        {
-            <ReferenceArchiveView Data="Data" Planner="Planner" ReferencePathOptions="ReferencePathOptions"
-                                  Today="today" Busy="busy"
-                                  OnOpenFree="@(args => OpenFree(args.Topic, args.Mode))" />
         }
         else if (view == "mock")
         {
@@ -103,12 +96,12 @@
         }
         else if (view == "calendar")
         {
-            <StudyCalendar Data="Data" Planner="Planner" Catalog="CoreCatalog" Today="today" Busy="busy"
+            <StudyCalendar Data="Data" Planner="Planner" Catalog="Planner.Catalog" Today="today" Busy="busy"
                            Summary="ProgressSummary"
                            @bind-WeekOffset="calendarOffset" @bind-MonthOffset="calendarMonthOffset"
                            @bind-WeeklyView="calendarWeeklyView" @bind-SelectedDate="calendarSelectedDate"
                            @bind-TodayMinutes="todayDraft"
-                           EmergencyActive="@StudyPlanner.IsEmergencyActive(Data, today)"
+                           EmergencyActive="@StudyScheduleSettings.IsEmergencyActive(Data, today)"
                            EmergencyMinutes="@emergencyMinutesDraft"
                            OnToggleEmergency="ToggleEmergency"
                            OnSaveOverride="SaveOverride" OnSettings='() => Show("settings")'
@@ -118,9 +111,9 @@
         {
             var position = preview.GetSessionPosition(int.TryParse(PreviewSession, out var resumeIndex) ? resumeIndex : 0);
             <StudyChapterPreview Lesson="preview" Position="position" Topic="FeaturedTopic" Data="Data"
-                                 Planner="Planner" Sessions="Sessions" Today="today" PlayerId="@(player?.Id ?? Guid.Empty)"
+                                 Planner="Planner" Today="today" PlayerId="@(player?.Id ?? Guid.Empty)"
                                  Busy="busy"
-                                 OnStartOfficial="@(args => Start(args.Topic, new StudyStartOptions(args.Placement, AllowOutsideActivePaths: args.OutsidePaths, LessonPosition: args.LessonPosition)))"
+                                 OnStartOfficial="@(args => Start(args.Topic, new StudyStartOptions(AllowOutsideActivePaths: args.OutsidePaths, LessonPosition: args.LessonPosition)))"
                                  OnOpenFree="@(args => OpenFree(args.Topic, args.Mode))"
                                  OnSetMode="args => SetTopicStudyMode(args.Topic, args.Mode)"
                                  OnToggleChecklist="args => ToggleProjectChecklist(args.Topic, args.Index)"
@@ -138,11 +131,11 @@
         }
         else if (view == "paths")
         {
-            <StudyPathsView FeaturedTopic="FeaturedTopic" Data="Data" Planner="Planner" Sessions="Sessions"
-                            PathOptions="PrimaryPathOptions"
+            <StudyPathsView FeaturedTopic="FeaturedTopic" Data="Data" Planner="Planner"
+                            PathOptions="PathOptions"
                             @bind-BrowsePath="browsePath" @bind-BrowsePhase="browsePhase" @bind-TopicSearch="topicSearch"
                             Today="today" Busy="busy"
-                            OnStart="@(args => Start(args.Topic, new StudyStartOptions(args.Placement, AllowOutsideActivePaths: args.OutsidePaths)))"
+                            OnStart="@(args => Start(args.Topic, new StudyStartOptions(AllowOutsideActivePaths: args.OutsidePaths)))"
                             OnJumpToSimulator="JumpToSimulator"
                             OnStartCoursePlacement="OpenPlacementForCourse"
                             OnSkipCoursePlacement="SkipCoursePlacementAsBeginner"
@@ -150,7 +143,7 @@
         }
         else if (view == "progress")
         {
-            <StudyProgressView Data="Data" Planner="Planner" ActiveCatalog="CoreCatalog" Today="today" Busy="busy" Summary="ProgressSummary"
+            <StudyProgressView Data="Data" Planner="Planner" ActiveCatalog="Planner.Catalog" Today="today" Busy="busy" Summary="ProgressSummary"
                                OnAppeal="@(args => Appeal(args.Topic, args.Index, args.Reason))"
                                OnStartOfficial="StartFromReviewOrProgress"
                                OnOpenFree="@(args => OpenFree(args.Topic, args.Mode))" />
@@ -159,8 +152,8 @@
         {
             <StudySessionView Topic="topic" Current="current" Planner="Planner" Questions="Questions" Answers="answers"
                               PlayerId="player!.Id" Today="today" Coach="@coach" Busy="busy" AskingCoach="askingCoach" ShouldFocus="@focusSession"
-                              IsEmergency="@StudyPlanner.IsEmergencyActive(Data, today)"
-                              BudgetMinutes="@StudyPlanner.Budget(Data, today)"
+                              IsEmergency="@StudyScheduleSettings.IsEmergencyActive(Data, today)"
+                              BudgetMinutes="@StudyScheduleSettings.Budget(Data, today)"
                               FocusHandled="() => focusSession = false" SaveGuided="SaveGuidedResponse"
                               ChangeGuided="ChangeGuidedResponse" OnHint="Hint" OnAskCoach="AskCoach"
                               OnSubmit="Submit" OnReturnToday='() => Show("today")'
@@ -175,11 +168,11 @@
             var dailyPlan = DailyPlan;
             var projected = ProjectedPlan;
             var diagnosis = Diagnosis;
-            var emergencyActive = StudyPlanner.IsEmergencyActive(Data, today);
+            var emergencyActive = StudyScheduleSettings.IsEmergencyActive(Data, today);
             var loggedSeconds = StudyTracker.DayStatus(Data, Planner, today, today, DateTimeOffset.UtcNow).LoggedSeconds;
             <StudyToday Plan="plan" DailyPlan="dailyPlan" ProjectedPlan="projected" Diagnosis="diagnosis" Planner="Planner" Today="today"
                         Progress="Data" Summary="ProgressSummary" PathChapters="@ChaptersNear(plan.FirstOrDefault()?.Topic)"
-                        DateLabel="@FullDateLabel(today)" Budget="@StudyPlanner.Budget(Data, today)"
+                        DateLabel="@FullDateLabel(today)" Budget="@StudyScheduleSettings.Budget(Data, today)"
                         RemainingMinutes="@RemainingMinutes" LoggedSeconds="@loggedSeconds" Goal="@Data.Settings!.Goal" Busy="@busy"
                         EmergencyActive="@emergencyActive" EmergencyMinutes="@emergencyMinutesDraft"
                         PendingPlacementCourse="PendingPlacementCourse"

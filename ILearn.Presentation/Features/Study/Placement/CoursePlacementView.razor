@@ -1,0 +1,215 @@
+@inject IAcademyCatalog Content
+
+@{
+    var questions = Course.PlacementQuestions ?? [];
+}
+
+<section class="work placement-card" aria-labelledby="course-placement-title">
+    <div class="study-day-heading">
+        <div>
+            <p class="muted">ارزیابی آغاز دوره · مسیر سریع بازار کار</p>
+            <h2 id="course-placement-title">تعیین سطح پیش از شروع: <LearningText Text="@Course.DisplayTitle" Inline="true" /></h2>
+        </div>
+        <bdi class="study-lesson-id">@questions.Length سؤال</bdi>
+    </div>
+
+    <p>
+        اگر امتیازت کمتر از <strong>۷۰٪</strong> باشد، از فصل <strong>شروع از صفر</strong> وارد دوره می‌شوی. با امتیاز ۷۰٪ یا بیشتر، فصل‌های آشنا را در حالت <strong>مرور سریع</strong> دنبال می‌کنی.
+    </p>
+
+    @if (ExistingResult is { } result && !retakeMode)
+    {
+        <div class="placement-result-box" role="status">
+            <div class="study-day-heading">
+                @if (result.SkippedAsBeginner)
+                {
+                    <h3>مسیر شروع از ابتدا (تازه‌کار) انتخاب شد</h3>
+                    <span class="exercise-status-badge">فصل شروع از صفر فعال شد</span>
+                }
+                else
+                {
+                    <h3>نتیجهٔ تعیین سطح ثبت‌شده: @PersianDates.ToPersianDigits(result.Score)٪ (@PersianDates.ToPersianDigits(result.CorrectCount) از @PersianDates.ToPersianDigits(result.TotalCount) پاسخ درست@(result.UnknownCount > 0 ? $" · {PersianDates.ToPersianDigits(result.UnknownCount)} «نمی‌دانم»" : ""))</h3>
+                    <span class="exercise-status-badge @(result.NeedsFoundationPrimer ? null : "is-done")">
+                        @(result.NeedsFoundationPrimer ? "فصل شروع از صفر فعال شد" : "آمادهٔ مباحث مصاحبه‌ای ✓")
+                    </span>
+                }
+            </div>
+            @if (result.SkippedAsBeginner)
+            {
+                <p>با فصل <strong>شروع از صفر</strong> وارد آموزش گام‌به‌گام می‌شوی. هر وقت خواستی می‌توانی از همین صفحه آزمون تعیین سطح را انجام بدهی.</p>
+            }
+            else if (result.NeedsFoundationPrimer)
+            {
+                <p>در فصل <strong>شروع از صفر</strong> اولین برنامه را می‌نویسی و پیش از اولین مصاحبه تمرین می‌کنی.</p>
+            }
+            else
+            {
+                <p>پایهٔ خوبی در این فناوری داری؛ جلسهٔ مقدمات به‌صورت خودکار رد شد تا وقتت صرف عمق مباحث مصاحبه شود.</p>
+            }
+            @if (!result.SkippedAsBeginner && result.RecommendedNewTopics.Length > 0)
+            {
+                <p class="muted"><strong>موضوعات پیشنهادی برای یادگیری کامل (جدید):</strong> @string.Join("، ", result.RecommendedNewTopics)</p>
+            }
+            @if (!result.SkippedAsBeginner && result.RecommendedReviewTopics.Length > 0)
+            {
+                <p class="muted"><strong>موضوعات پیشنهادی روی حالت مرور سریع:</strong> @string.Join("، ", result.RecommendedReviewTopics)</p>
+            }
+            <div class="toolbar">
+                @if (OnContinueStudy.HasDelegate)
+                {
+                    <button type="button" class="primary" disabled="@Busy" @onclick="OnContinueStudy">ادامه به برنامهٔ امروز و اولین درس</button>
+                }
+                <button type="button" disabled="@Busy" @onclick="StartRetake">@(result.SkippedAsBeginner ? "انجام آزمون تعیین سطح" : "تعیین سطح مجدد")</button>
+            </div>
+        </div>
+    }
+    else if (questions.Length > 0)
+    {
+        @if (OnSkipAsBeginner.HasDelegate)
+        {
+            <div class="placement-beginner-box" role="region" aria-label="شروع مستقیم بدون آزمون برای تازه‌کارها">
+                <div>
+                    <strong>با این مبحث آشنا نیستی یا می‌خواهی از پایه شروع کنی؟</strong>
+                    <p class="muted">اگر هنوز با مباحث @Course.Title کار نکرده‌ای، مستقیم از فصل شروع از پایه آغاز کن.</p>
+                </div>
+                <div class="toolbar">
+                    <button type="button" disabled="@Busy" @onclick="OnSkipAsBeginner">تازه‌کارم · شروع مستقیم از ابتدا (بدون آزمون)</button>
+                </div>
+            </div>
+        }
+
+        <div class="placement-questions">
+            @for (var i = 0; i < questions.Length; i++)
+            {
+                var qIndex = i;
+                var q = questions[qIndex];
+                <fieldset class="study-question placement-question" disabled="@Busy">
+                    <legend><span class="exercise-kind-badge"><LearningText Text="@q.Skill" Inline="true" RichMarkdown="true" /></span> · سؤال @PersianDates.ToPersianDigits(qIndex + 1) از @PersianDates.ToPersianDigits(questions.Length)</legend>
+                    <LearningText Text="@q.Prompt" RichMarkdown="true" />
+                    @if (!string.IsNullOrWhiteSpace(q.Code))
+                    {
+                        <pre dir="ltr" tabindex="0"><code>@q.Code</code></pre>
+                    }
+                    <div class="study-choices" role="radiogroup" aria-label="@($"سؤال {qIndex + 1}")">
+                        @foreach (var optionIndex in ActivityEvaluation.OrderSeed(q.Options.Length, PlayerId, $"{Course.Id}-pq-{qIndex}"))
+                        {
+                            var chosen = selected[qIndex] == optionIndex;
+                            <label class="study-choice">
+                                <input type="radio"
+                                       name="@($"placement-q-{Course.Id}-{qIndex}")"
+                                       value="@optionIndex"
+                                       checked="@chosen"
+                                       @onchange="() => SelectAnswer(qIndex, optionIndex)" />
+                                <span><LearningText Text="@q.Options[optionIndex]" Inline="true" RichMarkdown="true" /></span>
+                            </label>
+                        }
+                        <label class="study-choice is-unknown">
+                            <input type="radio"
+                                   name="@($"placement-q-{Course.Id}-{qIndex}")"
+                                   value="@CoursePlacementService.UnknownPlacementAnswer"
+                                   checked="@(selected[qIndex] == CoursePlacementService.UnknownPlacementAnswer)"
+                                   @onchange="() => SelectAnswer(qIndex, CoursePlacementService.UnknownPlacementAnswer)" />
+                            <span>نمی‌دانم / هنوز با این مبحث کار نکرده‌ام</span>
+                        </label>
+                    </div>
+                </fieldset>
+            }
+        </div>
+
+        @if (pendingUnansweredConfirm && UnansweredCount > 0)
+        {
+            var firstMissing = FirstMissingIndex;
+            <div class="placement-unanswered-confirm feedback error" role="alert">
+                <p>
+                    <strong>@PersianDates.ToPersianDigits(UnansweredCount) سؤال</strong> (از جمله سؤال @PersianDates.ToPersianDigits(firstMissing + 1)) هنوز بدون پاسخ مانده است.
+                    اگر این مباحث را بلد نیستی می‌توانی بی‌پاسخ‌ها را یکجا «نمی‌دانم» ثبت کنی تا آموزش کامل برایت باز شود، یا برگردی و انتخاب کنی.
+                </p>
+                <div class="toolbar">
+                    <button type="button" class="primary" disabled="@Busy" @onclick="ConfirmUnknownForUnanswered">بله، بی‌پاسخ‌ها را «نمی‌دانم» ثبت کن</button>
+                    <button type="button" disabled="@Busy" @onclick="() => pendingUnansweredConfirm = false">برمی‌گردم پاسخ می‌دهم</button>
+                </div>
+            </div>
+        }
+
+        <p class="muted" role="status">
+            وضعیت پاسخ‌گویی: @PersianDates.ToPersianDigits(AnsweredCount) از @PersianDates.ToPersianDigits(questions.Length) سؤال مشخص شده است@(UnansweredCount > 0 ? $" ({PersianDates.ToPersianDigits(UnansweredCount)} بی‌پاسخ)" : " ✓").
+        </p>
+
+        <div class="toolbar">
+            <button type="button" class="primary" disabled="@Busy" @onclick="SubmitAnswers">ثبت تعیین سطح و چیدمان مسیر</button>
+            @if (ExistingResult is not null)
+            {
+                <button type="button" disabled="@Busy" @onclick="() => { retakeMode = false; pendingUnansweredConfirm = false; }">انصراف</button>
+            }
+        </div>
+    }
+    else
+    {
+        <p class="muted">برای این دوره آزمون تعیین سطح تعریف نشده است.</p>
+    }
+</section>
+
+@code {
+    [Parameter, EditorRequired] public Course Course { get; set; } = null!;
+    [Parameter] public CoursePlacementResult? ExistingResult { get; set; }
+    [Parameter] public Guid PlayerId { get; set; }
+    [Parameter] public bool Busy { get; set; }
+    [Parameter] public EventCallback<int[]> OnSubmit { get; set; }
+    [Parameter] public EventCallback OnSkipAsBeginner { get; set; }
+    [Parameter] public EventCallback OnContinueStudy { get; set; }
+
+    string? lastCourseId;
+    int?[] selected = [];
+    bool retakeMode;
+    bool pendingUnansweredConfirm;
+
+    int AnsweredCount => selected.Count(ans => ans is not null);
+    int UnansweredCount => selected.Count(ans => ans is null);
+    int FirstMissingIndex => Array.FindIndex(selected, ans => ans is null);
+
+    protected override void OnParametersSet()
+    {
+        var count = Course.PlacementQuestions?.Length ?? 0;
+        if (lastCourseId != Course.Id || selected.Length != count)
+        {
+            lastCourseId = Course.Id;
+            selected = new int?[count];
+            pendingUnansweredConfirm = false;
+            retakeMode = ExistingResult is null;
+        }
+    }
+
+    void SelectAnswer(int qIndex, int optionValue)
+    {
+        if (qIndex < 0 || qIndex >= selected.Length) return;
+        selected[qIndex] = optionValue;
+        pendingUnansweredConfirm = false;
+    }
+
+    void StartRetake()
+    {
+        selected = new int?[Course.PlacementQuestions?.Length ?? 0];
+        pendingUnansweredConfirm = false;
+        retakeMode = true;
+    }
+
+    async Task SubmitAnswers()
+    {
+        if (FirstMissingIndex >= 0)
+        {
+            pendingUnansweredConfirm = true;
+            return;
+        }
+        await OnSubmit.InvokeAsync(selected.Select(ans => ans ?? CoursePlacementService.UnknownPlacementAnswer).ToArray());
+        pendingUnansweredConfirm = false;
+        retakeMode = false;
+    }
+
+    async Task ConfirmUnknownForUnanswered()
+    {
+        var normalized = selected.Select(ans => ans ?? CoursePlacementService.UnknownPlacementAnswer).ToArray();
+        await OnSubmit.InvokeAsync(normalized);
+        pendingUnansweredConfirm = false;
+        retakeMode = false;
+    }
+}

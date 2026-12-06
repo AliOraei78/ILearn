@@ -1,0 +1,93 @@
+@if (HasOlder)
+{
+    <button class="tutor-older" type="button" disabled="@LoadingTurns" @onclick="OnLoadOlder">
+        @(LoadingTurns ? "در حال بارگذاری…" : "پیام‌های قبلی")
+    </button>
+}
+@if (((LoadingThreads && !ThreadsLoaded) || (LoadingTurns && Turns.Count == 0)) && !Sending && !Expired)
+{
+    <div class="tutor-loading" role="status" aria-live="polite">
+        <span class="tutor-typing-dots" aria-hidden="true"><span></span><span></span><span></span></span>
+        <span>در حال بارگذاری گفت‌وگو…</span>
+    </div>
+}
+@if (TurnsLoaded && Turns.Count == 0 && PendingQuestion is null && !Expired && !Sending && !LoadingTurns && !LoadingThreads)
+{
+    <div class="tutor-welcome">
+        <p class="tutor-empty">سؤال برنامه‌نویسی‌ات را بپرس یا برای این مرحله سرنخ بگیر.</p>
+        <p class="muted tutor-empty">با ارسال سؤال، موضوع همین مرحله و پیام‌های همین گفت‌وگو برای سرویس هوش مصنوعی تنظیم‌شده فرستاده می‌شوند.</p>
+        <div class="tutor-starters" role="group" aria-label="پیشنهادهای شروع سریع">
+            @foreach (var starter in QuickStarters)
+            {
+                <button type="button" class="tutor-starter-btn"
+                        disabled="@(LoadingTurns || LoadingThreads)"
+                        @onclick="() => OnUseStarter.InvokeAsync(starter)">@starter</button>
+            }
+        </div>
+    </div>
+}
+@foreach (var turn in Turns)
+{
+    <article class="tutor-turn" @key="turn.Id" id="@($"tutor-turn-{turn.Id}")">
+        <div class="tutor-question">
+            <div class="tutor-bubble-head">
+                <small class="muted">تو · <LearningText Text="@turn.Topic" Inline="true" /><bdi dir="ltr">@FormatTime(turn.CreatedAt)</bdi></small>
+            </div>
+            <p dir="auto">@turn.Question</p>
+        </div>
+        <div class="tutor-reply">
+            <div class="tutor-bubble-head">
+                <small class="muted">مربی<bdi dir="ltr">@FormatTime(turn.CreatedAt)</bdi></small>
+                <button type="button" class="tutor-copy-btn"
+                        aria-label="@(CopiedTurnId == turn.Id ? "پاسخ کپی شد" : "کپی متن پاسخ مربی")"
+                        @onclick="() => OnCopyReply.InvokeAsync((turn.Id, turn.Answer))">
+                    <PixelIcon Kind="@(CopiedTurnId == turn.Id ? "check" : "copy")" />
+                    <span>@(CopiedTurnId == turn.Id ? "کپی شد" : "کپی")</span>
+                </button>
+            </div>
+            <LearningText Text="@turn.Answer" RichMarkdown="true" CopyCode="CopyCodeBlock" />
+        </div>
+    </article>
+}
+@if (Sending && PendingQuestion is not null)
+{
+    <article class="tutor-turn tutor-turn-pending">
+        <div class="tutor-question">
+            <div class="tutor-bubble-head">
+                <small class="muted">تو · <LearningText Text="@(PendingTopic ?? ContextTopic)" Inline="true" /><bdi dir="ltr">@FormatTime(PendingCreatedAt)</bdi></small>
+            </div>
+            <p dir="auto">@PendingQuestion</p>
+        </div>
+        <div class="tutor-reply tutor-reply-pending">
+            <div class="tutor-bubble-head">
+                <small class="muted">مربی</small>
+            </div>
+            <div class="tutor-typing" role="status" aria-live="polite">
+                <span class="tutor-typing-dots" aria-hidden="true"><span></span><span></span><span></span></span>
+                <span>مربی در حال نوشتن پاسخ…</span>
+            </div>
+        </div>
+    </article>
+}
+
+@code {
+    [Parameter] public bool HasOlder { get; set; }
+    [Parameter] public bool LoadingTurns { get; set; }
+    [Parameter] public bool LoadingThreads { get; set; }
+    [Parameter] public bool ThreadsLoaded { get; set; }
+    [Parameter] public bool TurnsLoaded { get; set; }
+    [Parameter] public bool Sending { get; set; }
+    [Parameter] public bool Expired { get; set; }
+    [Parameter, EditorRequired] public IReadOnlyList<TutorTurn> Turns { get; set; } = [];
+    [Parameter, EditorRequired] public IReadOnlyList<string> QuickStarters { get; set; } = [];
+    [Parameter] public string? PendingQuestion { get; set; }
+    [Parameter] public string? PendingTopic { get; set; }
+    [Parameter] public string ContextTopic { get; set; } = "";
+    [Parameter] public DateTimeOffset PendingCreatedAt { get; set; }
+    [Parameter] public long? CopiedTurnId { get; set; }
+    [Parameter, EditorRequired] public Func<DateTimeOffset, string> FormatTime { get; set; } = static _ => "";
+    [Parameter] public Func<string, Task<bool>>? CopyCodeBlock { get; set; }
+    [Parameter] public EventCallback OnLoadOlder { get; set; }
+    [Parameter] public EventCallback<string> OnUseStarter { get; set; }
+    [Parameter] public EventCallback<(long TurnId, string Answer)> OnCopyReply { get; set; }
+}

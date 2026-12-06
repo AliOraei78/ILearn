@@ -2,14 +2,9 @@ using Npgsql;
 
 namespace ILearn.Infrastructure.Curriculum;
 
-static class CurriculumSchema
+public static class CurriculumSchema
 {
-    public static readonly string[] AllEntityTables =
-    [
-        .. AcademySchema.TableNames,
-        .. CodeRoomSchema.TableNames,
-        .. InterviewSchema.TableNames
-    ];
+    public static IReadOnlyList<string> AllEntityTables => AcademySchema.TableNames;
 
     public static async Task Initialize(NpgsqlDataSource source, CancellationToken cancellationToken)
     {
@@ -18,8 +13,6 @@ static class CurriculumSchema
 
         await using (var lockCmd = new NpgsqlCommand("SELECT pg_advisory_xact_lock(hashtextextended('ILearn.CurriculumSchema', 0))", connection, transaction))
             await lockCmd.ExecuteNonQueryAsync(cancellationToken);
-
-        await CurriculumMigration.MigrateIfLegacyAsync(connection, transaction, cancellationToken);
 
         await using (var command = new NpgsqlCommand(BuildDefinitionSql(), connection, transaction))
             await command.ExecuteNonQueryAsync(cancellationToken);
@@ -34,16 +27,13 @@ static class CurriculumSchema
             CREATE TABLE IF NOT EXISTS curriculum_revision (
                 singleton boolean PRIMARY KEY CHECK (singleton),
                 revision bigint NOT NULL DEFAULT 0,
-                schema_version integer NOT NULL DEFAULT 2
+                schema_version integer NOT NULL DEFAULT 3
             );
-            ALTER TABLE curriculum_revision ADD COLUMN IF NOT EXISTS schema_version integer NOT NULL DEFAULT 2;
-            INSERT INTO curriculum_revision(singleton, schema_version) VALUES (true, 2) ON CONFLICT DO NOTHING;
+            ALTER TABLE curriculum_revision ADD COLUMN IF NOT EXISTS schema_version integer NOT NULL DEFAULT 3;
+            INSERT INTO curriculum_revision(singleton, schema_version) VALUES (true, 3) ON CONFLICT DO NOTHING;
 
             {AcademySchema.CoreTablesSql}
-            {CodeRoomSchema.DefinitionTablesSql}
             {AcademySchema.ActivityAndAssessmentTablesSql}
-            {CodeRoomSchema.ExerciseTablesSql}
-            {InterviewSchema.TablesSql}
 
             CREATE OR REPLACE FUNCTION bump_curriculum_revision() RETURNS trigger LANGUAGE plpgsql AS $$
             BEGIN

@@ -1,6 +1,6 @@
 namespace ILearn.Domain.Progress;
 
-public enum StudyStage { Lesson, Practice, Assessment, Recovery, Review, Placement }
+public enum StudyStage { Lesson, Practice, Assessment, Recovery, Review }
 public enum StudyFeeling { Easy, Good, Hard, Exhausted }
 public enum TopicStudyMode { New, Review }
 

@@ -52,18 +52,7 @@
             <AiSettingsPanel />
             <h2>کاراکترت رو انتخاب کن</h2>
             <p role="status">@status</p>
-            <div class="avatar-grid">
-                @for (int i = 1; i <= 48; i++)
-                {
-                    var id = $"avatar-{i:00}";
-                    <button disabled="@sessionExpired"
-                            aria-label="@($"کاراکتر {i}")"
-                            aria-pressed="@(player.Avatar == id ? "true" : "false")"
-                            @onclick="() => Choose(id)">
-                        <Avatar Id="@id" />
-                    </button>
-                }
-            </div>
+            <AvatarPicker SelectedAvatar="@player.Avatar" Disabled="@sessionExpired" OnSelect="Choose" />
         }
     </main>
     <footer>انتخاب کاراکتر روی پیشرفتت اثری نداره.</footer>

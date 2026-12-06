@@ -8,15 +8,14 @@ static class AcademyWriter
 {
     public static void AppendCore(NpgsqlBatch batch, CurriculumSnapshot content)
     {
-        AddRows(batch, "curriculum_courses", "id, sort_order, title, display_title, summary, track",
+        AddRows(batch, "curriculum_courses", "id, sort_order, title, display_title, summary",
             content.Courses.Select((course, index) => new
             {
                 id = course.Id,
                 sort_order = index,
                 title = course.Title,
                 display_title = course.DisplayTitle,
-                summary = course.Summary,
-                track = course.Track
+                summary = course.Summary
             }));
 
         AddRows(batch, "curriculum_course_placements",
@@ -85,7 +84,7 @@ static class AcademyWriter
     {
         AddRows(batch, "curriculum_activities",
             "chapter_id, id, sort_order, content_version, kind, title, prompt, code, answer_format, " +
-            "options, option_hints, rows, answers, accepted_answers, rubric_criteria, code_room_template, " +
+            "options, option_hints, rows, answers, accepted_answers, rubric_criteria, " +
             "placeholder, explanation, hint, solution, solution_code, multiple",
             content.Lessons.SelectMany(chapter => chapter.Activities.Select((activity, index) => new
             {
@@ -104,7 +103,6 @@ static class AcademyWriter
                 answers = activity.Answers,
                 accepted_answers = activity.AcceptedAnswers,
                 rubric_criteria = activity.RubricCriteria,
-                code_room_template = activity.CodeRoomTemplate,
                 placeholder = activity.Placeholder,
                 explanation = activity.Explanation,
                 hint = activity.Hint,
@@ -155,9 +153,6 @@ static class AcademyWriter
                     option_hints = question.OptionHints,
                     placeholder = question.Placeholder
                 }))));
-
-        AddRows(batch, "curriculum_retired_xp", "activity_key, xp",
-            content.RetiredActivityXp.Select(entry => new { activity_key = entry.Key, xp = entry.Value }));
 
         AddRows(batch, "curriculum_chapter_job_ready",
             "chapter_id, is_foundation_primer, problem_solved, when_not_to_use, essential_prereqs_note, " +

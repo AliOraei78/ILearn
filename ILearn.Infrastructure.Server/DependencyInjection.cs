@@ -35,6 +35,7 @@ public static class DependencyInjection
         services.AddScoped<ITutorChatStore, TutorChatStore>();
         services.AddScoped<ServerAiSettingsStore>();
         services.AddScoped<IAiSettingsStore>(sp => sp.GetRequiredService<ServerAiSettingsStore>());
+        services.AddScoped<IAiProfileResolver>(sp => sp.GetRequiredService<ServerAiSettingsStore>());
         return services;
     }
 
@@ -43,10 +44,7 @@ public static class DependencyInjection
         services.AddSingleton<PostgresCurriculum>();
         services.AddSingleton<CurriculumRuntime>();
         services.AddHostedService(p => p.GetRequiredService<CurriculumRuntime>());
-        services.AddScoped<ICurriculum>(p => p.GetRequiredService<CurriculumRuntime>().Content);
-        services.AddScoped<IAcademyCatalog>(p => p.GetRequiredService<ICurriculum>());
-        services.AddScoped<ICodeRoomCatalog>(p => p.GetRequiredService<ICurriculum>());
-        services.AddScoped<IInterviewCatalog>(p => p.GetRequiredService<ICurriculum>());
+        services.AddScoped<IAcademyCatalog>(p => p.GetRequiredService<CurriculumRuntime>().Content);
         return services;
     }
 }

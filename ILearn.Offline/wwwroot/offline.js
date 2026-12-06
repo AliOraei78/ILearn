@@ -102,20 +102,6 @@ window.ilearnOffline = (() => {
     const showCurriculumError = () => {
         document.getElementById('curriculum-status').textContent = 'محتوای آموزشی باز نشد. بستهٔ آفلاین یا فضای ذخیرهٔ دستگاه را بررسی کن.';
     };
-    const readChat = (before, count) => transaction('readonly', (store, done) => {
-        const turns = [];
-        const request = store.openCursor(before === null ? null : IDBKeyRange.upperBound(before, true), 'prev');
-        request.onsuccess = () => {
-            const cursor = request.result;
-            if (!cursor || turns.length === count) return done(turns);
-            turns.push(cursor.value);
-            cursor.continue();
-        };
-    }, 'tutorChat');
-    const appendChat = (topic, question, answer) => transaction('readwrite', (store, done) => {
-        const request = store.add({ topic, question, answer });
-        request.onsuccess = () => done(request.result);
-    }, 'tutorChat');
     const listChatThreads = limit => transaction('readonly', (store, done) => {
         const request = store.getAll();
         request.onsuccess = () => {
@@ -201,7 +187,7 @@ window.ilearnOffline = (() => {
         progress.onsuccess = () => done(JSON.stringify({
             Format: 'ILearn.Offline', Version: 1,
             Profile: profile.result ? JSON.parse(profile.result) : { Id: '11111111-1111-4111-8111-111111111111', Name: 'بازیکن', Avatar: 'avatar-01', Stamp: '' },
-            Progress: progress.result ? JSON.parse(progress.result) : { Version: 1, Revision: 0, Lesson: 'R001', Position: 0, Positions: {}, CodeRoomExercise: '', InterviewQuestion: '', Entries: {}, IntroductionsRead: [], IntroductionSessions: {} }
+            Progress: progress.result ? JSON.parse(progress.result) : { Version: 2, Revision: 0, Study: {} }
         }));
     });
     function validateBackup(json) {
@@ -218,9 +204,7 @@ window.ilearnOffline = (() => {
         const p = backup.Profile, s = backup.Progress;
         if (!object(p) || !text(p.Name, 50) || !p.Name.trim() || !/^avatar-(0[1-9]|[1-3][0-9]|4[0-8])$/.test(p.Avatar) ||
             !/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(p.Id) || !text(p.Stamp)) invalid();
-        if (!object(s) || s.Version !== 1 || !integer(s.Revision) || s.Revision < 0 || !text(s.Lesson, 20) ||
-            !integer(s.Position) || !map(s.Positions, integer) || !text(s.CodeRoomExercise, 300) || !text(s.InterviewQuestion, 300) || !list(s.IntroductionsRead, x => text(x, 100))) invalid();
-        if (s.IntroductionSessions !== undefined && !map(s.IntroductionSessions, value => integer(value) && value >= 0)) invalid();
+        if (!object(s) || (s.Version !== 1 && s.Version !== 2) || !Number.isSafeInteger(s.Revision) || s.Revision < 0) invalid();
         if (s.Study !== undefined) {
             const study = s.Study;
             const range = (n, min, max) => integer(n) && n >= min && n <= max;
@@ -228,58 +212,88 @@ window.ilearnOffline = (() => {
             const date = d => text(d, 10) && /^\d{4}-\d{2}-\d{2}$/.test(d) &&
                 Number.isFinite(Date.parse(d)) && new Date(d).toISOString().slice(0, 10) === d;
             const optional = (value, validate) => value == null || validate(value);
+            const added = (value, validate) => value === undefined || validate(value);
             const flags = stage => range(stage, 0, 5);
             const strings = (value, count, max) => list(value, x => text(x, max), count);
             const attempt = a => object(a) && flags(a.Stage) && date(a.Date) && range(a.Score, 0, 100) &&
-                strings(a.Answers, 10, 100) && strings(a.WeakSkills, 10, 300) &&
+                strings(a.Answers, 10, 400) && strings(a.WeakSkills, 10, 300) &&
                 optional(a.Appeal, value => text(value, 500)) && optional(a.AppealResult, value => text(value, 10000)) &&
                 optional(a.Rubric, rubric => list(rubric, item => object(item) && text(item.Skill, 300) &&
-                    text(item.Answer, 100) && text(item.Feedback, 2000), 10) && rubric.length === a.Answers.length);
+                    text(item.Answer, 400) && text(item.Feedback, 2000) &&
+                    optional(item.Reference, value => text(value, 10000)) &&
+                    optional(item.Kind, value => text(value, 100)) &&
+                    optional(item.AcceptedAnswers, value => strings(value, 100, 10000)) &&
+                    optional(item.Mode, value => text(value, 100)), 10) && rubric.length === a.Answers.length);
             const session = log => object(log) && flags(log.Stage) && date(log.Date) && typeof log.Completed === 'boolean' &&
                 range(log.Seconds, 0, 86400) && range(log.Help, 0, 1000000) && optional(log.LessonPosition, value => range(value, 0, 1000)) &&
                 optional(log.LessonResumeIndex, value => range(value, 0, 2147483646));
             const guided = answer => object(answer) && text(answer.Draft, 16000) && strings(answer.Choices, 100, 10) &&
-                typeof answer.Checked === 'boolean';
+                typeof answer.Checked === 'boolean' && added(answer.ContentVersion, value => integer(value) && value >= 0);
+            const interview = record => object(record) && date(record.Date) && text(record.MainAnswer, 6000) &&
+                strings(record.FollowUpAnswers, 20, 3000) && range(record.Score, 0, 100) && typeof record.Passed === 'boolean' &&
+                text(record.EvaluationMode, 100) && text(record.Summary) && strings(record.MetCriteria, 100, 10000) &&
+                strings(record.MissedCriteria, 100, 10000) && strings(record.DetectedRedFlags, 100, 10000) &&
+                text(record.NextHint) && added(record.ScenarioIndex, value => integer(value) && value >= 0);
             const topic = t => object(t) && flags(t.Stage) && typeof t.Mastered === 'boolean' && typeof t.Open === 'boolean' &&
-                strings(t.Draft, 10, 100) && strings(t.WeakSkills, 10, 300) &&
+                strings(t.Draft, 10, 400) && strings(t.WeakSkills, 10, 300) &&
+                added(t.DraftQuestionVersions, value => list(value, version => integer(version) && version >= 0, 10)) &&
+                optional(t.PreferredMode, value => range(value, 0, 1)) &&
+                added(t.CheckedProjectItems, value => list(value, index => integer(index) && index >= 0)) &&
+                added(t.WeakReviewStep, value => range(value, 0, 3)) &&
+                added(t.WeakReviewPending, value => typeof value === 'boolean') &&
+                added(t.InterviewAttempts, value => list(value, interview, 100000)) &&
                 range(t.PracticeTries, 0, 1000000) && range(t.Help, 0, 1000000) && range(t.HintLevel, 0, 5) &&
                 range(t.ReviewStep, 0, 3) && optional(t.ReviewOn, date) && optional(t.ActiveOn, date) &&
                 optional(t.LessonPosition, value => range(value, 0, 1000)) &&
-                optional(t.LessonResumeIndex, value => range(value, 0, 2147483646)) && optional(t.GuidedResponses, value => map(value, guided, 1000)) &&
+                optional(t.LessonResumeIndex, value => range(value, 0, 2147483646)) && added(t.GuidedResponses, value => map(value, guided, 1000)) &&
+                added(t.AlternateGuidedPractice, value => typeof value === 'boolean') &&
                 optional(t.ActiveSince, value => text(value, 40) && Number.isFinite(Date.parse(value))) &&
                 optional(t.PracticeVariation, value => range(value, 12, 68)) &&
                 list(t.Attempts, attempt, 100000) && list(t.Sessions, session, 100000);
             const options = cfg => object(cfg) && strings(cfg.Paths, 30, 100) && budget(cfg.DailyMinutes) &&
                 map(cfg.WeekdayMinutes, budget, 7) && optional(cfg.GrowthLimit, budget) && typeof cfg.Suggestions === 'boolean' &&
-                text(cfg.Goal, 250) && text(cfg.LongTermGoal, 250);
+                added(cfg.EmergencyMinutes, budget) && text(cfg.Goal, 250) && text(cfg.LongTermGoal, 250);
             const days = (value, check) => map(value, check, 100000) && Object.keys(value).every(date);
+            const placement = p => object(p) && date(p.Date) && range(p.Score, 0, 100) &&
+                integer(p.TotalCount) && p.TotalCount >= 0 && range(p.CorrectCount, 0, p.TotalCount) &&
+                typeof p.NeedsFoundationPrimer === 'boolean' && strings(p.RecommendedReviewTopics, 1000, 300) &&
+                strings(p.RecommendedNewTopics, 1000, 300) && added(p.SkippedAsBeginner, value => typeof value === 'boolean') &&
+                added(p.UnknownCount, value => range(value, 0, p.TotalCount - p.CorrectCount));
+            const extra = e => object(e) && text(e.Key, 300) && text(e.Kind, 100) && text(e.TopicId, 300) &&
+                text(e.Title) && integer(e.Xp) && e.Xp >= 0;
             if (!object(study) || !optional(study.Settings, options) || !optional(study.SuggestAfter, date) ||
-                !map(study.Topics, topic) || !days(study.Overrides, budget) || !days(study.Days, d => object(d) &&
-                    budget(d.PlannedMinutes) && strings(d.Planned, 1000, 300) && optional(d.Feeling, value => range(value, 0, 3)))) invalid();
+                !map(study.Topics, topic) || !added(study.CoursePlacements, value => map(value, placement)) ||
+                !days(study.Overrides, budget) || !days(study.Days, d => object(d) &&
+                    budget(d.PlannedMinutes) && strings(d.Planned, 1000, 300) && optional(d.Feeling, value => range(value, 0, 3)) &&
+                    optional(d.EmergencyMinutes, budget) && added(d.EmergencyMode, value => typeof value === 'boolean') &&
+                    added(d.Completed, value => typeof value === 'boolean') && added(d.ExtraPractices, value => list(value, extra)))) invalid();
         }
-        const game = g => object(g) && list(g.History, integer) && map(g.Marks, integer) && list(g.Trials, row => list(row, integer)) &&
-            (g.QuestionTarget === undefined || g.QuestionTarget === null || (integer(g.QuestionTarget) && g.QuestionTarget >= 0)) &&
-            (g.GroupCardOrder === undefined || list(g.GroupCardOrder, integer)) &&
-            list(g.Undo, row => list(row, x => text(x, 300))) && list(g.PathUndo, row => list(row, integer)) && integer(g.Found) && integer(g.Removed);
-        if (!map(s.Entries, e => object(e) && (e.ContentVersion === undefined || (integer(e.ContentVersion) && e.ContentVersion >= 0)) &&
-            (e.Step === undefined || integer(e.Step)) && (e.GameState === undefined || game(e.GameState)) && text(e.Draft, 16000) && text(e.FullAnswer) && text(e.Feedback) && text(e.Source, 300) &&
-            list(e.Answers, x => text(x, 300)) && ['Complete', 'NeedsReview', 'FeedbackError'].every(key => typeof e[key] === 'boolean'))) invalid();
         return backup;
     }
     async function exportBackup() {
         const json = await snapshot();
-        if (window.ILearnAndroid) { window.ILearnAndroid.saveBackup(json); return; }
-        const url = URL.createObjectURL(new Blob([json], { type: 'application/json' }));
-        const link = document.createElement('a');
-        link.href = url; link.download = 'ILearn-backup.json'; link.click();
-        setTimeout(() => URL.revokeObjectURL(url), 10000);
+        const file = new Blob([json], { type: 'application/json' });
+        if (file.size > 32 * 1024 * 1024) return false;
+        if (window.ILearnAndroid) window.ILearnAndroid.saveBackup(json);
+        else {
+            const url = URL.createObjectURL(file);
+            const link = document.createElement('a');
+            link.href = url; link.download = 'ILearn-backup.json'; link.click();
+            setTimeout(() => URL.revokeObjectURL(url), 10000);
+        }
+        return true;
     }
     async function restoreBackup(json) {
         const backup = validateBackup(json);
         await transaction('readwrite', store => {
             const request = store.get('progress');
             request.onsuccess = () => {
-                backup.Progress.Revision = (request.result ? JSON.parse(request.result).Revision : 0) + 1;
+                let revision;
+                try { revision = JSON.parse(request.result)?.Revision; }
+                catch (error) { if (!(error instanceof SyntaxError)) throw error; }
+                // A confirmed restore also needs to work when the existing save is unreadable.
+                const previousRevision = Number.isSafeInteger(revision) && revision >= 0 ? revision : backup.Progress.Revision;
+                backup.Progress.Revision = previousRevision < Number.MAX_SAFE_INTEGER ? previousRevision + 1 : 1;
                 store.put(JSON.stringify(backup.Profile), 'profile');
                 store.put(JSON.stringify(backup.Progress), 'progress');
             };
@@ -294,9 +308,20 @@ window.ilearnOffline = (() => {
         } else if (value) sessionStorage.setItem('ilearn-api-key', value);
         else sessionStorage.removeItem('ilearn-api-key');
     }
+
+    function handleAndroidBack() {
+        const tutor = document.querySelector('#tutor-chat-panel[open]');
+        const menu = document.querySelector('.sidebar-toggle[aria-expanded="true"]');
+        if (tutor) tutor.dispatchEvent(new Event('cancel', { cancelable: true }));
+        else if (menu) menu.click();
+        else if (history.length > 1) history.back();
+        else return false;
+        return true;
+    }
     return {
         read, write, readCurriculum, writeCurriculum, fetchCurriculum, showCurriculumError,
-        readChat, appendChat, listChatThreads, getChatThread, createChatThread, renameChatThread, deleteChatThread, readThreadTurns, appendThreadTurn,
+        isAndroid: () => !!window.ILearnAndroid, handleAndroidBack,
+        listChatThreads, getChatThread, createChatThread, renameChatThread, deleteChatThread, readThreadTurns, appendThreadTurn,
         saveProgress, exportBackup, restoreBackup, apiKey, setApiKey, hasApiKey: () => !!apiKey(), validateBackup: json => { validateBackup(json); }
     };
 })();

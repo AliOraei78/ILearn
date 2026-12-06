@@ -44,23 +44,23 @@ public class AcademyStudyTests
     [Fact]
     public void SessionPracticeVisibilityRespectsAuthorConfiguration()
     {
-        var chapter = Topic("R001").Source;
+        var chapter = Topic("CSJ00").Source;
         Assert.False(chapter.Sessions[chapter.GetSessionPosition(0)].Practice!.ShowWithActivity);
-        Assert.False(chapter.Sessions[chapter.GetSessionPosition(1)].Practice!.ShowWithActivity);
-        Assert.True(chapter.Sessions[chapter.GetSessionPosition(2)].Practice!.ShowWithActivity);
+        Assert.False(chapter.Sessions[chapter.GetSessionPosition(2)].Practice!.ShowWithActivity);
+        Assert.True(chapter.Sessions[chapter.GetSessionPosition(3)].Practice!.ShowWithActivity);
     }
 
     [Fact]
     public void SectionExerciseSavesAnAttemptUnderItsResumeIndex()
     {
-        var topic = Topic("SQL001");
+        var topic = Topic("CSJ00");
         var chapter = topic.Source;
         var data = new StudyProgress();
         Planner.Configure(data, new() { Paths = [topic.Path], DailyMinutes = 60 });
         var state = Sessions.Start(data, topic, Date, Now);
         var first = chapter.Sessions[0].Practice!.AsExercise(chapter.GetSessionResumeIndex(0));
         var next = chapter.Sessions[1].Practice!.AsExercise(chapter.GetSessionResumeIndex(1));
-        var response = new StudyGuidedResponse("SELECT id FROM copies WHERE title_id = 3;", [], true);
+        var response = new StudyGuidedResponse("int count = 0;", [], true);
 
         Assert.Throws<InvalidOperationException>(() => GuidedResponseValidator.Record(topic, state, next.Id, response));
         GuidedResponseValidator.Record(topic, state, first.Id, response);
@@ -74,76 +74,77 @@ public class AcademyStudyTests
     }
 
     [Fact]
-    public void MultiPartChapterPlansEachPartAndResumesWithoutWritingLegacyProgress()
+    public void MultiPartChapterPlansEachPartAndResumesCleanlyAcrossSerialization()
     {
-        var topic = Topic("SQL001");
-        var save = new Progress { Lesson = "SQL002" };
-        save.Entries["prior"] = new() { Complete = true };
-        Planner.Configure(save.Study, new() { DailyMinutes = 60, Paths = [Lesson.SqlSubject] });
+        var topic = Topic("CSJ00");
+        var save = new Progress();
+        Planner.Configure(save.Study, new() { DailyMinutes = 60, Paths = [Lesson.CSharpCoreSubject] });
         var state = Sessions.Start(save.Study, topic, Date, Now);
         Assert.Equal(0, state.LessonPosition);
         Assert.Null(Sessions.Submit(topic, save.Study, Date, Now));
         Assert.Equal(StudyStage.Lesson, state.Stage);
         Assert.Equal(1, state.LessonPosition);
-        Assert.Contains(Planner.Plan(save.Study, Date, Now), task => task.Key == "SQL001/Lesson/2");
+        Assert.Contains(Planner.Plan(save.Study, Date, Now), task => task.Key == "CSJ00/Lesson/2");
 
         save = JsonSerializer.Deserialize<Progress>(JsonSerializer.Serialize(save))!;
         var restored = Sessions.Start(save.Study, topic, Date, Now);
         Assert.Equal(1, restored.LessonPosition);
         Assert.Null(Sessions.Submit(topic, save.Study, Date, Now));
+        Assert.Equal(2, restored.LessonPosition);
+        Sessions.Start(save.Study, topic, Date, Now);
+        Assert.Null(Sessions.Submit(topic, save.Study, Date, Now));
         Assert.Equal(StudyStage.Practice, restored.Stage);
-        Assert.Equal([0, 1], restored.Sessions.Select(session => session.LessonPosition));
-        Assert.Contains("SQL001/Lesson", save.Study.Days[Date].Planned);
-        Assert.Contains("SQL001/Lesson/2", save.Study.Days[Date].Planned);
-        Assert.Equal("SQL002", save.Lesson);
-        Assert.True(save.Entries["prior"].Complete);
+        Assert.Equal([0, 1, 2], restored.Sessions.Select(session => session.LessonPosition));
+        Assert.Contains("CSJ00/Lesson", save.Study.Days[Date].Planned);
+        Assert.Contains("CSJ00/Lesson/2", save.Study.Days[Date].Planned);
+        Assert.Contains("CSJ00/Lesson/3", save.Study.Days[Date].Planned);
     }
 
     [Fact]
     public void MasteryRequiresFreshEvidenceAfterDistinctPracticeAndRecovery()
     {
-        var sql = Topic("SQL001");
-        var next = Topic("SQL002");
+        var csj00 = Topic("CSJ00");
+        var next = Topic("CSJ01");
         var study = new StudyProgress();
-        Planner.Configure(study, new() { DailyMinutes = 60, Paths = [sql.Path] });
-        foreach (var _ in sql.Source.Sessions)
+        Planner.Configure(study, new() { DailyMinutes = 60, Paths = [csj00.Path] });
+        foreach (var _ in csj00.Source.Sessions)
         {
-            Sessions.Start(study, sql, Date, Now);
-            Assert.Null(Sessions.Submit(sql, study, Date, Now));
+            Sessions.Start(study, csj00, Date, Now);
+            Assert.Null(Sessions.Submit(csj00, study, Date, Now));
         }
-        var status = Sessions.Start(study, sql, Date, Now);
-        var practice = StudySessionEngine.Questions(sql, status);
-        StudySessionEngine.Help(sql, status);
-        StudySessionEngine.Draft(sql, status, practice.Select(question => question.Answer).ToArray());
-        Assert.True(Sessions.Submit(sql, study, Date, Now)!.Passed);
+        var status = Sessions.Start(study, csj00, Date, Now);
+        var practice = StudySessionEngine.Questions(csj00, status);
+        StudySessionEngine.Help(csj00, status);
+        StudySessionEngine.Draft(csj00, status, practice.Select(question => question.Answer).ToArray());
+        Assert.True(Sessions.Submit(csj00, study, Date, Now)!.Passed);
         Assert.False(Planner.Unlocked(next, study));
 
-        Sessions.Start(study, sql, Date, Now);
-        var first = StudySessionEngine.Questions(sql, status);
-        Assert.Equal(Content.StudyAssessments[sql.Id][2], first);
-        Assert.Throws<InvalidOperationException>(() => StudySessionEngine.Help(sql, status));
-        StudySessionEngine.Draft(sql, status, [first[0].Answer, "9999"]);
-        Assert.False(Sessions.Submit(sql, study, Date, Now)!.Passed);
+        Sessions.Start(study, csj00, Date, Now);
+        var first = StudySessionEngine.Questions(csj00, status);
+        Assert.Equal(Content.StudyAssessments[csj00.Id][2], first);
+        Assert.Throws<InvalidOperationException>(() => StudySessionEngine.Help(csj00, status));
+        StudySessionEngine.Draft(csj00, status, [first[0].Answer, "9999"]);
+        Assert.False(Sessions.Submit(csj00, study, Date, Now)!.Passed);
 
-        Sessions.Start(study, sql, Date, Now);
-        var recovery = Assert.Single(StudySessionEngine.Questions(sql, status));
-        Assert.Same(Content.StudyAssessments[sql.Id][1][1], recovery);
+        Sessions.Start(study, csj00, Date, Now);
+        var recovery = Assert.Single(StudySessionEngine.Questions(csj00, status));
+        Assert.Same(Content.StudyAssessments[csj00.Id][1][1], recovery);
         Assert.NotEqual(practice[1].Prompt, recovery.Prompt);
-        StudySessionEngine.Draft(sql, status, [recovery.Answer]);
-        Assert.True(Sessions.Submit(sql, study, Date, Now)!.Passed);
+        StudySessionEngine.Draft(csj00, status, [recovery.Answer]);
+        Assert.True(Sessions.Submit(csj00, study, Date, Now)!.Passed);
 
-        Sessions.Start(study, sql, Date, Now);
-        var second = StudySessionEngine.Questions(sql, status);
-        Assert.Equal(Content.StudyAssessments[sql.Id][3], second);
-        StudySessionEngine.Draft(sql, status, second.Select(question => question.Answer).ToArray());
-        Assert.True(Sessions.Submit(sql, study, Date, Now)!.Passed);
+        Sessions.Start(study, csj00, Date, Now);
+        var second = StudySessionEngine.Questions(csj00, status);
+        Assert.Equal(Content.StudyAssessments[csj00.Id][3], second);
+        StudySessionEngine.Draft(csj00, status, second.Select(question => question.Answer).ToArray());
+        Assert.True(Sessions.Submit(csj00, study, Date, Now)!.Passed);
         Assert.True(Planner.Unlocked(next, study));
     }
 
     [Fact]
     public void IndependentAssessmentsAvoidRepetitionFirstAndCycleAfterRecoveryWithoutDeadlocking()
     {
-        var topic = Topic("SQL001");
+        var topic = Topic("CSJ00");
         var study = new StudyProgress();
         Planner.Configure(study, new() { DailyMinutes = 60, Paths = [topic.Path] });
         var state = study.Topics[topic.Id] = new() { Stage = StudyStage.Assessment };
@@ -151,14 +152,12 @@ public class AcademyStudyTests
         var seenPrompts = new HashSet<string>(StringComparer.Ordinal);
         for (var attempt = 0; attempt < topic.AssessmentVariants; attempt++)
         {
-            Assert.True(topic.HasFreshAssessment(state.Attempts.Count));
             Assert.Equal(0, topic.AssessmentCycle(state.Attempts.Count));
             var questions = StudySessionEngine.Questions(topic, state);
             Assert.All(questions, q => Assert.True(seenPrompts.Add(q.Prompt)));
             state.Attempts.Add(new(StudyStage.Assessment, Date, ["bad", "bad"], 0, [questions[0].Skill]));
         }
 
-        Assert.False(topic.HasFreshAssessment(state.Attempts.Count));
         Assert.Equal(1, topic.AssessmentCycle(state.Attempts.Count));
         Assert.True(topic.CanAssess(state.Attempts.Count));
 
@@ -176,75 +175,37 @@ public class AcademyStudyTests
     }
 
     [Fact]
-    public void CourseReadinessReportsExternalPrerequisitesForAllTwelveCourses()
+    public void CourseReadinessReportsPrerequisitesForCoreCourses()
     {
         var packPath = Path.GetFullPath(Path.Combine(AppContext.BaseDirectory, "../../../../artifacts/curriculum-study.pack"));
         var pack = CurriculumSnapshot.ReadPack(File.ReadAllBytes(packPath));
         var realPlanner = new StudyPlanner(StudyCatalog.FromCurriculum(pack));
 
         var study = new StudyProgress();
-        Assert.True(realPlanner.CourseReadiness(Lesson.CSharpSubject, study).AvailableChapters > 0);
-        Assert.True(realPlanner.CourseReadiness(Lesson.GitSubject, study).AvailableChapters > 0);
-        Assert.True(realPlanner.CourseReadiness(Lesson.SqlSubject, study).AvailableChapters > 0);
-        Assert.True(realPlanner.CourseReadiness(Lesson.RestApiSubject, study).AvailableChapters > 0);
+        var csharp = realPlanner.CourseReadiness(Lesson.CSharpCoreSubject, study);
+        Assert.Equal(25, csharp.TotalChapters);
+        Assert.Equal(1, csharp.AvailableChapters);
+        Assert.Empty(csharp.RequiredCourseIds);
 
-        var pg = realPlanner.CourseReadiness(Lesson.PostgreSqlSubject, study);
-        Assert.Equal(0, pg.AvailableChapters);
-        Assert.Equal("PG01", pg.FirstBlockedChapter?.Id);
-        Assert.Equal([Lesson.SqlSubject], pg.RequiredCourseIds);
-        Assert.Contains(pg.RootPrerequisites, t => t.Id == "SQL001");
+        var rest = realPlanner.CourseReadiness(Lesson.RestApiCoreSubject, study);
+        Assert.Equal(25, rest.TotalChapters);
+        Assert.Equal(1, rest.AvailableChapters);
+        Assert.Empty(rest.RequiredCourseIds);
 
-        var tsql = realPlanner.CourseReadiness(Lesson.SqlServerSubject, study);
-        Assert.Equal(0, tsql.AvailableChapters);
-        Assert.Equal([Lesson.SqlSubject], tsql.RequiredCourseIds);
-
-        var ef = realPlanner.CourseReadiness(Lesson.EfCoreSubject, study);
-        Assert.Equal(0, ef.AvailableChapters);
-        Assert.Contains(Lesson.RestApiSubject, ef.RequiredCourseIds);
-        Assert.Contains(Lesson.SqlSubject, ef.RequiredCourseIds);
-
-        var dapper = realPlanner.CourseReadiness(Lesson.DapperSubject, study);
-        Assert.Equal(0, dapper.AvailableChapters);
-        Assert.Equal("DAP01", dapper.FirstBlockedChapter?.Id);
-        Assert.Contains(Lesson.SqlSubject, dapper.RequiredCourseIds);
-        Assert.Contains(Lesson.RestApiSubject, dapper.RequiredCourseIds);
-
-        var auth = realPlanner.CourseReadiness(Lesson.AuthSecuritySubject, study);
-        Assert.Equal(0, auth.AvailableChapters);
-        Assert.Equal("AUTH01", auth.FirstBlockedChapter?.Id);
-        Assert.Contains(Lesson.RestApiSubject, auth.RequiredCourseIds);
-        Assert.Contains(Lesson.EfCoreSubject, auth.RequiredCourseIds);
-
-        var docker = realPlanner.CourseReadiness(Lesson.DockerSubject, study);
-        Assert.Equal(0, docker.AvailableChapters);
-        Assert.Equal("DOC01", docker.FirstBlockedChapter?.Id);
-        Assert.Contains(Lesson.RestApiSubject, docker.RequiredCourseIds);
-        Assert.Contains(Lesson.EfCoreSubject, docker.RequiredCourseIds);
-
-        var testing = realPlanner.CourseReadiness(Lesson.DiTestingTddSubject, study);
-        Assert.Equal(0, testing.AvailableChapters);
-        Assert.Equal("TST01", testing.FirstBlockedChapter?.Id);
-        Assert.Contains(Lesson.EfCoreSubject, testing.RequiredCourseIds);
-        Assert.Contains(Lesson.DockerSubject, testing.RequiredCourseIds);
-
-        var arch = realPlanner.CourseReadiness(Lesson.ArchitecturePatternsSubject, study);
-        Assert.Equal(0, arch.AvailableChapters);
-        Assert.Equal("ARC01", arch.FirstBlockedChapter?.Id);
-        Assert.Contains(Lesson.DiTestingTddSubject, arch.RequiredCourseIds);
-
-        // Mastering API001..API005 reaches API006 which requires R020 from C#.
-        foreach (var id in new[] { "API001", "API002", "API003", "API004", "API005" })
-            study.Topics[id] = new() { Mastered = true };
-        var api = realPlanner.CourseReadiness(Lesson.RestApiSubject, study);
-        Assert.Equal(0, api.AvailableChapters);
-        Assert.Equal("API006", api.FirstBlockedChapter?.Id);
-        Assert.Equal([Lesson.CSharpSubject], api.RequiredCourseIds);
+        // Cross-course check on fixture where RAJ01 requires both RAJ00 and CSJ01:
+        var fixtureStudy = new StudyProgress();
+        fixtureStudy.Topics["RAJ00"] = new() { Mastered = true };
+        var fixtureBlocked = Planner.CourseReadiness(Lesson.RestApiCoreSubject, fixtureStudy);
+        Assert.Equal(0, fixtureBlocked.AvailableChapters);
+        Assert.Equal("RAJ01", fixtureBlocked.FirstBlockedChapter?.Id);
+        Assert.Equal([Lesson.CSharpCoreSubject], fixtureBlocked.RequiredCourseIds);
+        Assert.Contains(fixtureBlocked.RootPrerequisites, t => t.Id == "CSJ00");
     }
 
     [Fact]
     public void FreePracticeAndSelfTestWorkForAllChaptersWithoutMutatingProgressOrLeakingUnseenExams()
     {
-        var locked = Topic("EF01");
+        var locked = Topic("RAJ01");
         var snapshotBefore = JsonSerializer.Serialize(new StudyProgress());
         var study = new StudyProgress();
 
@@ -276,7 +237,7 @@ public class AcademyStudyTests
     [Fact]
     public void GuidedPracticeRevealsAnswersLastAndRetriesWithAlternateVariant()
     {
-        var topic = Topic("SQL001");
+        var topic = Topic("CSJ00");
         var study = new StudyProgress();
         Planner.Configure(study, new() { DailyMinutes = 60, Paths = [topic.Path] });
         study.Topics[topic.Id] = new() { Stage = StudyStage.Practice };

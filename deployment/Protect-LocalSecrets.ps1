@@ -11,9 +11,14 @@ foreach ($relative in $privatePaths) {
         if (!$item.FullName.StartsWith($workspace + [IO.Path]::DirectorySeparatorChar, [StringComparison]::OrdinalIgnoreCase) -or ($item.Attributes -band [IO.FileAttributes]::ReparsePoint)) {
             throw 'Refusing to change permissions outside the private project paths or through a link.'
         }
-        if ([OperatingSystem]::IsWindows()) {
+        if ([Environment]::OSVersion.Platform -eq [PlatformID]::Win32NT) {
             # Modify only the DACL, preserving owner/auditing metadata and avoiding SeSecurityPrivilege.
-            $acl = [IO.FileSystemAclExtensions]::GetAccessControl($item, [Security.AccessControl.AccessControlSections]::Access)
+            $aclExtensions = ('System.IO.FileSystemAclExtensions' -as [type])
+            $acl = if ($aclExtensions) {
+                $aclExtensions::GetAccessControl($item, [Security.AccessControl.AccessControlSections]::Access)
+            } else {
+                $item.GetAccessControl([Security.AccessControl.AccessControlSections]::Access)
+            }
             $acl.SetAccessRuleProtection($true, $false)
             foreach ($rule in $acl.GetAccessRules($true, $true, [Security.Principal.SecurityIdentifier])) { $acl.RemoveAccessRuleAll($rule) }
             $identities = @([Security.Principal.WindowsIdentity]::GetCurrent().User, [Security.Principal.SecurityIdentifier]::new('S-1-5-18'), [Security.Principal.SecurityIdentifier]::new('S-1-5-32-544'))
@@ -23,7 +28,11 @@ foreach ($relative in $privatePaths) {
                 } else { [Security.AccessControl.FileSystemAccessRule]::new($identity, 'FullControl', 'Allow') }
                 $acl.AddAccessRule($rule)
             }
-            [IO.FileSystemAclExtensions]::SetAccessControl($item, $acl)
+            if ($aclExtensions) {
+                $aclExtensions::SetAccessControl($item, $acl)
+            } else {
+                $item.SetAccessControl($acl)
+            }
         } else {
             $mode = [IO.UnixFileMode]::UserRead -bor [IO.UnixFileMode]::UserWrite
             if ($item.PSIsContainer) { $mode = $mode -bor [IO.UnixFileMode]::UserExecute }

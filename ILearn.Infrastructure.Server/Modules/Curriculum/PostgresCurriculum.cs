@@ -28,21 +28,12 @@ public sealed class PostgresCurriculum(NpgsqlDataSource source)
         if (revision == knownRevision) return null;
 
         var academy = await AcademyReader.ReadAsync(connection, transaction, cancellationToken);
-        var codeRoom = await CodeRoomReader.ReadAsync(connection, transaction, cancellationToken);
-        var interviews = await InterviewReader.ReadAsync(connection, transaction, cancellationToken);
         await transaction.CommitAsync(cancellationToken);
 
         var snapshot = new CurriculumSnapshot(
             academy.Courses,
             academy.Lessons,
-            codeRoom.Exercises,
-            interviews,
-            academy.Assessments,
-            academy.RetiredXp)
-        {
-            CodeSubjects = codeRoom.Subjects,
-            CodeTemplates = codeRoom.Templates
-        };
+            academy.Assessments);
 
         return new CurriculumRevision(revision, validate ? snapshot.Validate() : snapshot);
     }

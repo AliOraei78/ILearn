@@ -1,0 +1,126 @@
+@{
+    var isPractice = Mode == StudyFreeMode.Practice;
+    var isMastered = State?.Mastered == true;
+    var hints = isPractice ? StudyHintProvider.HintsFor(Questions) : [];
+    var variantCount = StudySessionEngine.FreeVariantCount(Topic, State, Mode);
+    var titlePrefix = isPractice
+        ? "تمرین هدایت‌شدهٔ آزاد"
+        : isMastered ? "آزمون مجدد آزاد" : "خودآزمایی آزاد";
+}
+
+<section class="work study-session" aria-labelledby="study-free-title">
+    <div class="study-day-heading">
+        <div>
+            <p class="muted">@titlePrefix · <bdi>@Topic.Id</bdi></p>
+            <h2 id="study-free-title" tabindex="-1" @ref="heading"><LearningText Text="@Topic.Title" Inline="true" RichMarkdown="true" /></h2>
+        </div>
+        <a class="button-link" href="@Chapter(Topic.Id)">بازگشت به مرکز فصل</a>
+    </div>
+
+    <p><LearningText Text="@Topic.Goal" Inline="true" RichMarkdown="true" /></p>
+    <p class="muted">
+        @if (isPractice)
+        {
+            <span>این تمرین آزاد است؛ بدون محدودیت بودجهٔ روزانه می‌توانی با ۵ سطح راهنما و مربی تمرین کنی و اثری روی پیشرفت رسمی نمی‌گذارد.</span>
+        }
+        else if (isMastered)
+        {
+            <span>این آزمون آزاد برای مرور تسلط است؛ بدون راهنما امتحان بده و پاسخ‌نامهٔ کامل را ببین، بدون آن‌که تسلط ثبت‌شده‌ات تغییر کند.</span>
+        }
+        else
+        {
+            <span>این خودآزمایی آزاد بدون راهنماست و روی تسلط رسمی ثبت نمی‌شود. برای ثبت تسلط رسمی از دکمهٔ آزمون رسمی یا تعیین سطح در مرکز فصل استفاده کن.</span>
+        }
+    </p>
+
+    @if (variantCount > 1)
+    {
+        <div class="toolbar study-variant-picker" role="group" aria-label="انتخاب نمونهٔ سؤال">
+            @for (var i = 0; i < variantCount; i++)
+            {
+                var idx = i;
+                <button type="button"
+                        disabled="@Busy"
+                        aria-pressed="@(VariantIndex == idx ? "true" : "false")"
+                        @onclick="() => OnSelectVariant.InvokeAsync(idx)">
+                    نمونهٔ @(idx + 1)
+                </button>
+            }
+        </div>
+    }
+
+    <StudyAssessmentQuestions @key="(Topic.Id, Mode, VariantIndex)"
+                              Questions="Questions" Answers="Answers" PlayerId="PlayerId"
+                              Salt="@(VariantIndex + (isPractice ? 100 : 200))" Disabled="Busy" />
+
+    @if (isPractice && hints.Length > 0)
+    {
+        <details>
+            <summary>مرور بخش‌های درس</summary>
+            <ul>
+                @for (var index = 0; index < Topic.Source.Sessions.Length; index++)
+                {
+                    <li>
+                        <a href="@Chapter(Topic.Id, Topic.Source.GetSessionResumeIndex(index))">
+                            <LearningText Text="@Topic.Source.Sessions[index].Title" Inline="true" RichMarkdown="true" />
+                        </a>
+                    </li>
+                }
+            </ul>
+        </details>
+        <div class="toolbar">
+            <button type="button" disabled="@(Busy || HintLevel >= hints.Length)" @onclick="OnHint">راهنمای بعدی</button>
+            <button type="button" disabled="@Busy" aria-busy="@(AskingCoach ? "true" : "false")" @onclick="OnAskCoach">
+                @(AskingCoach ? "در حال دریافت راهنما…" : "راهنمای مفهومی با AI")
+            </button>
+        </div>
+        @if (HintLevel > 0 && HintLevel <= hints.Length)
+        {
+            <p class="feedback" role="status"><LearningText Text="@hints[HintLevel - 1]" Inline="true" RichMarkdown="true" /></p>
+        }
+        @if (Coach is not null)
+        {
+            <div class="feedback coach-feedback" role="status">
+                <p class="coach-feedback-head"><strong>راهنمای مربی هوش مصنوعی</strong></p>
+                <LearningText Text="@Coach" RichMarkdown="true" />
+            </div>
+        }
+    }
+
+    <div class="toolbar">
+        <button type="button" class="primary" disabled="@Busy" @onclick="OnSubmit">ثبت و بررسی پاسخ</button>
+        <button type="button" disabled="@Busy" @onclick="OnReset">پاک‌کردن پاسخ‌ها</button>
+        <button type="button" disabled="@Busy" @onclick="OnClose">بازگشت</button>
+    </div>
+</section>
+
+@code {
+    [Parameter, EditorRequired] public StudyTopic Topic { get; set; } = null!;
+    [Parameter] public StudyTopicProgress? State { get; set; }
+    [Parameter] public StudyFreeMode Mode { get; set; }
+    [Parameter] public int VariantIndex { get; set; }
+    [Parameter, EditorRequired] public StudyQuestion[] Questions { get; set; } = [];
+    [Parameter, EditorRequired] public string[] Answers { get; set; } = [];
+    [Parameter] public Guid PlayerId { get; set; }
+    [Parameter] public int HintLevel { get; set; }
+    [Parameter] public string? Coach { get; set; }
+    [Parameter] public bool Busy { get; set; }
+    [Parameter] public bool AskingCoach { get; set; }
+    [Parameter] public bool ShouldFocus { get; set; }
+    [Parameter] public EventCallback FocusHandled { get; set; }
+    [Parameter] public EventCallback<int> OnSelectVariant { get; set; }
+    [Parameter] public EventCallback OnHint { get; set; }
+    [Parameter] public EventCallback OnAskCoach { get; set; }
+    [Parameter] public EventCallback OnSubmit { get; set; }
+    [Parameter] public EventCallback OnReset { get; set; }
+    [Parameter] public EventCallback OnClose { get; set; }
+
+    ElementReference heading;
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (!ShouldFocus) return;
+        await FocusHandled.InvokeAsync();
+        await heading.FocusAsync();
+    }
+}

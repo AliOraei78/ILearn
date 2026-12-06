@@ -133,7 +133,7 @@ async function audit(page, base) {
     await inspect('ai-settings-ollama', true);
 
     // Send a real Tutor chat turn and confirm it hits Ollama /api/chat with deepseek-r1:8b & think="high"
-    await page.goto(base + '/study?section=lesson&unit=R001');
+    await page.goto(base + '/study?section=lesson&unit=CSJ00');
     await expect(page.locator('#chapter-preview-title')).toBeVisible();
     await page.getByRole('button', { name: 'گفت‌وگو با مربی هوش مصنوعی' }).click();
     const dialog = page.locator('#tutor-chat-panel:modal');

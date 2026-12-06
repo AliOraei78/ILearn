@@ -1,6 +1,6 @@
 # راه‌اندازی و مدیریت دیتابیس PostgreSQL
 
-تمام داده‌های آموزشی برنامه (دوره‌ها، فصل‌ها، جلسه‌های تدریس، تمرین‌های ۸گانهٔ هدایت‌شده، پرسش‌های ۸گانهٔ آزمون، تمرین‌ها و قالب‌های کُد روم و بانک سؤال‌ها و منابع مصاحبه) به‌عنوان Single Source of Truth داخل PostgreSQL ذخیره می‌شوند. هیچ فایل دادهٔ آموزشی یا اسکریپت تولید محتوای Python داخل سورس Git قرار ندارد؛ فایل‌های پشتیبان و بستهٔ قابل‌حمل در پوشهٔ نادیده‌گرفته‌شدهٔ `artifacts/` (بیرون از سورس) نگهداری می‌شوند.
+تمام داده‌های آموزشی برنامه (۲ دورهٔ هسته، ۲۴ پرسش تعیین سطح، ۵۰ فصل، ۱۱۹ جلسهٔ تدریس، ۱۷۹ فعالیت هدایت‌شده، ۵۰۰ پرسش ارزیابی و ۱۳۰ سناریوی مصاحبه به‌همراه روبریک‌ها) به‌عنوان Single Source of Truth داخل **PostgreSQL 18** ذخیره می‌شوند. هیچ فایل دادهٔ آموزشی داخل سورس C# قرار ندارد؛ بسته‌ها و دامپ آماده در پوشهٔ نادیده‌گرفته‌شدهٔ `artifacts/` نگهداری می‌شوند و اسکریپت‌های تولید محتوای پایتون در `tools/curriculum/` قرار دارند.
 
 جزئیات احراز هویت، ایمیل و امنیت در [راهنمای ایمیل](docs/EMAIL-SETUP.md) و [راهنمای امنیت](docs/SECURITY.md) آمده است.
 
@@ -13,10 +13,10 @@
 docker compose up -d --build postgres database-setup
 ```
 
-3. محتوای آمادهٔ Entity-محور (`artifacts/curriculum.dump`) را بازیابی و سرور وب را اجرا کن:
+3. محتوای آمادهٔ Entity-محور (`artifacts/curriculum-study.dump`) را در دیتابیس تازه بازیابی کن و سرور وب را اجرا کن. این دامپ فقط ۱۴ جدول محتوای آموزشی (`curriculum_*`)، تابع `bump_curriculum_revision()` و ۱۳ تریگر آن را دارد.
 
 ```powershell
-pg_restore -h 127.0.0.1 -p 5441 -U ilearn_app -d ilearn --single-transaction --no-owner --no-privileges artifacts/curriculum.dump
+pg_restore -h 127.0.0.1 -p 5441 -U ilearn_app -d ilearn --single-transaction --no-owner --no-privileges artifacts/curriculum-study.dump
 docker compose up -d --build ilearn
 ```
 
@@ -25,16 +25,16 @@ docker compose up -d --build ilearn
 پیش از اجرای دستورات مستقیم، متغیر `ConnectionStrings__ILearn` را روی دیتابیس مقصد تنظیم کن.
 
 ```powershell
-# ورود بستهٔ محتوا به دیتابیس خالی (همراه با ساخت خودکار ۱۸ جدول و تریگرها)
+# ورود بستهٔ محتوا به دیتابیس خالی (همراه با ساخت خودکار ۱۴ جدول و ۱۳ تریگر)
 dotnet run --project deployment/ILearn.ContentTool -- import-pack artifacts/curriculum-study.pack
 
-# انتشار نسخهٔ جدید روی دیتابیس موجود در یک تراکنش همراه با حفظ امتیاز فعالیت‌های قبلی در curriculum_retired_xp
+# انتشار نسخهٔ جدید روی دیتابیس موجود در یک تراکنش
 dotnet run --project deployment/ILearn.ContentTool -- publish-pack artifacts/curriculum-study.pack
 
-# ارتقای اسکیمای دیتابیس قدیمی (JSON دار) به اسکیمای نرمال‌شدهٔ v2 به‌صورت اتمیک
+# تأیید و هم‌ترازی اسکیمای Core v3 و بررسی اعتبار داده‌ها
 dotnet run --project deployment/ILearn.ContentTool -- migrate-schema
 
-# بررسی کامل یکپارچگی جدول‌ها، نبود جدول قدیمی و نبود ستون JSON/JSONB در جدول‌های محتوا
+# بررسی کامل یکپارچگی ۱۴ جدول، نبود جدول اضافه و نبود ستون JSON/JSONB در جدول‌های محتوا
 dotnet run --project deployment/ILearn.ContentTool -- verify-db
 
 # تطبیق کامل دادهٔ دیتابیس با بستهٔ مرجع
@@ -45,12 +45,11 @@ dotnet run --project deployment/ILearn.ContentTool -- export-pack artifacts/curr
 dotnet run --project deployment/ILearn.ContentTool -- export-offline artifacts/offline/wwwroot
 ```
 
-## ساختار جدول‌های محتوا (Entity-محور)
+## ساختار جدول‌های دیتابیس (۲۶ جدول رابطه‌ای در `public`)
 
-- **هسته و آموزشگاه (Academy)**: `curriculum_revision`، `curriculum_courses`، `curriculum_phases`، `curriculum_chapters`، `curriculum_chapter_prerequisites`، `curriculum_sessions`، `curriculum_activities`، `curriculum_activity_files`، `curriculum_session_activities`، `curriculum_assessment_questions` و `curriculum_retired_xp`.
-- **کُد روم (Code Room)**: `code_room_templates`، `code_room_subjects`، `code_room_exercises` و `code_room_exercise_files`.
-- **مصاحبه (Interviews)**: `interview_subjects`، `interview_sources`، `interview_questions` و `interview_question_sources`.
+- **محتوای هسته (`curriculum_*` · ۱۴ جدول، اسکیمای v3):**
+  `curriculum_revision`، `curriculum_courses`، `curriculum_course_placements`، `curriculum_phases`، `curriculum_chapters`، `curriculum_chapter_prerequisites`، `curriculum_chapter_job_ready`، `curriculum_chapter_interview_scenarios`، `curriculum_chapter_interview_rubric`، `curriculum_sessions`، `curriculum_activities`، `curriculum_activity_files`، `curriculum_session_activities` و `curriculum_assessment_questions`.
+- **حساب‌ها، پیشرفت، ایمیل، تنظیمات AI و چت مربی (۱۲ جدول):**
+  `profiles`، `progress`، `player_ai_settings`، `tutor_chat_threads`، `tutor_chat_turns`، `pending_signups`، `email_deliveries`، `password_resets`، `email_challenges`، `player_sessions`، `password_grants` و `login_failures`.
 
-همهٔ ۱۸ جدول محتوا دارای تریگر `bump_curriculum_revision` روی `INSERT / UPDATE / DELETE` هستند. هر زمان محتوا داخل PostgreSQL تغییر کند، `CurriculumRuntime` به‌طور خودکار در چرخهٔ ۳۰ثانیه‌ای نسخهٔ تازه را می‌خواند و بدون خطا یا از دست رفتن نشست‌ها در مدارهای بعدی اعمال می‌کند.
-
-برای انتقال volume قدیمی PostgreSQL (پیش از ارتقای کلاستر)، اسکریپت `deployment/Migrate-Postgres.ps1` و برای ساخت نقش کم‌اختیار در محیط‌های مستقیم `deployment/init-database.sql` در دسترس‌اند.
+همهٔ ۱۳ جدول موجودیتی محتوا دارای تریگر `curriculum_changed` با `bump_curriculum_revision()` روی `INSERT / UPDATE / DELETE / TRUNCATE` هستند تا `CurriculumRuntime` با خواندن `curriculum_revision` در چرخهٔ ۳۰ثانیه‌ای نسخهٔ تازه را بدون اختلال بارگذاری کند. برای ساخت نقش کم‌اختیار در محیط‌های مستقیم از `deployment/init-database.sql` و برای انتقال کلاستر قدیمی از `deployment/Migrate-Postgres.ps1` استفاده می‌شود.

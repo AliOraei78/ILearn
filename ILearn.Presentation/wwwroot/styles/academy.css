@@ -297,24 +297,11 @@
 }
 .chapter-hub-panel h4 { margin-block: 0 8px; }
 .chapter-hub-footer { margin-block: 12px 0 0; }
-.chapter-reference-box,
-.chapter-related-box,
 .session-outline {
     padding: 10px 12px;
     border: 1px solid var(--line);
     border-radius: var(--radius);
     background: var(--inset);
-}
-.study-related-list {
-    display: grid;
-    gap: 6px;
-    padding-inline-start: 1.25rem;
-    margin-block: 6px 12px;
-}
-.study-related-list a {
-    display: inline-flex;
-    align-items: center;
-    min-height: 44px;
 }
 .study-variant-picker { margin-block: 10px 14px; }
 .bug-line-list {
@@ -645,20 +632,6 @@
     .study-folio { transform: none; box-shadow: none; }
 }
 
-.study-settings-archive-note {
-    margin-block-start: 14px;
-    display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    justify-content: space-between;
-    gap: 10px;
-    padding: 10px 12px;
-    border: 1px dashed var(--line);
-    border-radius: var(--radius);
-    background: var(--inset);
-}
-.study-nav a.nav-archive-link { border-style: dashed; }
-
 .placement-banner {
     display: grid;
     gap: 10px;
@@ -795,7 +768,6 @@
     background: var(--inset);
     font-weight: 700;
 }
-.reference-course-banner { padding: var(--panel-space); border-radius: var(--radius); margin-block: 10px; }
 .chapter-simulator-details { margin-block-start: 14px; }
 .interview-scenario-tabs { display: flex; flex-wrap: wrap; gap: 8px; }
 .interview-scenario-tab { min-height: 44px; min-width: 44px; white-space: normal; text-align: start; }
@@ -829,8 +801,8 @@
     font-variant-numeric: tabular-nums;
 }
 .mock-timer-badge.is-expired {
-    border-color: var(--error, #b42318);
-    color: var(--error, #b42318);
+    border-color: var(--error-ink);
+    color: var(--error-ink);
     background: var(--inset);
 }
 .mock-score-grid {

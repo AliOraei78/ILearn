@@ -1,0 +1,130 @@
+@implements IAsyncDisposable
+
+@if (Context.Current is { } context)
+{
+    <dialog id="tutor-chat-panel" class="@PanelClass" aria-labelledby="tutor-chat-title" @ref="dialog">
+        <div class="tutor-heading">
+            <div class="tutor-heading-main">
+                <button type="button" class="tutor-icon-btn"
+                        aria-label="@(historyOpen ? "بستن تاریخچهٔ گفت‌وگوها" : "نمایش تاریخچهٔ گفت‌وگوها")"
+                        title="@(historyOpen ? "بستن تاریخچهٔ گفت‌وگوها" : "نمایش تاریخچهٔ گفت‌وگوها")"
+                        aria-expanded="@(historyOpen ? "true" : "false")"
+                        aria-pressed="@(historyOpen ? "true" : "false")"
+                        @onclick="ToggleHistory">
+                    <PixelIcon Kind="history" />
+                </button>
+                <div class="tutor-heading-text">
+                    <h2 id="tutor-chat-title" tabindex="-1" @ref="heading">@(ActiveThread?.Title ?? "گفت‌وگوی جدید با مربی")</h2>
+                    <p class="muted tutor-context-chip"><LearningText Text="@context.Topic" Inline="true" /></p>
+                </div>
+            </div>
+            <div class="tutor-window-controls">
+                <button type="button" class="tutor-icon-btn"
+                        disabled="@(sending || expired)"
+                        aria-label="گفت‌وگوی جدید"
+                        title="گفت‌وگوی جدید"
+                        @onclick="StartNewChat">
+                    <PixelIcon Kind="plus" />
+                </button>
+                <button type="button" class="tutor-icon-btn tutor-wide-toggle"
+                        aria-label="@(sizeMode == "wide" ? "اندازهٔ فشرده" : "بزرگ‌نمایی پنجره")"
+                        title="@(sizeMode == "wide" ? "اندازهٔ فشرده" : "بزرگ‌نمایی پنجره")"
+                        @onclick="ToggleWide">
+                    <PixelIcon Kind="@(sizeMode == "wide" ? "compact" : "wide")" />
+                </button>
+                <button type="button" class="tutor-icon-btn"
+                        aria-label="@(sizeMode == "fullscreen" ? "خروج از تمام‌صفحه" : "نمای تمام‌صفحه")"
+                        title="@(sizeMode == "fullscreen" ? "خروج از تمام‌صفحه" : "نمای تمام‌صفحه")"
+                        @onclick="ToggleFullscreen">
+                    <PixelIcon Kind="@(sizeMode == "fullscreen" ? "restore" : "fullscreen")" />
+                </button>
+                <button type="button" class="tutor-icon-btn"
+                        aria-label="کوچک‌کردن پنجره"
+                        title="کوچک‌کردن پنجره"
+                        @onclick="Minimize">
+                    <PixelIcon Kind="minimize" />
+                </button>
+                <button type="button" class="tutor-close"
+                        aria-label="بستن گفت‌وگو"
+                        title="بستن گفت‌وگو"
+                        @onclick="Close">×</button>
+            </div>
+        </div>
+
+        <div class="tutor-body @(historyOpen ? "history-open" : null)">
+            <TutorThreadSidebar @ref="sidebar"
+                                Threads="threads"
+                                ActiveThreadId="@activeThreadId"
+                                RenamingThreadId="@renamingThreadId"
+                                DeletingThreadId="@deletingThreadId"
+                                @bind-ThreadSearch="threadSearch"
+                                @bind-RenameDraft="renameDraft"
+                                Sending="@sending"
+                                Expired="@expired"
+                                LoadingThreads="@loadingThreads"
+                                ThreadsLoaded="@threadsLoaded"
+                                OnStartNew="StartNewChat"
+                                OnClearSearch="ClearThreadSearch"
+                                OnSelectThread="SelectThread"
+                                OnBeginRename="BeginRename"
+                                OnSubmitRename="SubmitRename"
+                                OnCancelRename="CancelRename"
+                                OnBeginDelete="BeginDelete"
+                                OnConfirmDelete="ConfirmDelete"
+                                OnCancelDelete="CancelDelete" />
+
+            <div class="tutor-main">
+                <div class="tutor-transcript" aria-label="تاریخچهٔ گفت‌وگو" role="region" tabindex="0" @ref="transcript">
+                    <TutorTranscript HasOlder="@hasOlder"
+                                     LoadingTurns="@loadingTurns"
+                                     LoadingThreads="@loadingThreads"
+                                     ThreadsLoaded="@threadsLoaded"
+                                     TurnsLoaded="@turnsLoaded"
+                                     Sending="@sending"
+                                     Expired="@expired"
+                                     Turns="turns"
+                                     QuickStarters="QuickStarters"
+                                     PendingQuestion="@pendingQuestion"
+                                     PendingTopic="@pendingTopic"
+                                     ContextTopic="@context.Topic"
+                                     PendingCreatedAt="@pendingCreatedAt"
+                                     CopiedTurnId="@copiedTurnId"
+                                     FormatTime="TimeLabel"
+                                     CopyCodeBlock="CopyCodeBlock"
+                                     OnLoadOlder="LoadOlder"
+                                     OnUseStarter="UseStarter"
+                                     OnCopyReply="CopyReplyArgs" />
+                </div>
+
+                @if (showScrollBottom)
+                {
+                    <div class="tutor-scroll-bar">
+                        <button type="button" class="tutor-jump-bottom" @onclick="ScrollToBottom">
+                            <PixelIcon Kind="down" />
+                            <span>رفتن به آخرین پیام</span>
+                        </button>
+                    </div>
+                }
+
+                <TutorComposer @ref="composer"
+                               @bind-Draft="draft"
+                               LiveAnnouncement="@liveAnnouncement"
+                               TransientNotice="@transientNotice"
+                               Error="@error"
+                               HasFailedQuestion="@(failedQuestion is not null)"
+                               Expired="@expired"
+                               Sending="@sending"
+                               TurnsLoaded="@turnsLoaded"
+                               LoadingTurns="@loadingTurns"
+                               LoadingThreads="@loadingThreads"
+                               LoginUrl="@LoginRedirectUrl"
+                               OnSend="Send"
+                               OnCancelSend="CancelSend"
+                               OnRetrySend="RetryFailedSend"
+                               OnRetryLoad="RetryLoad"
+                               OnClosePanel="Close" />
+            </div>
+        </div>
+        <div class="tutor-resize-handle" data-resize-handle="true" aria-hidden="true"></div>
+    </dialog>
+}

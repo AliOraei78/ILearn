@@ -49,7 +49,7 @@ const record = name => { checks.push(name); console.log('PASS ' + name); };
         response = await context.request.get(base + '/login', { headers: { Host: 'evil.example' } }); assert.equal(response.status(), 400);
         response = await context.request.get(base + '/login', { headers: { Host: 'qa.ilearn.test' } }); assert.ok(response.headers()['strict-transport-security']);
         record('Production rejects HTTP and unapproved hosts; public HTTPS emits HSTS');
-        for (const file of ['/.env', '/appsettings.json', '/App_Data/keys', '/ILearn.Android/keys/password.txt', '/Content/csharp-v2.json']) {
+        for (const file of ['/.env', '/appsettings.json', '/App_Data/keys', '/ILearn.Android/keys/password.txt', '/artifacts/curriculum-study.pack']) {
             response = await context.request.get(base + file); assert.equal(response.status(), 404, file);
         }
         record('Secrets, server configuration, keys and source content are not public static files');
@@ -85,10 +85,12 @@ const record = name => { checks.push(name); console.log('PASS ' + name); };
         await expect.poll(() => page.evaluate(() => window.__securityViolations.length)).toBeGreaterThan(0);
         assert.equal(await page.evaluate(() => window.__securityInjected || window.__securityFrame || false), false);
         record('Enforced CSP prevents injected scripts and srcdoc frames from executing');
-        await page.goto(base + '/code-room');
-        await page.locator('#draft').fill('Synthetic security test answer.');
-        await page.getByRole('button', { name: 'بررسی پاسخ با هوش مصنوعی', exact: true }).click();
-        await expect(page.locator('.code-room-workspace .feedback, .room-workspace .feedback, .work > .feedback').first()).toContainText('پاسخ ساختگی', { timeout: 30000 });
+        await page.goto(base + '/study?section=lesson&unit=CSJ00&session=2');
+        const workshop = page.locator('details.study-question[data-activity-kind="workshop"]');
+        await workshop.locator('summary').first().click();
+        await workshop.locator('textarea').fill('Synthetic security test answer.');
+        await workshop.getByRole('button', { name: 'بررسی پاسخ با هوش مصنوعی', exact: true }).click();
+        await expect(workshop.locator('.feedback[role=status]').first()).toContainText('پاسخ ساختگی', { timeout: 30000 });
         assert.equal(modelRequests, 1);
         record('Authenticated Blazor still saves and grades through the fixed free model fixture under CSP');
         await page.goto(base + '/profile');

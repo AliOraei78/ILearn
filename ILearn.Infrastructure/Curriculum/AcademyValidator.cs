@@ -12,9 +12,8 @@ static class AcademyValidator
         var activeCourses = lessons.Select(lesson => lesson.Subject);
         if (courseIds.Count == 0 || courseIds.Count != courses.Count || !courseIds.SetEquals(activeCourses) ||
             courses.Any(course => string.IsNullOrWhiteSpace(course.Id) || string.IsNullOrWhiteSpace(course.Title) ||
-                string.IsNullOrWhiteSpace(course.DisplayTitle) ||
-                course.Track is not (Course.CoreTrack or Course.ReferenceTrack)))
-            throw new InvalidDataException("Each curriculum course must have a title, valid track, and at least one active chapter.");
+                string.IsNullOrWhiteSpace(course.DisplayTitle)))
+            throw new InvalidDataException("Each curriculum course must have a title and at least one active chapter.");
 
         foreach (var course in courses)
             ValidateCoursePlacement(course);

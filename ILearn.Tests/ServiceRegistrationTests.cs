@@ -33,6 +33,7 @@ public sealed class ServiceRegistrationTests
         Assert.IsType<WebReviewer>(services.GetRequiredService<IReviewer>());
         Assert.Same(services.GetRequiredService<IReviewer>(), services.GetRequiredService<ITutorModel>());
         Assert.IsType<ServerAiSettingsStore>(services.GetRequiredService<IAiSettingsStore>());
+        Assert.Same(services.GetRequiredService<IAiSettingsStore>(), services.GetRequiredService<IAiProfileResolver>());
         Assert.IsType<TutorChatStore>(services.GetRequiredService<ITutorChatStore>());
         Assert.NotNull(services.GetRequiredService<TutorChat>());
         Assert.NotNull(services.GetRequiredService<PlayerStore>());
@@ -40,10 +41,11 @@ public sealed class ServiceRegistrationTests
         Assert.NotNull(services.GetRequiredService<PostgresCurriculum>());
 
         Assert.Equal(ServiceLifetime.Scoped, Assert.Single(builder.Services, d => d.ServiceType == typeof(ExperienceCalculator)).Lifetime);
-
-        Assert.Equal(ServiceLifetime.Scoped, Assert.Single(builder.Services, d => d.ServiceType == typeof(ICurriculum)).Lifetime);
         Assert.Equal(ServiceLifetime.Scoped, Assert.Single(builder.Services, d => d.ServiceType == typeof(IAcademyCatalog)).Lifetime);
-        Assert.Equal(ServiceLifetime.Scoped, Assert.Single(builder.Services, d => d.ServiceType == typeof(ICodeRoomCatalog)).Lifetime);
-        Assert.Equal(ServiceLifetime.Scoped, Assert.Single(builder.Services, d => d.ServiceType == typeof(IInterviewCatalog)).Lifetime);
+        Assert.Equal(ServiceLifetime.Scoped, Assert.Single(builder.Services, d => d.ServiceType == typeof(StudyPlanner)).Lifetime);
+        Assert.Equal(ServiceLifetime.Scoped, Assert.Single(builder.Services, d => d.ServiceType == typeof(StudySessionEngine)).Lifetime);
+        Assert.Equal(ServiceLifetime.Scoped, Assert.Single(builder.Services, d => d.ServiceType == typeof(CoursePlacementService)).Lifetime);
+        Assert.Equal(ServiceLifetime.Scoped, Assert.Single(builder.Services, d => d.ServiceType == typeof(InterviewSimulatorService)).Lifetime);
+        Assert.Equal(ServiceLifetime.Scoped, Assert.Single(builder.Services, d => d.ServiceType == typeof(StudyTime)).Lifetime);
     }
 }

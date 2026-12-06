@@ -1,0 +1,30 @@
+<nav class="toolbar study-nav" aria-label="آموزشگاه و کارگاه">
+    @if (ReturnToToday.HasDelegate)
+    {
+        <button type="button" @onclick="ReturnToToday">امروز</button>
+    }
+    else
+    {
+        <a class="button-link" href="/study" aria-current="@(Active == "today" ? "page" : null)">امروز</a>
+    }
+    <a class="button-link" href="/study?section=paths"
+       aria-current="@(Active is "paths" or "lesson" or "free" ? "page" : null)">دروس و فصل‌ها</a>
+    @foreach (var section in Sections)
+    {
+        <a class="button-link" href="@($"/study?section={section.Id}")"
+           aria-current="@(Active == section.Id ? "page" : null)">@(section.Title)</a>
+    }
+</nav>
+
+@code {
+    [Parameter, EditorRequired] public string Active { get; set; } = "";
+    [Parameter] public EventCallback ReturnToToday { get; set; }
+
+    static readonly (string Id, string Title)[] Sections =
+    [
+        ("mock", "مصاحبهٔ آزمایشی"),
+        ("calendar", "تقویم"),
+        ("progress", "پیشرفت و مرور"),
+        ("settings", "تنظیمات")
+    ];
+}

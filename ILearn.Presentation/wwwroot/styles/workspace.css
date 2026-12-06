@@ -58,10 +58,7 @@
 .workspace-brand .brand img { width: 34px; height: 34px; }
 .game-sidebar nav { display: grid; gap: 4px; margin: 12px 0 0; }
 .workspace-nav-label { padding: 7px 10px 2px; color: var(--muted); font-size: .73rem; }
-.workspace-nav-divider { border-block-start: 1px solid var(--line); margin-block: 8px 2px; }
-.game-sidebar :is(svg, .workspace-code-icon) { flex: none; }
-.workspace-code-icon { direction: ltr; unicode-bidi: isolate; font: .84rem var(--code-font); }
-.workspace-code-icon::before { content: "{ }"; }
+.game-sidebar svg { flex: none; }
 .game-sidebar nav a {
     display: flex;
     align-items: center;
@@ -75,7 +72,6 @@
     font-size: .88rem;
     text-decoration: none;
 }
-.game-sidebar nav a.nav-archive-link { font-size: .82rem; border-style: dashed; }
 .game-sidebar nav a:hover { background: var(--surface); color: var(--ink); }
 .game-sidebar nav a.active {
     border-color: var(--line);

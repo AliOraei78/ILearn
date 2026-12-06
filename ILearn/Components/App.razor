@@ -11,7 +11,7 @@
     <link rel="stylesheet" href="@Assets["_content/ILearn.Presentation/styles/foundation.css"]" />
     <link rel="stylesheet" href="@Assets["_content/ILearn.Presentation/styles/workspace.css"]" />
     <link rel="stylesheet" href="@Assets["_content/ILearn.Presentation/styles/academy.css"]" />
-    <link rel="stylesheet" href="@Assets["_content/ILearn.Presentation/styles/practice.css"]" />
+    <link rel="stylesheet" href="@Assets["_content/ILearn.Presentation/styles/tutor-chat.css"]" />
     <link rel="stylesheet" href="@Assets["_content/ILearn.Presentation/styles/accounts.css"]" />
     <link rel="stylesheet" href="@Assets["ILearn.styles.css"]" />
     <ImportMap AdditionalAttributes="@(new Dictionary<string, object> { ["nonce"] = HttpContext.Items["CspNonce"]! })" />
@@ -22,7 +22,6 @@
     <Routes @rendermode="PageRenderMode" />
     <ReconnectModal />
     <script src="@Assets["_framework/blazor.web.js"]"></script>
-    <script src="@Assets["_content/ILearn.Presentation/textarea.js"]" defer></script>
     <script src="@Assets["_content/ILearn.Presentation/avatars.js"]" defer></script>
     <script src="@Assets["verification.js"]" defer></script>
 </body>

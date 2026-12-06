@@ -8,7 +8,13 @@
 <header><Brand /><h1>@(InvalidRequest?"درخواست معتبر نیست":"صفحه پیدا نشد")</h1></header>
 <main class="work account-panel">
  <p>@(InvalidRequest?"درخواست یا فرم معتبر نیست. صفحه را دوباره باز کن و از همان صفحه تلاش کن.":"نشانی این صفحه وجود ندارد. از معرفی بازی یا آموزشگاه ادامه بده.")</p>
- <a class="button-link" href="@(InvalidRequest?"/lobby":"/")">@(InvalidRequest?"بازگشت به آموزشگاه":"بازگشت به معرفی بازی")</a>
+ <div class="toolbar">
+  <a class="button-link primary" href="/study">بازگشت به آموزشگاه</a>
+  @if (!InvalidRequest)
+  {
+   <a class="button-link" href="/">بازگشت به معرفی بازی</a>
+  }
+ </div>
 </main>
 @code {
  [CascadingParameter] public HttpContext? Context {get;set;}

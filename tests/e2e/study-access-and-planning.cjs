@@ -69,12 +69,13 @@ async function audit(page, base) {
     await page.getByRole('button', { name: 'ساخت پروفایل و شروع' }).click();
     await expect(page).toHaveURL(base + '/study');
 
-    // 1. Settings: verify Core-only selection & archive notice (zero legacy picker cards)
+    // 1. Settings: verify Core-only selection (zero legacy picker cards or archive notice)
     await expect(page.locator('.study-reference-picker')).toHaveCount(0);
     await expect(page.locator('.study-course-card[data-course-id="csharp-core"]')).toHaveAttribute('aria-pressed', 'true');
-    await expect(page.locator('.study-settings-archive-note a[href="/study?section=reference"]')).toBeVisible();
+    await expect(page.locator('.study-settings-archive-note')).toHaveCount(0);
+    await expect(page.locator('#game-navigation a[href*="section=reference"]')).toHaveCount(0);
     await inspect('settings-core-only', true);
-    record('settings hides legacy reference courses in active Academy and links cleanly to archive');
+    record('settings hides legacy archive controls and renders Core paths cleanly');
 
     // 2. Configure Core track with 60-min budget -> verify projected multi-step daily schedule (through CSJ00 and CSJ01 simulator)
     await page.locator('.study-preset-btn', { hasText: '60 دقیقه' }).click();
@@ -84,7 +85,7 @@ async function audit(page, base) {
     await expect(page.locator('#study-today-title')).toBeVisible();
     const plannedItemsCount = await page.locator('.study-day-panels .study-list > li').count();
     assert.ok(plannedItemsCount >= 4, `Expected multi-step daily projection (>=4 follow-up items), got ${plannedItemsCount}`);
-    await expect(page.locator('.study-day-panels')).toContainText('بخش 2 از 2');
+    await expect(page.locator('.study-day-panels')).toContainText('بخش 2 از 4');
     await expect(page.locator('.study-day-panels')).toContainText('تمرین');
     await expect(page.locator('.study-day-panels')).toContainText('شبیه‌ساز مصاحبه');
     await inspect('today-projected-plan', true);
@@ -120,16 +121,16 @@ async function audit(page, base) {
     await expect(page.locator('#study-today-title')).toBeVisible();
     record('rest day diagnosis allows explicit official continuation outside budget');
 
-    // 5. Complete Chapter Hub on R001 (Summary, Topics, Example, ExampleOutput, Practice/Exam Hub, Related CodeRoom/Interview)
-    await page.goto(base + '/study?section=lesson&unit=R001');
+    // 5. Complete Chapter Hub on CSJ00 (Summary, Topics, Example, ExampleOutput, Practice/Exam Hub)
+    await page.goto(base + '/study?section=lesson&unit=CSJ00');
     await expect(page.locator('#chapter-preview-title')).toBeVisible();
-    const refBox = page.locator('details.chapter-reference-box');
-    await expect(refBox).toBeVisible();
-    await refBox.locator('summary').click();
-    await expect(refBox).toContainText('سرفصل‌های این فصل');
-    await expect(refBox).toContainText('خلاصهٔ کلیدی');
-    await expect(refBox).toContainText('مثال کامل فصل');
-    await expect(refBox.locator('pre code').first()).toBeVisible();
+    const outlineBox = page.locator('details.session-outline');
+    await expect(outlineBox).toBeVisible();
+    await outlineBox.locator('summary').click();
+    await expect(outlineBox).toContainText('سرفصل‌های این فصل');
+    await expect(outlineBox).toContainText('خلاصهٔ کلیدی');
+    await expect(outlineBox).toContainText('مثال کامل فصل');
+    await expect(outlineBox.locator('pre code').first()).toBeVisible();
 
     const hubPanel = page.locator('.chapter-hub-panel');
     await expect(hubPanel).toBeVisible();
@@ -137,35 +138,35 @@ async function audit(page, base) {
     await expect(hubPanel.getByRole('button', { name: /خودآزمایی آزاد/ })).toBeVisible();
 
     await expect(page.locator('.chapter-hub-footer a')).toBeVisible();
-    await inspect('chapter-hub-r001', true);
+    await inspect('chapter-hub-csj00', true);
 
     // Pager moves to section 2
     await page.locator('.study-part-pager a', { hasText: 'بخش بعدی' }).click();
     await expect(page.getByText('بخش 2 از 4', { exact: true })).toBeVisible();
-    record('chapter hub renders summary, topics, example/output, section pager, assessment hub, and related links');
+    record('chapter hub renders summary, topics, example/output, section pager, assessment hub, and path link');
 
-    // 6. Direct Free Practice & Free Self-Test on LOCKED, NON-ACTIVE-PATH chapter (EF01) on 0-min rest day
+    // 6. Direct Free Practice & Free Self-Test on LOCKED, NON-ACTIVE-PATH chapter (RAJ01) on 0-min rest day
     const beforeFreeTopics = await page.evaluate(async () => JSON.parse(await ilearnOffline.read('progress')).Study.Topics);
-    await page.goto(base + '/study?section=lesson&unit=EF01');
+    await page.goto(base + '/study?section=lesson&unit=RAJ01');
     await expect(page.locator('#chapter-preview-title')).toBeVisible();
     await page.getByRole('button', { name: 'تمرین هدایت‌شدهٔ فصل (آزاد)', exact: true }).click();
     await expect(page.locator('#study-free-title')).toBeVisible();
     await expect(page.locator('.tutor-launcher')).toBeVisible(); // AI tutor allowed in free practice
     await page.getByRole('button', { name: 'راهنمای بعدی', exact: true }).click();
     await expect(page.locator('.study-session .feedback')).toBeVisible();
-    await solveQuestions(page, content.StudyAssessments.EF01[0]);
+    await solveQuestions(page, content.StudyAssessments.RAJ01[0]);
     await page.getByRole('button', { name: 'ثبت و بررسی پاسخ', exact: true }).click();
     await expect(page.getByRole('region', { name: 'بازخورد پاسخ‌ها' })).toBeVisible();
     await expect(page.locator('.study-main .feedback').first()).toContainText('100 از ۱۰۰');
     assert.deepEqual(await page.evaluate(async () => JSON.parse(await ilearnOffline.read('progress')).Study.Topics), beforeFreeTopics);
-    await inspect('free-practice-ef01', true);
+    await inspect('free-practice-raj01', true);
 
-    // Direct URL for free self-test quiz on PG01 (locked, outside paths, 0-min budget)
-    await page.goto(base + '/study?section=quiz&unit=PG01');
+    // Direct URL for free self-test quiz on RAJ01 (locked, outside paths, 0-min budget)
+    await page.goto(base + '/study?section=quiz&unit=RAJ01');
     await expect(page.locator('#study-free-title')).toBeVisible();
     await expect(page.locator('.tutor-launcher')).toHaveCount(0); // AI tutor locked in self-test
     await expect(page.getByRole('button', { name: 'راهنمای بعدی' })).toHaveCount(0);
-    await solveQuestions(page, content.StudyAssessments.PG01[0]);
+    await solveQuestions(page, content.StudyAssessments.RAJ01[0]);
     await page.getByRole('button', { name: 'ثبت و بررسی پاسخ', exact: true }).click();
     await expect(page.getByRole('region', { name: 'بازخورد پاسخ‌ها' })).toBeVisible();
     assert.deepEqual(await page.evaluate(async () => JSON.parse(await ilearnOffline.read('progress')).Study.Topics), beforeFreeTopics);

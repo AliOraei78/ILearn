@@ -74,271 +74,36 @@ public sealed record StudyDayDiagnosis(
 
 public sealed class StudyPlanner(IReadOnlyList<StudyTopic> catalog, int pathLimit = 4, double suggestedMaximumMultiplier = 1.5)
 {
-    public const int DefaultEmergencyMinutes = 2;
-    public const int MinEmergencyMinutes = 1;
-    public const int MaxEmergencyMinutes = 120;
+    readonly PrerequisiteGraph graph = new(catalog);
 
     public int PathLimit { get; } = pathLimit;
-    public IReadOnlyList<StudyTopic> Catalog { get; } = catalog;
-    readonly IReadOnlyDictionary<string, StudyTopic> byId = catalog.ToDictionary(topic => topic.Id, StringComparer.Ordinal);
+    public IReadOnlyList<StudyTopic> Catalog => graph.Catalog;
+    public PrerequisiteGraph Graph => graph;
 
-    public StudyTopic? Find(string id) => byId.GetValueOrDefault(id);
+    public StudyTopic? Find(string id) => graph.Find(id);
 
-    public static int EffectiveEmergencyMinutes(StudySettings? settings) =>
-        settings is { EmergencyMinutes: >= MinEmergencyMinutes and <= MaxEmergencyMinutes }
-            ? settings.EmergencyMinutes
-            : DefaultEmergencyMinutes;
+    public void Configure(StudyProgress progress, StudySettings settings) =>
+        StudyScheduleSettings.Configure(progress, settings, Catalog, PathLimit);
 
-    public static bool IsEmergencyActive(StudyProgress progress, DateOnly date) =>
-        progress.Days.GetValueOrDefault(date)?.EmergencyMode == true;
-
-    public static int BaseBudget(StudySettings settings, DayOfWeek day) =>
-        settings.WeekdayMinutes.GetValueOrDefault(day, settings.DailyMinutes);
-
-    public static int Budget(StudyProgress progress, DateOnly date)
-    {
-        if (progress.Settings is not { } settings) return 0;
-        if (progress.Days.TryGetValue(date, out var day) && day.EmergencyMode)
-            return day.EmergencyMinutes is >= MinEmergencyMinutes and <= MaxEmergencyMinutes
-                ? day.EmergencyMinutes.Value
-                : EffectiveEmergencyMinutes(settings);
-        return progress.Overrides.GetValueOrDefault(date, BaseBudget(settings, date.DayOfWeek));
-    }
-
-    public static int RemainingMinutes(StudyProgress progress, DateOnly date, DateTimeOffset now) =>
-        Math.Max(0, Budget(progress, date) - (int)Math.Ceiling(SecondsUsed(progress, date, now) / 60d));
-
-    public static int FallbackStageMinutes(StudyStage stage) => stage switch
-    {
-        StudyStage.Lesson => 4,
-        StudyStage.Practice or StudyStage.Recovery => 3,
-        _ => 2
-    };
-
-    public int CompletedEstimatedMinutes(StudyProgress progress, DateOnly date) =>
-        progress.Topics.Sum(pair =>
-        {
-            var topic = Find(pair.Key);
-            return pair.Value.Sessions
-                .Where(session => session.Date == date && session.Completed)
-                .Sum(session => topic is not null
-                    ? Task(topic, session.Stage,
-                        session.Stage == StudyStage.Lesson && session.LessonResumeIndex is { } resumeIndex
-                            ? topic.Source.GetSessionPosition(resumeIndex)
-                            : session.LessonPosition).Minutes
-                    : FallbackStageMinutes(session.Stage));
-        });
-
-    public int RemainingMinutesFor(StudyProgress progress, DateOnly date, DateTimeOffset now)
-    {
-        var daily = BuildDailyPlan(progress, date);
-        return Math.Max(0, daily.BudgetMinutes - daily.CompletedEstimatedMinutes);
-    }
-
-    public void Configure(StudyProgress progress, StudySettings settings)
-    {
-        if (settings.Paths.Length == 0 || settings.Paths.Length > PathLimit ||
-            settings.Paths.Distinct().Count() != settings.Paths.Length ||
-            settings.Paths.Any(path => !Catalog.Any(topic => topic.Path == path)))
-            throw new ArgumentException("مسیرهای یادگیری معتبر را به‌ترتیب اولویت انتخاب کن.");
-        ValidateMinutes(settings.DailyMinutes);
-        if (settings.EmergencyMinutes == 0) settings.EmergencyMinutes = DefaultEmergencyMinutes;
-        ValidateEmergencyMinutes(settings.EmergencyMinutes);
-        if (settings.GrowthLimit is { } limit) ValidateMinutes(limit);
-        foreach (var minutes in settings.WeekdayMinutes.Values) ValidateMinutes(minutes);
-        if (settings.Goal.Length > 250 || settings.LongTermGoal.Length > 250)
-            throw new ArgumentException("برای هر هدف حداکثر ۲۵۰ نویسه بنویس.");
-        progress.Settings = settings;
-    }
-
-    public static bool MigrateLegacyAcademyToCore(
-        Progress progress,
-        IReadOnlyList<string> corePaths,
-        IReadOnlySet<string> coreTopicIds)
-    {
-        if (progress.Study.Settings is not { } settings || corePaths.Count == 0)
-            return false;
-        var coreSet = corePaths.ToHashSet(StringComparer.Ordinal);
-        var kept = settings.Paths.Where(coreSet.Contains).Distinct(StringComparer.Ordinal).ToArray();
-        if (kept.Length == settings.Paths.Length && kept.Length > 0)
-            return false;
-
-        settings.Paths = kept.Length > 0 ? kept : [corePaths[0]];
-
-        foreach (var topicId in progress.Study.Topics.Keys.Where(id => !coreTopicIds.Contains(id)).ToArray())
-            progress.Study.Topics.Remove(topicId);
-
-        var coreSessionDates = progress.Study.Topics.Values
-            .SelectMany(state => state.Sessions.Select(session => session.Date))
-            .ToHashSet();
-
-        foreach (var date in progress.Study.Days.Keys.Where(d => !coreSessionDates.Contains(d)).ToArray())
-            progress.Study.Days.Remove(date);
-
-        if (coreSessionDates.Count == 0)
-            progress.Study.Overrides.Clear();
-
-        progress.Entries.Clear();
-        progress.Positions.Clear();
-        progress.IntroductionsRead.Clear();
-        progress.IntroductionSessions.Clear();
-        progress.Lesson = "";
-        progress.Position = 0;
-        progress.CodeRoomExercise = "";
-        progress.InterviewQuestion = "";
-
-        return true;
-    }
-
-    public static void ActivateEmergency(StudyProgress progress, DateOnly date, int? customMinutes = null)
-    {
-        if (progress.Settings is null)
-            throw new InvalidOperationException("ابتدا برنامهٔ یادگیری را تنظیم کن.");
-        if (customMinutes is { } custom)
-        {
-            ValidateEmergencyMinutes(custom);
-            progress.Settings.EmergencyMinutes = custom;
-        }
-        var minutes = EffectiveEmergencyMinutes(progress.Settings);
-        var day = Day(progress, date);
-        day.EmergencyMode = true;
-        day.EmergencyMinutes = minutes;
-        progress.Overrides.Remove(date);
-    }
-
-    public static void DeactivateEmergency(StudyProgress progress, DateOnly date)
-    {
-        if (progress.Days.TryGetValue(date, out var day))
-        {
-            day.EmergencyMode = false;
-            day.EmergencyMinutes = null;
-            day.Completed = false;
-        }
-        progress.Overrides.Remove(date);
-    }
-
-    public static void SetEmergencyMinutes(StudyProgress progress, DateOnly date, int minutes)
-    {
-        ValidateEmergencyMinutes(minutes);
-        if (progress.Settings is { } settings)
-            settings.EmergencyMinutes = minutes;
-        if (progress.Days.TryGetValue(date, out var day) && day.EmergencyMode)
-        {
-            day.EmergencyMinutes = minutes;
-            day.Completed = false;
-        }
-    }
-
-    public static void Override(StudyProgress progress, DateOnly date, int? minutes)
-    {
-        if (progress.Days.TryGetValue(date, out var day))
-        {
-            day.EmergencyMode = false;
-            day.EmergencyMinutes = null;
-            day.Completed = false;
-        }
-        if (minutes is null) progress.Overrides.Remove(date);
-        else
-        {
-            ValidateMinutes(minutes.Value);
-            progress.Overrides[date] = minutes.Value;
-        }
-    }
-
-    public bool Unlocked(StudyTopic topic, StudyProgress progress)
-    {
-        var visited = new HashSet<string>(StringComparer.Ordinal);
-        bool Check(StudyTopic current) => current.Prerequisites.All(id =>
-            progress.Topics.GetValueOrDefault(id) is { Mastered: true } or { WeakReviewPending: true } &&
-            byId.TryGetValue(id, out var parent) &&
-            (!visited.Add(id) || Check(parent)));
-        return Check(topic);
-    }
+    public bool Unlocked(StudyTopic topic, StudyProgress progress) =>
+        graph.Unlocked(topic, progress);
 
     public IReadOnlyList<StudyTopic> BlockingPrerequisites(StudyTopic topic, StudyProgress progress) =>
-        topic.Prerequisites
-            .Where(id => progress.Topics.GetValueOrDefault(id) is not { Mastered: true } and not { WeakReviewPending: true } && byId.ContainsKey(id))
-            .Select(id => byId[id])
-            .ToArray();
+        graph.BlockingPrerequisites(topic, progress);
 
-    public IReadOnlyList<StudyTopic> RootPrerequisites(StudyTopic topic, StudyProgress progress)
-    {
-        var roots = new List<StudyTopic>();
-        var visited = new HashSet<string>(StringComparer.Ordinal);
+    public IReadOnlyList<StudyTopic> RootPrerequisites(StudyTopic topic, StudyProgress progress) =>
+        graph.RootPrerequisites(topic, progress);
 
-        void Walk(StudyTopic current)
-        {
-            foreach (var id in current.Prerequisites)
-            {
-                if (progress.Topics.GetValueOrDefault(id) is { Mastered: true } or { WeakReviewPending: true } || !byId.TryGetValue(id, out var parent))
-                    continue;
-                if (!visited.Add(id)) continue;
-                var parentUnmet = parent.Prerequisites
-                    .Any(grandId => progress.Topics.GetValueOrDefault(grandId) is not { Mastered: true } and not { WeakReviewPending: true });
-                if (!parentUnmet)
-                    roots.Add(parent);
-                else
-                    Walk(parent);
-            }
-        }
-
-        Walk(topic);
-        return roots;
-    }
-
-    public CourseReadinessInfo CourseReadiness(string courseId, StudyProgress progress)
-    {
-        var chapters = Catalog.Where(topic => topic.Path == courseId).ToArray();
-        var mastered = chapters.Count(topic => progress.Topics.GetValueOrDefault(topic.Id)?.Mastered == true);
-        var unlocked = chapters.Count(topic => Unlocked(topic, progress));
-        var available = chapters.Count(topic =>
-            progress.Topics.GetValueOrDefault(topic.Id)?.Mastered != true && Unlocked(topic, progress));
-
-        var firstBlocked = available > 0
-            ? null
-            : chapters.FirstOrDefault(topic =>
-                progress.Topics.GetValueOrDefault(topic.Id)?.Mastered != true && !Unlocked(topic, progress));
-
-        var immediate = firstBlocked is null ? [] : BlockingPrerequisites(firstBlocked, progress);
-        var roots = firstBlocked is null ? [] : RootPrerequisites(firstBlocked, progress);
-        var requiredCourses = new List<string>();
-        var visited = new HashSet<string>(StringComparer.Ordinal);
-
-        void CollectExternalCourses(StudyTopic current)
-        {
-            foreach (var id in current.Prerequisites)
-            {
-                if (progress.Topics.GetValueOrDefault(id) is { Mastered: true } or { WeakReviewPending: true } || !byId.TryGetValue(id, out var parent))
-                    continue;
-                if (!visited.Add(id)) continue;
-                if (parent.Path != courseId && !requiredCourses.Contains(parent.Path, StringComparer.Ordinal))
-                    requiredCourses.Add(parent.Path);
-                CollectExternalCourses(parent);
-            }
-        }
-
-        if (firstBlocked is not null)
-            CollectExternalCourses(firstBlocked);
-
-        return new(
-            courseId,
-            chapters.Length,
-            mastered,
-            unlocked,
-            available,
-            requiredCourses,
-            firstBlocked,
-            immediate,
-            roots);
-    }
+    public CourseReadinessInfo CourseReadiness(string courseId, StudyProgress progress) =>
+        graph.CourseReadiness(courseId, progress);
 
     public StudyDailyPlan BuildDailyPlan(StudyProgress progress, DateOnly date, int maxSteps = 24)
     {
         if (progress.Settings is not { } settings)
             return new(date, 0, false, [], [], 0);
 
-        var emergency = IsEmergencyActive(progress, date);
-        var budget = Budget(progress, date);
+        var emergency = StudyScheduleSettings.IsEmergencyActive(progress, date);
+        var budget = StudyScheduleSettings.Budget(progress, date);
         var activePaths = settings.Paths.ToHashSet(StringComparer.Ordinal);
         var day = progress.Days.GetValueOrDefault(date);
         var priorPlanned = day?.Planned ?? [];
@@ -362,16 +127,8 @@ public sealed class StudyPlanner(IReadOnlyList<StudyTopic> catalog, int pathLimi
                 if (session.Date != date || !session.Completed) continue;
                 totalCompletedOnDate++;
 
-                var pos = session.Stage == StudyStage.Lesson && session.LessonResumeIndex is { } resumeIndex && topic is not null
-                    ? topic.Source.GetSessionPosition(resumeIndex)
-                    : session.LessonPosition;
-                if (session.Stage == StudyStage.Lesson && topic is not null)
-                    pos = Math.Clamp(pos, 0, topic.Source.Sessions.Length - 1);
-
-                var resume = session.Stage == StudyStage.Lesson
-                    ? (session.LessonResumeIndex ?? (topic is not null ? topic.Source.GetSessionResumeIndex(pos) : pos))
-                    : 0;
-                var key = StudyTask.ProgressKey(topicId, session.Stage, resume);
+                var pos = PrerequisiteGraph.SessionPosition(topic, session);
+                var key = PrerequisiteGraph.SessionProgressKey(topicId, topic, session);
 
                 var priorIdx = priorPlannedOrder.TryGetValue(key, out var idx) ? idx : int.MaxValue;
                 if (!inActivePath && priorIdx == int.MaxValue)
@@ -382,7 +139,7 @@ public sealed class StudyPlanner(IReadOnlyList<StudyTopic> catalog, int pathLimi
 
                 var estimatedMinutes = topic is not null
                     ? Task(topic, session.Stage, pos).Minutes
-                    : FallbackStageMinutes(session.Stage);
+                    : StudyScheduleSettings.FallbackStageMinutes(session.Stage);
                 var step = new StudyCompletedStep(
                     key,
                     topic,
@@ -457,7 +214,7 @@ public sealed class StudyPlanner(IReadOnlyList<StudyTopic> catalog, int pathLimi
                         !projectedTopics.Contains(topic.Id) &&
                         progress.Topics.GetValueOrDefault(topic.Id) is not { Mastered: true } and not { WeakReviewPending: true } &&
                         topic.AssessmentVariants > 0 &&
-                        UnlockedWithProjected(topic, progress, projectedMastered));
+                        graph.Unlocked(topic, progress, projectedMastered));
 
                 if (nextTopic is null) break;
 
@@ -489,7 +246,7 @@ public sealed class StudyPlanner(IReadOnlyList<StudyTopic> catalog, int pathLimi
         var daily = BuildDailyPlan(progress, date);
         if (progress.Settings is null) return daily;
 
-        var day = Day(progress, date);
+        var day = StudyScheduleSettings.Day(progress, date);
         day.PlannedMinutes = daily.BudgetMinutes;
         day.Planned =
         [
@@ -541,9 +298,6 @@ public sealed class StudyPlanner(IReadOnlyList<StudyTopic> catalog, int pathLimi
         }
         return result;
     }
-
-    public IReadOnlyList<StudyPlannedStep> ProjectDay(StudyProgress progress, DateOnly date, DateTimeOffset now, int maxSteps = 12) =>
-        BuildDailyPlan(progress, date, maxSteps).RemainingSteps;
 
     public StudyDayDiagnosis DiagnoseEmptyPlan(StudyProgress progress, DateOnly date, DateTimeOffset now)
     {
@@ -627,9 +381,9 @@ public sealed class StudyPlanner(IReadOnlyList<StudyTopic> catalog, int pathLimi
         var stage = state?.Stage ?? StudyStage.Lesson;
         if (topic.Source.JobReady?.Interview is not null &&
             stage == StudyStage.Lesson &&
-            StudySessionEngine.EffectiveMode(state) == TopicStudyMode.Review)
+            CoursePlacementService.EffectiveMode(state) == TopicStudyMode.Review)
             stage = StudyStage.Assessment;
-        if (stage is StudyStage.Assessment or StudyStage.Placement && !availableAssessment) return null;
+        if (stage == StudyStage.Assessment && !availableAssessment) return null;
         var position = state?.LessonResumeIndex is { } resumeIndex
             ? topic.Source.GetSessionPosition(resumeIndex)
             : state?.LessonPosition ?? 0;
@@ -649,67 +403,6 @@ public sealed class StudyPlanner(IReadOnlyList<StudyTopic> catalog, int pathLimi
         };
         return new(topic, stage, minutes, (int)Math.Ceiling(minutes * suggestedMaximumMultiplier),
             stage == StudyStage.Lesson ? lessonPosition : 0);
-    }
-
-    public static int TaskSecondsUsedToday(StudyProgress progress, StudyTask task, DateOnly date, DateTimeOffset now)
-    {
-        if (!progress.Topics.TryGetValue(task.Topic.Id, out var state)) return 0;
-        var targetResume = task.Stage == StudyStage.Lesson
-            ? task.Topic.Source.GetSessionResumeIndex(task.LessonPosition)
-            : 0;
-        var logged = state.Sessions
-            .Where(s => s.Date == date && s.Stage == task.Stage &&
-                (task.Stage != StudyStage.Lesson ||
-                 (s.LessonResumeIndex ?? task.Topic.Source.GetSessionResumeIndex(s.LessonPosition)) == targetResume))
-            .Sum(s => s.Seconds);
-        var active = state.ActiveOn == date && state.Stage == task.Stage &&
-            (task.Stage != StudyStage.Lesson || state.LessonPosition == task.LessonPosition)
-            ? StudySessionEngine.Elapsed(state, now)
-            : 0;
-        return logged + active;
-    }
-
-    public static int EffectiveMinutes(StudyProgress progress, StudyTask task, DateOnly date, DateTimeOffset now, int available)
-    {
-        var state = progress.Topics.GetValueOrDefault(task.Topic.Id);
-        if (state is not { Open: true } || state.Stage != task.Stage ||
-            (task.Stage == StudyStage.Lesson && state.LessonPosition != task.LessonPosition))
-            return task.Minutes;
-        var spentMinutes = (int)Math.Ceiling(TaskSecondsUsedToday(progress, task, date, now) / 60d);
-        var remaining = Math.Max(1, task.Minutes - spentMinutes);
-        return available > 0 ? Math.Min(remaining, available) : remaining;
-    }
-
-    public static void RememberPlan(StudyProgress progress, DateOnly date, IEnumerable<StudyTask> tasks)
-    {
-        var day = Day(progress, date);
-        var completed = progress.Topics.SelectMany(pair => pair.Value.Sessions
-                .Where(session => session.Date == date && session.Completed)
-                .Select(session => StudyTask.ProgressKey(pair.Key, session.Stage, session.LessonResumeIndex ?? session.LessonPosition)))
-            .ToHashSet();
-        day.Planned = [.. day.Planned.Where(completed.Contains).Concat(tasks.Select(task => task.Key)).Distinct()];
-        day.PlannedMinutes = Budget(progress, date);
-    }
-
-    public static StudyDay Day(StudyProgress progress, DateOnly date)
-    {
-        if (!progress.Days.TryGetValue(date, out var day)) progress.Days[date] = day = new();
-        return day;
-    }
-
-    public static int SecondsUsed(StudyProgress progress, DateOnly date, DateTimeOffset now) =>
-        progress.Topics.Values.Sum(state => state.Sessions.Where(s => s.Date == date).Sum(s => s.Seconds) +
-            (state.ActiveOn == date ? StudySessionEngine.Elapsed(state, now) : 0));
-
-    public static void ValidateMinutes(int minutes)
-    {
-        if (minutes is < 0 or > 24 * 60) throw new ArgumentException("بودجه باید بین صفر و ۱۴۴۰ دقیقه باشد.");
-    }
-
-    public static void ValidateEmergencyMinutes(int minutes)
-    {
-        if (minutes is < MinEmergencyMinutes or > MaxEmergencyMinutes)
-            throw new ArgumentException("تایم اضطراری باید بین ۱ تا ۱۲۰ دقیقه باشد.");
     }
 
     IReadOnlyList<StudyTask> OrderedCandidates(StudyProgress progress, DateOnly date)
@@ -734,7 +427,7 @@ public sealed class StudyPlanner(IReadOnlyList<StudyTopic> catalog, int pathLimi
         HashSet<string> projectedMastered)
     {
         var topic = firstTask.Topic;
-        var reachedAssessment = firstTask.Stage is StudyStage.Assessment or StudyStage.Placement or StudyStage.Review;
+        var reachedAssessment = firstTask.Stage is StudyStage.Assessment or StudyStage.Review;
 
         if (firstTask.Stage == StudyStage.Lesson)
         {
@@ -790,16 +483,6 @@ public sealed class StudyPlanner(IReadOnlyList<StudyTopic> catalog, int pathLimi
 
         if (reachedAssessment)
             projectedMastered.Add(topic.Id);
-    }
-
-    bool UnlockedWithProjected(StudyTopic topic, StudyProgress progress, HashSet<string> projectedMastered)
-    {
-        var visited = new HashSet<string>(StringComparer.Ordinal);
-        bool Check(StudyTopic current) => current.Prerequisites.All(id =>
-            (progress.Topics.GetValueOrDefault(id) is { Mastered: true } or { WeakReviewPending: true } || projectedMastered.Contains(id)) &&
-            byId.TryGetValue(id, out var parent) &&
-            (!visited.Add(id) || Check(parent)));
-        return Check(topic);
     }
 
     static string PrimaryReason(StudyTask task, StudyProgress progress) =>

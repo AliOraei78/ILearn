@@ -16,12 +16,6 @@
             var selected = AcademyView == key || (AcademyView, key) is ("session", "today") or ("lesson" or "free", "paths");
             <a href="@url" class="@(selected ? "active" : null)" aria-current="@(selected ? "page" : null)" @onclick="Close">@label</a>
         }
-        <span class="workspace-nav-divider" aria-hidden="true"></span>
-        <span class="workspace-nav-label">بایگانی</span>
-        <a href="/study?section=reference"
-           class="nav-archive-link @(AcademyView == "reference" ? "active" : null)"
-           aria-current="@(AcademyView == "reference" ? "page" : null)"
-           @onclick="Close">آرشیو دروس قبلی</a>
     </nav>
 </aside>
 

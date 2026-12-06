@@ -33,19 +33,6 @@ public sealed class LearningTests
     }
 
     [Fact]
-    public void OldProgressKeepsWorkAndSkipsIntroOnlyForStartedLesson()
-    {
-        var progress = JsonSerializer.Deserialize<Progress>("""{"Version":1,"Lesson":"S05","Position":7,"Entries":{"csharp/S05/workshop":{"Draft":"code","Complete":true}}}""")!;
-        Assert.True(progress.HasStarted("S05"));
-        Assert.False(progress.HasStarted("S06"));
-        Assert.Equal(7, progress.Position);
-        Assert.True(new Progress { Lesson = "S05", Position = 4 }.HasStarted("S05"));
-        Assert.False(new Progress().HasStarted("S05"));
-        progress.IntroductionsRead.Add("csharp/S06");
-        Assert.True(progress.HasStarted("S06"));
-    }
-
-    [Fact]
     public async Task ReviewerSendsFullContext()
     {
         var activity = new Activity
@@ -59,19 +46,19 @@ public sealed class LearningTests
         };
         var handler = new CaptureHandler();
         await new Reviewer(new HttpClient(handler), ReviewerConfig)
-            .Get(activity, "پاسخ کامل", CancellationToken.None, new Lesson { Id = "R001", Title = "متدها" });
+            .Get(activity, "پاسخ کامل", CancellationToken.None, new Lesson { Id = "CSJ00", Title = "مقدمات" });
         using var body = JsonDocument.Parse(handler.Body);
         using var context = JsonDocument.Parse(body.RootElement.GetProperty("messages")[1].GetProperty("content").GetString()!);
         Assert.Equal(activity.Prompt, context.RootElement.GetProperty("question").GetString());
         Assert.Equal(activity.Code, context.RootElement.GetProperty("code").GetString());
         Assert.Equal(activity.Explanation, context.RootElement.GetProperty("rubric").GetString());
         Assert.Equal("پاسخ کامل", context.RootElement.GetProperty("studentAnswer").GetString());
-        Assert.Equal("R001", context.RootElement.GetProperty("lessonId").GetString());
+        Assert.Equal("CSJ00", context.RootElement.GetProperty("lessonId").GetString());
     }
 
     [Theory]
-    [InlineData("PostgreSQL", "optimize")]
-    [InlineData("Redis", "predict")]
+    [InlineData("REST API Core", "workshop")]
+    [InlineData("C# Core", "explain")]
     public async Task ReviewerReceivesTechnologyTemplateAndReferenceWithoutImposingCSharp(string technology, string template)
     {
         var activity = new Activity
@@ -82,16 +69,14 @@ public sealed class LearningTests
             SolutionCode = "reference"
         };
         var handler = new CaptureHandler();
-        const string description = "دستور تمرین از دیتابیس";
         await new Reviewer(new HttpClient(handler), ReviewerConfig)
-            .Get(activity, "پاسخ", CancellationToken.None, technology: technology, template: template, templateDescription: description);
+            .Get(activity, "پاسخ", CancellationToken.None, technology: technology, template: template);
         using var body = JsonDocument.Parse(handler.Body);
         var messages = body.RootElement.GetProperty("messages");
         Assert.DoesNotContain("تو مدرس دقیق C#", messages[0].GetProperty("content").GetString());
         using var context = JsonDocument.Parse(messages[1].GetProperty("content").GetString()!);
         Assert.Equal(technology, context.RootElement.GetProperty("technology").GetString());
         Assert.Equal(template, context.RootElement.GetProperty("template").GetString());
-        Assert.Equal(description, context.RootElement.GetProperty("templateDescription").GetString());
         Assert.Equal(activity.Solution, context.RootElement.GetProperty("referenceAnswer").GetString());
         Assert.Equal(activity.SolutionCode, context.RootElement.GetProperty("referenceCode").GetString());
     }
@@ -109,12 +94,10 @@ public sealed class LearningTests
         Assert.Equal(2, handler.Calls);
     }
 
-    [Theory]
-    [InlineData(false)]
-    [InlineData(true)]
-    public async Task BothModelActionsUseOnlyTheFixedFreeModel(bool explain)
+    [Fact]
+    public async Task ModelReviewUsesOnlyTheFixedFreeModel()
     {
-        var handler = new CaptureHandler(explain ? "این توضیح پاسخ مرجع است." : null);
+        var handler = new CaptureHandler();
         var reviewer = new Reviewer(new HttpClient(handler), ReviewerConfig);
         var activity = new Activity
         {
@@ -123,8 +106,7 @@ public sealed class LearningTests
             SolutionCode = "int x = 0;",
             ReferenceFiles = new() { ["Program.cs"] = "Console.WriteLine(3);" }
         };
-        if (explain) Assert.Equal("این توضیح پاسخ مرجع است.", await reviewer.Answer(activity, CancellationToken.None));
-        else Assert.Equal(100, (await reviewer.Get(activity, "پاسخ", CancellationToken.None)).score);
+        Assert.Equal(100, (await reviewer.Get(activity, "پاسخ", CancellationToken.None)).score);
         Assert.Equal(1, handler.Calls);
         Assert.Equal("https://openrouter.ai/api/v1/chat/completions", handler.Url?.ToString());
         Assert.Equal("Bearer fixture-review-key", handler.Authorization);
@@ -138,47 +120,20 @@ public sealed class LearningTests
         foreach (var price in payload.GetProperty("provider").GetProperty("max_price").EnumerateObject())
             Assert.Equal(0, price.Value.GetInt32());
         Assert.False(payload.GetProperty("reasoning").GetProperty("enabled").GetBoolean());
-        if (explain)
-        {
-            Assert.False(payload.TryGetProperty("response_format", out _));
-            using var context = JsonDocument.Parse(payload.GetProperty("messages")[1].GetProperty("content").GetString()!);
-            Assert.Equal(activity.Solution, context.RootElement.GetProperty("answer").GetString());
-            Assert.Equal(activity.SolutionCode, context.RootElement.GetProperty("code").GetString());
-            Assert.Equal(activity.ReferenceFiles["Program.cs"], context.RootElement.GetProperty("referenceFiles").GetProperty("Program.cs").GetString());
-        }
-        else
-        {
-            var format = payload.GetProperty("response_format");
-            Assert.Equal("json_schema", format.GetProperty("type").GetString());
-            Assert.True(format.GetProperty("json_schema").GetProperty("strict").GetBoolean());
-            Assert.False(format.GetProperty("json_schema").GetProperty("schema").GetProperty("additionalProperties").GetBoolean());
-        }
+        var format = payload.GetProperty("response_format");
+        Assert.Equal("json_schema", format.GetProperty("type").GetString());
+        Assert.True(format.GetProperty("json_schema").GetProperty("strict").GetBoolean());
+        Assert.False(format.GetProperty("json_schema").GetProperty("schema").GetProperty("additionalProperties").GetBoolean());
     }
 
-    [Theory]
-    [InlineData(false)]
-    [InlineData(true)]
-    public async Task MissingApiKeyNeverSendsAModelRequest(bool explain)
+    [Fact]
+    public async Task MissingApiKeyNeverSendsAModelRequest()
     {
         var handler = new CaptureHandler();
         var reviewer = new Reviewer(new HttpClient(handler), new ConfigurationBuilder().Build());
-        await Assert.ThrowsAsync<InvalidOperationException>(async () =>
-        {
-            if (explain) await reviewer.Answer(new Activity(), CancellationToken.None);
-            else await reviewer.Get(new Activity(), "پاسخ", CancellationToken.None);
-        });
+        await Assert.ThrowsAsync<InvalidOperationException>(() =>
+            reviewer.Get(new Activity(), "پاسخ", CancellationToken.None));
         Assert.Equal(0, handler.Calls);
-    }
-
-    [Theory]
-    [InlineData("")]
-    [InlineData("English only")]
-    public async Task ExplanationRejectsEmptyOrNonPersianReplies(string content)
-    {
-        var handler = new CaptureHandler(content);
-        await Assert.ThrowsAsync<InvalidDataException>(() =>
-            new Reviewer(new HttpClient(handler), ReviewerConfig).Answer(new Activity(), CancellationToken.None));
-        Assert.Equal(1, handler.Calls);
     }
 
     [Theory]

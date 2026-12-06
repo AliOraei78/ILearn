@@ -74,12 +74,18 @@ public static partial class ActivityEvaluation
         _ => c
     }));
 
-    public static int[] OrderSeed(int count, Guid playerId, string key, int[]? forbiddenOrder = null)
+    public static int[] HashOrder(int count, Guid playerId, string key, int salt = 0)
     {
         if (count <= 1) return Enumerable.Range(0, count).ToArray();
-        var order = Enumerable.Range(0, count).OrderBy(index => Convert.ToHexString(
-            SHA256.HashData(Encoding.UTF8.GetBytes($"{playerId:N}/{index}/{key}")))).ToArray();
-        if (forbiddenOrder is not null && order.SequenceEqual(forbiddenOrder))
+        var saltPart = salt == 0 ? "" : $"/{salt}";
+        return Enumerable.Range(0, count).OrderBy(index => Convert.ToHexString(
+            SHA256.HashData(Encoding.UTF8.GetBytes($"{playerId:N}/{index}{saltPart}/{key}")))).ToArray();
+    }
+
+    public static int[] OrderSeed(int count, Guid playerId, string key, int[]? forbiddenOrder = null)
+    {
+        var order = HashOrder(count, playerId, key);
+        if (count > 1 && forbiddenOrder is not null && order.SequenceEqual(forbiddenOrder))
             (order[0], order[1]) = (order[1], order[0]);
         return order;
     }

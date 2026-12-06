@@ -1,5 +1,4 @@
 using System.Xml.Linq;
-using ILearn.Features.LegacyRedirect;
 
 namespace ILearn.Tests;
 
@@ -10,7 +9,7 @@ public class ArchitectureTests
     [Fact]
     public void InnerLayersDoNotReferenceAdapters()
     {
-        foreach (var assembly in new[] { typeof(Activity).Assembly, typeof(ICurriculum).Assembly })
+        foreach (var assembly in new[] { typeof(Activity).Assembly, typeof(IAcademyCatalog).Assembly })
             Assert.DoesNotContain(assembly.GetReferencedAssemblies(), a =>
                 a.Name!.StartsWith("Microsoft.AspNetCore", StringComparison.Ordinal) ||
                 a.Name.StartsWith("Npgsql", StringComparison.Ordinal) ||
@@ -56,7 +55,7 @@ public class ArchitectureTests
     [Fact]
     public void DomainAndApplicationDependOnlyOnTheRuntimeAndDomain()
     {
-        foreach (var assembly in new[] { typeof(Activity).Assembly, typeof(ICurriculum).Assembly })
+        foreach (var assembly in new[] { typeof(Activity).Assembly, typeof(IAcademyCatalog).Assembly })
             Assert.All(assembly.GetReferencedAssemblies(), reference =>
                 Assert.True(
                     reference.Name!.StartsWith("System", StringComparison.Ordinal) || reference.Name == "ILearn.Domain",
@@ -66,7 +65,7 @@ public class ArchitectureTests
     [Fact]
     public void SharedPresentationDoesNotReferenceHostsOrInfrastructure()
     {
-        Assert.DoesNotContain(typeof(Home).Assembly.GetReferencedAssemblies(), reference =>
+        Assert.DoesNotContain(typeof(ILearn.Features.Study.Study).Assembly.GetReferencedAssemblies(), reference =>
             reference.Name == "ILearn" ||
             reference.Name == "ILearn.Offline" ||
             reference.Name!.StartsWith("ILearn.Infrastructure", StringComparison.Ordinal) ||
@@ -86,35 +85,55 @@ public class ArchitectureTests
     }
 
     [Fact]
-    public void PresentationNeverResolvesServicesManuallyAndKeepsFeatureModulesIsolated()
+    public void PresentationAndLayersContainNoLegacyArchiveModulesOrReferences()
     {
-        var presentationFiles = Directory.EnumerateFiles(Path.Combine(Root, "ILearn.Presentation"), "*.*", SearchOption.AllDirectories)
-            .Where(path => (path.EndsWith(".cs", StringComparison.Ordinal) || path.EndsWith(".razor", StringComparison.Ordinal))
-                           && !path.Contains($"{Path.DirectorySeparatorChar}obj{Path.DirectorySeparatorChar}")
-                           && !path.Contains($"{Path.DirectorySeparatorChar}bin{Path.DirectorySeparatorChar}"));
-
-        foreach (var file in presentationFiles)
-        {
-            var content = File.ReadAllText(file);
-            Assert.DoesNotContain("IServiceProvider", content, StringComparison.Ordinal);
-            Assert.DoesNotContain("CSharpSubject", content, StringComparison.Ordinal);
-            Assert.DoesNotContain("Lesson.SubjectTitle", content, StringComparison.Ordinal);
-            if (file.Contains($"{Path.DirectorySeparatorChar}Features{Path.DirectorySeparatorChar}", StringComparison.Ordinal))
-            {
-                Assert.DoesNotContain("\"csharp\"", content, StringComparison.Ordinal);
-            }
-        }
-
-        Assert.Null(typeof(Lesson).GetMethod("SubjectTitle"));
+        Assert.False(Directory.Exists(Path.Combine(Root, "archive")));
+        Assert.False(Directory.Exists(Path.Combine(Root, "ILearn.Domain", "CodeRoom")));
+        Assert.False(Directory.Exists(Path.Combine(Root, "ILearn.Domain", "Interviews")));
         Assert.False(Directory.Exists(Path.Combine(Root, "ILearn.Offline", "Learning")));
         Assert.False(Directory.Exists(Path.Combine(Root, "ILearn.Presentation", "Features", "CodeRoom")));
         Assert.False(Directory.Exists(Path.Combine(Root, "ILearn.Presentation", "Features", "Interview")));
-        Assert.True(File.Exists(Path.Combine(Root, "archive", "legacy-practice", "code-room-archive.json")));
-        Assert.True(File.Exists(Path.Combine(Root, "archive", "legacy-practice", "interviews-archive.json")));
+        Assert.False(Directory.Exists(Path.Combine(Root, "ILearn.Presentation", "Features", "LegacyRedirect")));
+        Assert.False(File.Exists(Path.Combine(Root, "ILearn.Presentation", "Features", "Study", "Views", "ReferenceArchiveView.razor")));
+        Assert.Null(typeof(Lesson).GetMethod("SubjectTitle"));
+
+        string[] bannedTokens = ["CodeRoom", "InterviewBank", "LegacyRedirect", "ReferenceArchive"];
+        string[] codeProjects =
+        [
+            "ILearn.Domain",
+            "ILearn.Application",
+            "ILearn.Infrastructure",
+            "ILearn.Infrastructure.Server",
+            "ILearn.Presentation",
+            "ILearn",
+            "ILearn.Offline"
+        ];
+
+        foreach (var project in codeProjects)
+        {
+            var files = Directory.EnumerateFiles(Path.Combine(Root, project), "*.*", SearchOption.AllDirectories)
+                .Where(path => (path.EndsWith(".cs", StringComparison.Ordinal) || path.EndsWith(".razor", StringComparison.Ordinal))
+                               && !path.Contains($"{Path.DirectorySeparatorChar}obj{Path.DirectorySeparatorChar}")
+                               && !path.Contains($"{Path.DirectorySeparatorChar}bin{Path.DirectorySeparatorChar}"));
+            foreach (var file in files)
+            {
+                var content = File.ReadAllText(file);
+                foreach (var banned in bannedTokens)
+                    Assert.DoesNotContain(banned, content, StringComparison.Ordinal);
+
+                if (project == "ILearn.Presentation")
+                {
+                    Assert.DoesNotContain("IServiceProvider", content, StringComparison.Ordinal);
+                    Assert.DoesNotContain("Lesson.SubjectTitle", content, StringComparison.Ordinal);
+                    if (file.Contains($"{Path.DirectorySeparatorChar}Features{Path.DirectorySeparatorChar}", StringComparison.Ordinal))
+                        Assert.DoesNotContain("\"csharp\"", content, StringComparison.Ordinal);
+                }
+            }
+        }
     }
 
     [Fact]
-    public void SourceTreeContainsNoPythonScriptsOrCurriculumDataFiles()
+    public void PythonScriptsStayInToolsCurriculumAndNoCurriculumJsonExistsInProjects()
     {
         Assert.False(Directory.Exists(Path.Combine(Root, "verification")));
 
@@ -123,7 +142,7 @@ public class ArchitectureTests
             {
                 var rel = Path.GetRelativePath(Root, path).Replace('\\', '/');
                 return !rel.StartsWith(".git/", StringComparison.OrdinalIgnoreCase)
-                       && !rel.StartsWith("artifacts/", StringComparison.OrdinalIgnoreCase);
+                       && !rel.StartsWith("tools/curriculum/", StringComparison.OrdinalIgnoreCase);
             })
             .ToArray();
         Assert.Empty(pythonFiles);
@@ -142,15 +161,15 @@ public class ArchitectureTests
     }
 
     [Fact]
-    public void RepeatedCompletionDoesNotDuplicateXp()
+    public void RepeatedMasteryAndBonusTrackingDoNotDuplicateXp()
     {
-        var activity = new Activity { Id = "a", Kind = "choice" };
-        var lesson = new Lesson { Id = "R001", CourseId = Lesson.CSharpSubject, Activities = [activity] };
-        var entry = new Entry { Draft = "Console.WriteLine(1);" };
+        var calc = new ExperienceCalculator();
+        var today = new DateOnly(2026, 11, 20);
         var progress = new Progress();
-        progress.Entries["csharp/R001/a"] = entry;
-        LearningService.Complete(entry);
-        LearningService.Complete(entry);
-        Assert.Equal(10, LearningService.Xp([lesson], progress));
+        progress.Study.Topics["CSJ01"] = new() { Mastered = true };
+        progress.Study.Days[today] = new() { Completed = true, ExtraPractices = [new("free/bonus", "free", "CSJ01", "تمرین آزاد", 15)] };
+        Assert.Equal(40, calc.Calculate(progress));
+        progress.Study.Topics["CSJ01"].Mastered = true;
+        Assert.Equal(40, calc.Calculate(progress));
     }
 }

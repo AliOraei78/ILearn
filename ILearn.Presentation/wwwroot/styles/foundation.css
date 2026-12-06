@@ -141,7 +141,8 @@ nav { margin-block: 14px; }
     color: var(--paper-ink);
     border-color: var(--paper-line);
 }
-.paper-surface :is(.muted, .code-room-meta) { color: var(--paper-muted); }
+.paper-surface .muted { color: var(--paper-muted); }
+.paper-surface :is(.md-heading, .learning-text.is-markdown em) { color: inherit; }
 .paper-surface a:not(.button-link), .paper-surface summary:hover { color: var(--paper-ink); }
 .paper-surface details { border-block-start: 1px solid var(--paper-line); }
 .paper-surface pre { color: var(--ink); }
@@ -259,6 +260,7 @@ pre code { font: inherit; }
     border: 1px solid var(--line);
     border-radius: 4px;
     background: var(--inset);
+    color: var(--ink);
     unicode-bidi: isolate;
     overflow-wrap: anywhere;
 }
@@ -266,7 +268,7 @@ pre code { font: inherit; }
 .learning-table { margin-block: 12px 18px; overflow-x: auto; }
 .learning-table table { width: 100%; border-collapse: collapse; }
 .learning-table :is(th, td) { padding: 6px 8px; border: 1px solid var(--line); text-align: start; }
-.learning-table th { background: var(--control); }
+.learning-table th { background: var(--control); color: var(--ink); }
 canvas { width: 64px; height: 64px; image-rendering: pixelated; flex-shrink: 0; }
 .avatar-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(84px, 1fr)); gap: 10px; }
 .avatar-grid button { display: grid; place-items: center; padding: 8px; }

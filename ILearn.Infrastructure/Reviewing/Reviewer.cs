@@ -29,23 +29,13 @@ public sealed partial class Reviewer : IReviewer, ITutorModel
         return text;
     }
 
-    public async Task<string> Answer(Activity activity, CancellationToken ct)
-    {
-        var raw = await client.Complete(profile, ReviewPrompts.BuildAnswerMessages(activity), null, ct);
-        var text = ExtractReplyText(raw);
-        if (string.IsNullOrWhiteSpace(text) || text.Length > 8000 || !HasPersianLetters(text))
-            throw new InvalidDataException();
-        return text;
-    }
-
     public async Task<Review> Get(
         Activity activity,
         string draft,
         CancellationToken ct,
         Lesson? lesson = null,
         string technology = "C#",
-        string? template = null,
-        string? templateDescription = null)
+        string? template = null)
     {
         if (draft.Length > 16000) throw new ArgumentException("پاسخ باید حداکثر ۱۶۰۰۰ نویسه باشد.");
         ct.ThrowIfCancellationRequested();
@@ -53,7 +43,7 @@ public sealed partial class Reviewer : IReviewer, ITutorModel
         if (activity.MatchesReference(draft))
             return new Review(100, "پاسخ با نمونهٔ مرجع همین مرحله یکسان است.", [], "می‌توانی مرحلهٔ بعد را شروع کنی.") { ReferenceMatch = true };
 
-        var messages = ReviewPrompts.BuildReviewMessages(activity, draft, lesson, technology, template, templateDescription);
+        var messages = ReviewPrompts.BuildReviewMessages(activity, draft, lesson, technology, template);
         for (int attempt = 0; attempt < 2; attempt++)
         {
             var raw = await client.Complete(profile, messages, ReviewPrompts.ReviewSchema, ct);
@@ -168,66 +158,17 @@ public sealed partial class Reviewer : IReviewer, ITutorModel
             if (dto is null || string.IsNullOrWhiteSpace(dto.Summary) || !HasPersianLetters(dto.Summary))
                 return null;
 
-            var modelCriteria = dto.CriterionScores ?? [];
-            var mappedCriteria = new InterviewCriterionScore[challenge.Rubric.Length];
-            var weightedTotal = 0;
-
-            for (var i = 0; i < challenge.Rubric.Length; i++)
-            {
-                var expected = challenge.Rubric[i];
-                var match = modelCriteria.FirstOrDefault(c =>
-                                !string.IsNullOrWhiteSpace(c.Criterion) &&
-                                string.Equals(c.Criterion.Trim(), expected.Criterion.Trim(), StringComparison.OrdinalIgnoreCase))
-                            ?? modelCriteria.FirstOrDefault(c =>
-                                !string.IsNullOrWhiteSpace(c.Criterion) &&
-                                (c.Criterion.Contains(expected.Criterion, StringComparison.OrdinalIgnoreCase) ||
-                                 expected.Criterion.Contains(c.Criterion, StringComparison.OrdinalIgnoreCase)))
-                            ?? (i < modelCriteria.Length ? modelCriteria[i] : null);
-
-                var earned = match is null
-                    ? 0
-                    : Math.Clamp(match.EarnedPoints, 0, expected.Weight);
-                var covered = match is not null && (match.Covered || earned >= (int)Math.Ceiling(expected.Weight * 0.7));
-                var note = string.IsNullOrWhiteSpace(match?.Note)
-                    ? (covered ? "پوشش قابل قبول" : "نیازمند توضیح دقیق‌تر")
-                    : match.Note.Trim();
-                weightedTotal += earned;
-                mappedCriteria[i] = new InterviewCriterionScore(expected.Criterion, expected.Weight, earned, covered, note);
-            }
-
-            var redFlags = (dto.DetectedRedFlags ?? [])
-                .Where(s => !string.IsNullOrWhiteSpace(s))
-                .Select(s => s.Trim())
-                .Take(4)
-                .ToArray();
-            var missing = (dto.MissingPoints ?? [])
-                .Where(s => !string.IsNullOrWhiteSpace(s))
-                .Select(s => s.Trim())
-                .Take(5)
-                .ToArray();
-
-            if (missing.Length == 0)
-                missing = mappedCriteria.Where(c => !c.Covered).Select(c => c.Criterion).Take(5).ToArray();
-
-            var rawScore = modelCriteria.Length > 0 ? weightedTotal : Math.Clamp(dto.Score, 0, 100);
-            if (dto.Score >= 0 && dto.Score <= 100 && Math.Abs(rawScore - dto.Score) <= 10 && modelCriteria.Length > 0)
-                rawScore = weightedTotal;
-            if (redFlags.Length > 0)
-                rawScore = Math.Min(rawScore, 74);
-
-            var finalScore = Math.Clamp(rawScore, 0, 100);
-            var passed = finalScore >= 80 && redFlags.Length == 0;
-            var verdict = passed ? "قبول (تسلط مصاحبه‌ای)" : "نیازمند مرور تقویتی";
-
-            return new InterviewEvaluationResult(
-                finalScore,
-                verdict,
-                dto.Summary.Trim(),
-                mappedCriteria,
-                missing,
-                redFlags,
-                string.IsNullOrWhiteSpace(dto.FollowUpFeedback) ? "پاسخ پیگیری ثبت و بررسی شد." : dto.FollowUpFeedback.Trim(),
-                string.IsNullOrWhiteSpace(dto.NextHint) ? "نکات جاافتاده در Rubric را با مثال واقعی تمرین کن." : dto.NextHint.Trim());
+            var candidate = new InterviewEvaluationCandidate(
+                dto.Score,
+                dto.Summary,
+                dto.CriterionScores?
+                    .Select(c => new InterviewCriterionCandidate(c.Criterion, c.EarnedPoints, c.Covered, c.Note))
+                    .ToArray(),
+                dto.MissingPoints,
+                dto.DetectedRedFlags,
+                dto.FollowUpFeedback,
+                dto.NextHint);
+            return InterviewRubricScorer.Evaluate(challenge, candidate);
         }
         catch (Exception ex) when (ex is JsonException or KeyNotFoundException or InvalidOperationException) { }
         return null;

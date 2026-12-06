@@ -1,11 +1,12 @@
 using System.Text.Json;
+using System.Text.RegularExpressions;
 using ILearn.Application.Reviewing;
 using ILearn.Infrastructure.Reviewing;
 using Microsoft.JSInterop;
 
 namespace ILearn.Offline.Reviewing;
 
-public sealed class OfflineAiSettingsStore(IJSRuntime js, HttpClient http) : IAiSettingsStore
+public sealed class OfflineAiSettingsStore(IJSRuntime js, HttpClient http, AiPolicyOptions policy) : IAiSettingsStore, IAiProfileResolver
 {
     const string StorageKey = "aiSettings";
 
@@ -18,14 +19,15 @@ public sealed class OfflineAiSettingsStore(IJSRuntime js, HttpClient http) : IAi
 
     public async Task<AiSettingsView> Save(AiSettingsUpdate update, CancellationToken ct = default)
     {
-        var normalized = NormalizeUpdate(update);
-        var json = JsonSerializer.Serialize(normalized);
-        await js.InvokeVoidAsync("ilearnOffline.write", ct, StorageKey, json);
+        var normalized = policy.FixedOpenRouter ? DefaultStored() : NormalizeUpdate(update);
 
         if (update.ClearApiKey)
             await js.InvokeVoidAsync("ilearnOffline.setApiKey", ct, "");
         else if (!string.IsNullOrWhiteSpace(update.ApiKey))
-            await js.InvokeVoidAsync("ilearnOffline.setApiKey", ct, update.ApiKey.Trim());
+            await js.InvokeVoidAsync("ilearnOffline.setApiKey", ct, ValidateKey(update.ApiKey));
+
+        if (!policy.FixedOpenRouter)
+            await js.InvokeVoidAsync("ilearnOffline.write", ct, StorageKey, JsonSerializer.Serialize(normalized));
 
         var hasKey = await js.InvokeAsync<bool>("ilearnOffline.hasApiKey", ct);
         return BuildView(normalized, hasKey);
@@ -34,28 +36,32 @@ public sealed class OfflineAiSettingsStore(IJSRuntime js, HttpClient http) : IAi
     public async Task<AiSettingsView> Reset(CancellationToken ct = default)
     {
         var def = DefaultStored();
-        await js.InvokeVoidAsync("ilearnOffline.write", ct, StorageKey, JsonSerializer.Serialize(def));
         await js.InvokeVoidAsync("ilearnOffline.setApiKey", ct, "");
+        if (!policy.FixedOpenRouter)
+            await js.InvokeVoidAsync("ilearnOffline.write", ct, StorageKey, JsonSerializer.Serialize(def));
         return BuildView(def, hasKey: false);
     }
 
     public async Task<AiConnectionTestResult> TestConnection(AiSettingsUpdate candidate, CancellationToken ct = default)
     {
         StoredSettings normalized;
+        string key;
         try
         {
-            normalized = NormalizeUpdate(candidate, allowEmptyOllamaModel: true);
+            normalized = policy.FixedOpenRouter ? DefaultStored() : NormalizeUpdate(candidate, allowEmptyOllamaModel: true);
+            key = candidate.ClearApiKey
+                ? ""
+                : !string.IsNullOrWhiteSpace(candidate.ApiKey)
+                    ? ValidateKey(candidate.ApiKey)
+                    : await js.InvokeAsync<string>("ilearnOffline.apiKey", ct);
         }
         catch (ArgumentException ex)
         {
             return new(false, ex.Message, []);
         }
 
-        var key = candidate.ClearApiKey
-            ? ""
-            : !string.IsNullOrWhiteSpace(candidate.ApiKey)
-                ? candidate.ApiKey.Trim()
-                : await js.InvokeAsync<string>("ilearnOffline.apiKey", ct);
+        if (policy.FixedOpenRouter && string.IsNullOrWhiteSpace(key))
+            return new(false, "ابتدا کلید OpenRouter را وارد کن.", []);
 
         var view = BuildView(normalized, !string.IsNullOrWhiteSpace(key));
         var profile = BuildProfile(view, string.IsNullOrWhiteSpace(key) ? null : key);
@@ -65,12 +71,15 @@ public sealed class OfflineAiSettingsStore(IJSRuntime js, HttpClient http) : IAi
 
     public async Task<string[]> ListOllamaModels(string? endpoint, string? apiKey = null, CancellationToken ct = default)
     {
+        if (policy.FixedOpenRouter) return [];
         var resolved = AiDefaults.ValidateAndResolveEndpoint(AiProviderKind.Ollama, endpoint, runningInContainer: false);
         var key = string.IsNullOrWhiteSpace(apiKey)
             ? await js.InvokeAsync<string>("ilearnOffline.apiKey", ct)
             : apiKey.Trim();
         return await AiModelClient.ListOllamaModels(http, resolved, string.IsNullOrWhiteSpace(key) ? null : key, ct);
     }
+
+    public Task<ResolvedAiProfile> Resolve(Guid playerId, CancellationToken ct = default) => Resolve(ct);
 
     public async Task<ResolvedAiProfile> Resolve(CancellationToken ct = default)
     {
@@ -83,6 +92,7 @@ public sealed class OfflineAiSettingsStore(IJSRuntime js, HttpClient http) : IAi
 
     async Task<StoredSettings> ReadStored(CancellationToken ct)
     {
+        if (policy.FixedOpenRouter) return DefaultStored();
         try
         {
             var raw = await js.InvokeAsync<string?>("ilearnOffline.read", ct, StorageKey);
@@ -104,61 +114,34 @@ public sealed class OfflineAiSettingsStore(IJSRuntime js, HttpClient http) : IAi
 
     static StoredSettings NormalizeUpdate(AiSettingsUpdate update, bool allowEmptyOllamaModel = false)
     {
-        AiDefaults.ValidateAndResolveEndpoint(update.Provider, update.Endpoint, runningInContainer: false);
-        var displayEndpoint = AiDefaults.NormalizeEndpointForDisplay(update.Provider, update.Endpoint);
-        var model = update.Model?.Trim() ?? "";
-        if (update.Provider == AiProviderKind.OpenRouter && model.Length == 0)
-            model = AiDefaults.OpenRouterModel;
-        else if (!allowEmptyOllamaModel && model.Length == 0)
-            throw new ArgumentException("نام مدل هوش مصنوعی را وارد کن.");
+        var normalized = AiSettingsMapper.ValidateAndNormalize(update, allowEmptyOllamaModel: allowEmptyOllamaModel);
+        return new(
+            AiDefaults.FormatProvider(normalized.Provider),
+            normalized.Endpoint,
+            normalized.Model,
+            AiDefaults.FormatReasoning(normalized.Reasoning));
+    }
 
-        if (model.Length > 200 || model.Any(char.IsControl))
-            throw new ArgumentException("نام مدل معتبر نیست.");
-        if (displayEndpoint.Length > 500 || displayEndpoint.Any(char.IsControl))
-            throw new ArgumentException("آدرس Endpoint معتبر نیست.");
-        if (!string.IsNullOrWhiteSpace(update.ApiKey) &&
-            (update.ApiKey.Trim().Length > 512 || update.ApiKey.Any(char.IsControl)))
+    string ValidateKey(string value)
+    {
+        var key = value.Trim();
+        if (value.Any(char.IsControl) || key.Length is < 8 or > 512 ||
+            (policy.FixedOpenRouter && !Regex.IsMatch(key, @"\Ask-or-[A-Za-z0-9_-]{14,250}\z")))
             throw new ArgumentException("کلید API معتبر نیست.");
-
-        return new(
-            AiDefaults.FormatProvider(update.Provider),
-            displayEndpoint,
-            model,
-            AiDefaults.FormatReasoning(update.Reasoning));
+        return key;
     }
 
-    static AiSettingsView BuildView(StoredSettings stored, bool hasKey)
-    {
-        var provider = AiDefaults.ParseProvider(stored.Provider);
-        var defaultEndpoint = provider == AiProviderKind.Ollama ? AiDefaults.OllamaEndpoint : AiDefaults.OpenRouterEndpoint;
-        var defaultModel = provider == AiProviderKind.OpenRouter ? AiDefaults.OpenRouterModel : "";
-        var endpoint = string.IsNullOrWhiteSpace(stored.Endpoint)
-            ? defaultEndpoint
-            : AiDefaults.NormalizeEndpointForDisplay(provider, stored.Endpoint);
-        var model = string.IsNullOrWhiteSpace(stored.Model) ? defaultModel : stored.Model;
-        var reasoning = AiDefaults.ParseReasoning(stored.Reasoning);
-        var isLocal = Uri.TryCreate(endpoint, UriKind.Absolute, out var parsed) && AiDefaults.IsLoopbackOrDockerHost(parsed.Host);
+    static AiSettingsView BuildView(StoredSettings stored, bool hasKey) => AiSettingsMapper.BuildView(
+        AiDefaults.ParseProvider(stored.Provider),
+        stored.Endpoint,
+        stored.Model,
+        AiDefaults.ParseReasoning(stored.Reasoning),
+        hasCustomKey: hasKey,
+        hasServerDefaultKey: false);
 
-        return new(
-            provider,
-            endpoint,
-            model,
-            reasoning,
-            hasKey,
-            HasServerDefaultKey: false,
-            defaultEndpoint,
-            defaultModel,
-            isLocal);
-    }
-
-    static ResolvedAiProfile BuildProfile(AiSettingsView view, string? key)
-    {
-        var endpoint = AiDefaults.ValidateAndResolveEndpoint(view.Provider, view.Endpoint, runningInContainer: false);
-        var isDefaultFree = view.Provider == AiProviderKind.OpenRouter &&
-                            string.Equals(view.Model, AiDefaults.OpenRouterModel, StringComparison.OrdinalIgnoreCase) &&
-                            endpoint.ToString() == AiDefaults.OpenRouterEndpoint;
-        return new(view.Provider, endpoint, view.Model, view.Reasoning, key, isDefaultFree);
-    }
+    static ResolvedAiProfile BuildProfile(AiSettingsView view, string? key) => AiSettingsMapper.BuildProfile(
+        view,
+        key);
 
     sealed record StoredSettings(string Provider, string Endpoint, string Model, string Reasoning);
 }

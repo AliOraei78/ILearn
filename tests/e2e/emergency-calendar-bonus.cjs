@@ -80,8 +80,8 @@ async function audit(page, base) {
     await expect(page.locator('#study-today-title')).toBeVisible();
 
     // 0. Free practice BEFORE completing daily normal plan must NOT award extra XP or tick Today
-    await page.goto(base + '/study?section=practice&unit=EF01');
-    await solveQuestions(page, content.StudyAssessments.EF01[0]);
+    await page.goto(base + '/study?section=practice&unit=RAJ00');
+    await solveQuestions(page, content.StudyAssessments.RAJ00[0]);
     await page.getByRole('button', { name: 'ثبت و بررسی پاسخ', exact: true }).click();
     await expect(page.locator('.study-main .feedback').first()).toContainText('پس از تکمیل برنامهٔ امروز');
     await expect(page.locator('.study-main .feedback').first()).not.toContainText('امتیاز تشویقی)');
@@ -169,8 +169,12 @@ async function audit(page, base) {
     await expect(page.locator('.study-next .primary')).toBeVisible();
     await expect(page.locator('.study-bonus-banner')).toHaveCount(0);
 
-    await page.goto(base + '/study?section=paths&unit=API001');
-    await page.getByRole('button', { name: /شروع رسمی \(خارج از برنامهٔ روزانه\)/ }).click();
+    await page.goto(base + '/study?section=paths&unit=RAJ00');
+    await page.getByRole('button', { name: /(?:شروع رسمی|ادامهٔ آموزش) \(خارج از برنامهٔ روزانه\)/ }).click();
+    await expect(page.locator('#course-placement-title')).toBeVisible();
+    await page.getByRole('button', { name: 'تازه‌کارم · شروع مستقیم از ابتدا (بدون آزمون)', exact: true }).click();
+    await page.goto(base + '/study?section=paths&unit=RAJ00');
+    await page.getByRole('button', { name: /(?:شروع رسمی|ادامهٔ آموزش) \(خارج از برنامهٔ روزانه\)/ }).click();
     await expect(page.locator('#study-session-title')).toBeVisible();
     await page.getByRole('button', { name: 'پایان این بخش', exact: true }).click();
     await expect(page).toHaveURL(base + '/study');
@@ -178,12 +182,12 @@ async function audit(page, base) {
     await expect(page.locator('.study-bonus-banner')).toHaveCount(0);
     record('slow learner exceeding time parameter keeps remaining lessons unlocked and outside-path study waits for daily completion');
 
-    // 3. Re-enable emergency mode (5m: R001 part 1 (3m) already satisfies 5m plan), verify outside-path Extra XP & 'ادامهٔ فوری' button
+    // 3. Re-enable emergency mode (5m: CSJ00 part 1 already satisfies 5m plan), verify outside-path Extra XP & 'ادامهٔ فوری' button
     await emergencyBtn.click();
     await expect(emergencyBtn).toHaveText('فعالسازی برنامه عادی');
 
-    await page.goto(base + '/study?section=paths&unit=SQL001');
-    await page.getByRole('button', { name: /شروع رسمی \(خارج از برنامهٔ روزانه\)/ }).click();
+    await page.goto(base + '/study?section=paths&unit=RAJ00');
+    await page.getByRole('button', { name: /(?:شروع رسمی|ادامهٔ آموزش) \(خارج از برنامهٔ روزانه\)/ }).click();
     await expect(page.locator('#study-session-title')).toBeVisible();
     await page.getByRole('button', { name: 'پایان این بخش', exact: true }).click();
     await expect(page).toHaveURL(base + '/study');
@@ -227,9 +231,9 @@ async function audit(page, base) {
     await inspect('calendar-shamsi-week', true);
     record('Shamsi calendar shows lesson completion ratio, logged duration, and keeps selected day synced across month navigation');
 
-    // 5. Extra practice encouragement: pass free practice on EF01 AFTER day completion -> +10 XP more -> total 25 XP, badge, ★ مازاد
-    await page.goto(base + '/study?section=practice&unit=EF01');
-    await solveQuestions(page, content.StudyAssessments.EF01[0]);
+    // 5. Extra practice encouragement: pass free practice on RAJ00 AFTER day completion -> +10 XP more -> total 25 XP, badge, ★ مازاد
+    await page.goto(base + '/study?section=practice&unit=RAJ00');
+    await solveQuestions(page, content.StudyAssessments.RAJ00[0]);
     await page.getByRole('button', { name: 'ثبت و بررسی پاسخ', exact: true }).click();
     await expect(page.locator('.study-main .feedback').first()).toContainText('۱۰');
     await expect(page.locator('.study-main .feedback').first()).toContainText('امتیاز تشویقی');
@@ -248,19 +252,17 @@ async function audit(page, base) {
     await inspect('progress-badges', true);
     record('extra practice encouragement records +25 XP, unlocks milestone badge, and shows 7-day recent completion');
 
-    // 6. Inspect fixed Chapter Hub, Reference Archive, Job-Ready Simulator, and Tutor Chat
-    await page.goto(base + '/study?section=lesson&unit=R001');
+    // 6. Inspect fixed Chapter Hub, NotFound routes, Job-Ready Simulator, and Tutor Chat
+    await page.goto(base + '/study?section=lesson&unit=CSJ00');
     await expect(page.locator('#chapter-preview-title')).toBeVisible();
     await inspect('chapter-hub-fixed', true);
 
-    await page.goto(base + '/code-room');
-    await expect(page).toHaveURL(base + '/study');
-    await page.goto(base + '/interview');
-    await expect(page).toHaveURL(base + '/study');
-
-    await page.goto(base + '/study?section=reference');
-    await expect(page.locator('#reference-archive-title')).toBeVisible();
-    await inspect('reference-archive-fixed', true);
+    for (const removed of ['/code-room', '/interview', '/lobby']) {
+        await page.goto(base + removed);
+        await expect(page.getByRole('heading', { name: 'این صفحه پیدا نشد' })).toBeVisible();
+        await expect(page.locator('a[href="/study"]')).toBeVisible();
+    }
+    await expect(page.locator('#game-navigation a[href*="section=reference"]')).toHaveCount(0);
 
     await page.goto(base + '/study?section=lesson&unit=CSJ01');
     await expect(page.locator('#chapter-preview-title')).toBeVisible();

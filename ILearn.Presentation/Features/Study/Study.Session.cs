@@ -1,4 +1,5 @@
-using ILearn.Features.Study.Views;
+using ILearn.Features.Study.Calendar;
+using ILearn.Features.Study.Interview;
 using Microsoft.Extensions.Logging;
 
 namespace ILearn.Features.Study;
@@ -22,8 +23,8 @@ public partial class Study
         return (true, null);
     }
 
-    Task Start(StudyTopic topic, bool placement = false) =>
-        Start(topic, new StudyStartOptions(Placement: placement));
+    Task Start(StudyTopic topic) =>
+        Start(topic, new StudyStartOptions());
 
     Task StartFromReviewOrProgress(StudyTopic topic)
     {
@@ -35,10 +36,10 @@ public partial class Study
     {
         if (Content.Courses.FirstOrDefault(c => c.Id == topic.Path) is { } course &&
             Data is not null &&
-            StudySessionEngine.NeedsCoursePlacement(course, Data))
+            CoursePlacementService.NeedsCoursePlacement(course, Data))
         {
             placementCourseId = course.Id;
-            notice = "پیش از شروع اولین جلسهٔ این مسیر، آزمون تعیین سطح را ثبت کن تا مشخص شود نیاز به جلسهٔ مقدمات و بیگ‌پیکچر داری یا نه.";
+            notice = "برای شروع مسیر، تعیین سطح را انجام بده یا گزینهٔ «تازه‌کارم» را انتخاب کن.";
             SetView("placement");
             return;
         }
@@ -50,8 +51,7 @@ public partial class Study
             {
                 Sessions.Start(data, topic, today, now, options);
             }
-            catch (InvalidOperationException ex) when (!options.AllowOutsideBudget &&
-                (ex.Message.Contains("بودجهٔ امروز", StringComparison.Ordinal) || ex.Message.Contains("روز آزاد", StringComparison.Ordinal)))
+            catch (StudyStartBlockedException) when (!options.AllowOutsideBudget)
             {
                 wasBudgetBlocked = true;
                 throw;
@@ -194,7 +194,7 @@ public partial class Study
             !returnTo.Contains("section=quiz", StringComparison.Ordinal))
         {
             Navigation.NavigateTo(returnTo);
-            view = Section is "calendar" or "paths" or "reference" or "mock" or "progress" or "settings" or "lesson" or "placement" ? Section : "today";
+            view = Section is "calendar" or "paths" or "mock" or "progress" or "settings" or "lesson" or "placement" ? Section : "today";
         }
         else if (!string.IsNullOrWhiteSpace(unitId))
         {
@@ -235,7 +235,7 @@ public partial class Study
         var questions = Questions;
         var submittedStage = currentBefore.Stage;
         var wasCompletedBefore = Data is not null && StudyTracker.DayStatus(Data, Planner, today, today, DateTimeOffset.UtcNow).IsCompleted;
-        var wasRestDay = Data is { Settings: not null } && StudyPlanner.Budget(Data, today) == 0;
+        var wasRestDay = Data is { Settings: not null } && StudyScheduleSettings.Budget(Data, today) == 0;
         StudyAttempt? result = null;
         StudyExtraRewardResult? extraReward = null;
         if (!await Update((data, now) =>
@@ -261,7 +261,6 @@ public partial class Study
                 ? "تمرین انجام شد. حالا می‌توانی سراغ شبیه‌ساز مصاحبه بروی."
                 : "تمرین انجام شد. حالا می‌توانی سراغ آزمون مستقل بروی.",
             { Passed: true } => "تسلط تأیید شد. می‌توانی برای امروز تمام کنی یا به برنامه برگردی.",
-            { Stage: StudyStage.Placement } => "برای این موضوع از آموزش شروع کن.",
             { Stage: StudyStage.Assessment or StudyStage.Review } => "مرحلهٔ بعد تمرین همین مهارت‌هاست.",
             _ => $"نیاز به تمرین بیشتر: {string.Join("، ", result.WeakSkills)}. این مهارت‌ها را در مثال تازه امتحان کن."
         };
@@ -341,7 +340,7 @@ public partial class Study
         CoursePlacementResult? placement = null;
         if (!await Update((data, now) =>
         {
-            placement = Sessions.RecordCoursePlacement(course, data, selectedAnswers, today);
+            placement = Placements.RecordCoursePlacement(course, data, selectedAnswers, today);
             StudyTracker.SyncDayCompletion(data, Planner, today, today, now);
         })) return;
 
@@ -351,7 +350,7 @@ public partial class Study
                 ? $" ({PersianDates.ToPersianDigits(res.UnknownCount)} مورد با «نمی‌دانم» روی یادگیری کامل قرار گرفت)"
                 : "";
             notice = res.NeedsFoundationPrimer
-                ? $"تعیین سطح با امتیاز {res.Score}٪ ثبت شد{unknownSuffix}. جلسهٔ «بیگ‌پیکچر و مقدمات» در ابتدای برنامه برایت فعال شد."
+                ? $"تعیین سطح با امتیاز {res.Score}٪ ثبت شد{unknownSuffix}. فصل «شروع از صفر» در ابتدای برنامه برایت فعال شد."
                 : $"تعیین سطح با امتیاز {res.Score}٪ ثبت شد{unknownSuffix}! مقدمات به‌صورت خودکار رد شد و مستقیم وارد مباحث مصاحبه‌ای می‌شوی.";
         }
     }
@@ -360,12 +359,12 @@ public partial class Study
     {
         if (!await Update((data, now) =>
         {
-            Sessions.RecordBeginnerPlacement(course, data, today);
+            Placements.RecordBeginnerPlacement(course, data, today);
             StudyTracker.SyncDayCompletion(data, Planner, today, today, now);
         })) return;
 
         await Show("today");
-        notice = "مسیر شروع از صفر فعال شد؛ جلسهٔ «بیگ‌پیکچر و مقدمات ضروری» در ابتدای برنامهٔ امروز برایت آماده است.";
+        notice = "فصل «شروع از صفر» در برنامهٔ امروز آماده است. از اجرای اولین برنامه شروع کن.";
     }
 
     Task OpenPlacementForCourse(Course course)
@@ -379,7 +378,7 @@ public partial class Study
     {
         if (!await Update((data, _) =>
         {
-            StudySessionEngine.SetTopicMode(data, topic, mode);
+            CoursePlacementService.SetTopicMode(data, topic, mode);
             if (data.Settings is not null)
                 Planner.SyncDayPlan(data, today);
         })) return;
@@ -392,7 +391,7 @@ public partial class Study
     {
         var total = topic.Source.JobReady?.ProjectChecklist.Length ?? 0;
         if (total == 0) return;
-        await Update((data, _) => StudySessionEngine.ToggleProjectChecklistItem(data, topic.Id, index, total));
+        await Update((data, _) => InterviewSimulatorService.ToggleProjectChecklistItem(data, topic.Id, index, total));
     }
 
     async Task JumpToSimulator(StudyTopic topic)
@@ -405,14 +404,14 @@ public partial class Study
             return;
         }
         if (Content.Courses.FirstOrDefault(c => c.Id == topic.Path) is { } course &&
-            StudySessionEngine.NeedsCoursePlacement(course, Data))
+            CoursePlacementService.NeedsCoursePlacement(course, Data))
         {
             await OpenPlacementForCourse(course);
             return;
         }
         if (!await Update((data, now) =>
         {
-            Sessions.JumpToInterviewSimulator(topic, data, today, now);
+            Interviews.JumpToInterviewSimulator(topic, data, today, now);
         })) return;
 
         guidedDrafts.Clear();
@@ -434,7 +433,7 @@ public partial class Study
         }
 
         var wasCompletedBefore = StudyTracker.DayStatus(Data, Planner, today, today, DateTimeOffset.UtcNow).IsCompleted;
-        var wasRestDay = StudyPlanner.Budget(Data, today) == 0;
+        var wasRestDay = StudyScheduleSettings.Budget(Data, today) == 0;
         InterviewSimulationRecord? record = null;
         StudyExtraRewardResult? extraReward = null;
 
@@ -444,7 +443,7 @@ public partial class Study
 
         if (!await Update((data, now) =>
         {
-            record = Sessions.SubmitInterviewSimulation(
+            record = Interviews.SubmitInterviewSimulation(
                 topic,
                 data,
                 today,
@@ -488,6 +487,13 @@ public partial class Study
             if (Plan.FirstOrDefault() is { } nextStep && nextStep.Topic.Id != topic.Id)
                 continueTopic = nextStep.Topic;
         }
+        else if (topic.Source.JobReady?.IsFoundationPrimer == true && topicState?.Stage == StudyStage.Practice)
+        {
+            notice = $"امتیاز شبیه‌ساز مصاحبه {record.Score} از ۱۰۰ شد. تمرین مقدمات را مرور کن و در همین روز دوباره پاسخ بده.";
+            continueTopic = topic;
+            activeTopic = null;
+            SetView("today");
+        }
         else
         {
             var reviewLabel = topicState?.ReviewOn is { } rev ? StudyDates.DateLabel(rev) : "تقویم";
@@ -501,7 +507,7 @@ public partial class Study
         await Update((data, now) =>
         {
             foreach (var (topic, rec) in results)
-                Sessions.RecordMockInterviewOutcome(topic, data, today, now, rec);
+                Interviews.RecordMockInterviewOutcome(topic, data, today, rec);
         });
         var failedCount = results.Count(r => !r.Record.Passed);
         notice = failedCount == 0
