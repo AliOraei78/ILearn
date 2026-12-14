@@ -28,5 +28,5 @@ public class AccountNavigationTests
     [InlineData("123456", "123456")]
     [InlineData("12345x", "12345x")]
     public void VerificationAcceptsLocalDigitsWithoutAcceptingOtherCharacters(string input, string expected)
-        => Assert.Equal(expected, ILearn.Infrastructure.Accounts.EmailVerification.NormalizeCode(input));
+        => Assert.Equal(expected, EmailVerification.NormalizeCode(input));
 }

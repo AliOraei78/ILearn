@@ -15,7 +15,7 @@ from modular_v4_common import derive_test_namespace_and_path, restore_offline
 ROOT = Path(__file__).resolve().parents[2]
 PACK_PATH = ROOT / "artifacts" / "curriculum-study.pack"
 SHOPCORE_DIR = ROOT / "samples" / "ShopCore"
-MODAL_PATH = ROOT / "ILearn.Presentation" / "Shared" / "StarterRepoGuideModal.razor"
+MODAL_PATH = ROOT / "ILearn.Presentation" / "Shared" / "StarterRepoTemplates.cs"
 
 
 def _extract_modal_code(const_name: str) -> str:

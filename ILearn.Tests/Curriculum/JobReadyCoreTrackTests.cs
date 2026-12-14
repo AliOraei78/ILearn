@@ -2,8 +2,8 @@ using System.Net;
 using System.Text;
 using System.Text.Json;
 using System.Text.RegularExpressions;
-using ILearn.Application.Reviewing;
-using ILearn.Infrastructure.Reviewing;
+using ILearn.Application.AiTutor;
+using ILearn.Infrastructure.AiTutor;
 
 namespace ILearn.Tests;
 
@@ -634,7 +634,7 @@ public sealed class JobReadyCoreTrackTests
     }
 
     [Fact]
-    public void StudyTrackerTotalStudyXp_AndLearningService_AwardGuidedMasteryAndInterviewXp()
+    public void StudyTrackerTotalStudyXp_AndExperienceCalculator_AwardGuidedMasteryAndInterviewXp()
     {
         var userProgress = new Progress();
         userProgress.Study.Topics["CSJ01"] = new StudyTopicProgress
@@ -653,7 +653,7 @@ public sealed class JobReadyCoreTrackTests
 
         var studyXp = StudyTracker.TotalStudyXp(userProgress.Study);
         Assert.Equal(5 + 25 + 20 + 15, studyXp);
-        Assert.Equal(studyXp, LearningService.Xp(userProgress));
+        Assert.Equal(studyXp, ExperienceCalculator.Xp(userProgress));
     }
 
     [Fact]

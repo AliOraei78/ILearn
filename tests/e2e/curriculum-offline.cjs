@@ -211,6 +211,7 @@ const server = require('./offline-server.cjs');
             ChapterId: 'CSJ18',
             LabId: 'CSJ18-LAB-01',
             Status: 'InProgress',
+            CompletedOnce: false,
             CurrentStep: 1,
             PredictAnswer: 'پیش‌بینی آزمایش',
             CompletedCheckpoints: ['predict'],

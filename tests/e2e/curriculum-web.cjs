@@ -65,7 +65,7 @@ const publish = path.resolve(process.env.ILEARN_QA_WEB_ROOT || 'artifacts/curric
         await click('ذخیرهٔ برنامه');
         await expect(page.locator('#course-placement-title')).toBeVisible();
         await click('تازه‌کارم · شروع مستقیم از ابتدا');
-        await expect.poll(() => sql(`SELECT p.data->'Study'->'Settings'->>'DailyMinutes' FROM progress p JOIN profiles a ON a.id = p.profile_id WHERE a.email = '${email}'`)).toBe('15');
+        await expect.poll(() => sql(`SELECT p.data->'Study'->'Settings'->>'DailyMinutes' FROM progress p JOIN profiles a ON a.id = p.profile_id WHERE a.email = '${email}'`)).toBe('30');
 
         await page.goto(base + '/study?section=paths&unit=CSJ00');
         await page.locator('li[data-study-unit="CSJ00"]').getByRole('button', { name: /^(?:شروع درس|شروع رسمی|ادامهٔ رسمی|ادامهٔ معارفه)/ }).click();

@@ -22,7 +22,7 @@ public class LearningServiceTests
 
         var expected = 25 + 5 + 20 + 15 + 15;
         Assert.Equal(expected, calc.Calculate(progress));
-        Assert.Equal(expected, LearningService.Xp(progress));
+        Assert.Equal(expected, ExperienceCalculator.Xp(progress));
     }
 
     [Fact]

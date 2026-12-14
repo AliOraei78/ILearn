@@ -502,9 +502,9 @@ public class StudyMotivationAndCalendarTests
         Assert.Equal(StudyTracker.OfficialExtraXp, officialExtra.XpAwarded);
         Assert.Equal("first-extra", officialExtra.NewlyUnlockedBadge?.Id);
 
-        // Extra XP integrates directly into LearningService.Xp & ExperienceCalculator.
+        // Extra XP integrates directly into ExperienceCalculator.
         Assert.Equal(15, StudyTracker.TotalBonusXp(progress.Study));
-        Assert.Equal(15, LearningService.Xp(progress));
+        Assert.Equal(15, ExperienceCalculator.Xp(progress));
         Assert.Equal(15, new ExperienceCalculator().Calculate(progress));
     }
 }

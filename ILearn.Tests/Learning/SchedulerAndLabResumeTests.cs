@@ -487,7 +487,8 @@ public sealed class SchedulerAndLabResumeTests
     public void Wave3Regressions_StarterRepoGuideAndPersianDigitsAreClean()
     {
         var modalPath = Path.GetFullPath(Path.Combine(AppContext.BaseDirectory, "../../../../ILearn.Presentation/Shared/StarterRepoGuideModal.razor"));
-        var modalSource = File.ReadAllText(modalPath);
+        var templatesPath = Path.GetFullPath(Path.Combine(AppContext.BaseDirectory, "../../../../ILearn.Presentation/Shared/StarterRepoTemplates.cs"));
+        var modalSource = File.ReadAllText(modalPath) + "\n" + File.ReadAllText(templatesPath);
         Assert.Contains("--migrate", modalSource);
         Assert.Contains("CanConnectAsync()", modalSource);
         Assert.Contains("Microsoft.AspNetCore.OpenApi", modalSource);

@@ -410,11 +410,11 @@ def _verify_rest_labs_and_tests(work: Path, pack_path: Path) -> list[str]:
     with gzip.open(pack_path, "rt", encoding="utf-8") as f:
         data = json.load(f)
 
-    modal_path = ROOT / "ILearn.Presentation" / "Shared" / "StarterRepoGuideModal.razor"
+    modal_path = ROOT / "ILearn.Presentation" / "Shared" / "StarterRepoTemplates.cs"
     modal_text = modal_path.read_text(encoding="utf-8")
     m_dom = re.search(r'const string DomainAndContext = """\r?\n(.*?)\r?\n""";', modal_text, re.S)
     if not m_dom:
-        return ["Could not extract DomainAndContext from StarterRepoGuideModal.razor"]
+        return ["Could not extract DomainAndContext from StarterRepoTemplates.cs"]
 
     api_dir = work / "rest_labs" / "src" / "ShopCore.Api"
     test_dir = work / "rest_labs" / "tests" / "ShopCore.Tests"

@@ -1,51 +1,60 @@
 # معماری ILearn
 
-`ILearn` بر پایهٔ **Clean Architecture** و جداسازی ماژولار طراحی شده است تا قواعد دامنه و کاربرد هیچ وابستگی به میزبان (Blazor Server / WebAssembly / Android) یا جزئیات دیتابیس نداشته باشند. کل پلتفرم بر پایهٔ **مسیرهای هستهٔ مهندسی‌معکوس‌شده از مصاحبه‌ها** (`csharp-core` و `rest-api-core`) سازمان‌دهی شده است و هیچ محتوای بایگانی، کُد روم یا بانک مصاحبهٔ مجزا ندارد. آزمایشگاه‌های عملی فصل‌های ارتقایافته بر پایهٔ دامین عمومی فروشگاه آنلاین (`ShopCore` شامل `Product`، `Order`، `OrderItem`، `Payment` و `User` روی `.NET 10`) و الگوی PRIMM پیاده‌سازی می‌شوند.
+`ILearn` یک **Modular Monolith** بر پایهٔ **Clean Architecture** است تا قواعد دامنه و کاربرد هیچ وابستگی به میزبان یا جزئیات دیتابیس نداشته باشند. پلتفرم فعال **وب (`ILearn` + PostgreSQL 18)** است (`ACTIVE_PLATFORM=web` و `ANDROID_FROZEN=true` در `.ilearn-scope.json`، `Directory.Build.props` و `AGENTS.md`). پروژهٔ `ILearn.Offline` تنها برای سازگاری کامپایل (`frozen-compile-compat-only`) در `ILearn.slnx` نگه داشته می‌شود و `ILearn.Web.slnx` راه‌حل پیش‌فرض وب است.
 
 ```mermaid
 flowchart TD
-    Web[ILearn · Blazor Server] --> Presentation[ILearn.Presentation]
-    Offline[ILearn.Offline · WASM / Android] --> Presentation
+    Web["ILearn (Blazor Server)"] --> Presentation[ILearn.Presentation]
     Web --> Server[ILearn.Infrastructure.Server]
     Web --> Infrastructure[ILearn.Infrastructure]
-    Offline --> Infrastructure
-    Offline --> IndexedDB[(IndexedDB v5)]
     Server --> Infrastructure
-    Server --> PostgreSQL[(PostgreSQL 18)]
+    Server --> PostgreSQL[("PostgreSQL 18 (25 tables)")]
     Presentation --> Application[ILearn.Application]
     Infrastructure --> Application
     Server --> Application
     Web --> Application
-    Offline --> Application
     Application --> Domain[ILearn.Domain]
 ```
 
 ## ماژول‌ها و مرزهای لایه
 
-- **`ILearn.Domain`**: شامل `Academy/` (`Course`، `Lesson`، `LessonSession`، `StudySessionType`، `PracticalLab`، `LabTier`، `LabArchetype`، `Activity`، `ActivityEvaluation`، `JobReadyModule`، `StudyQuestion`)، `Accounts/` (`Player`، `PlayerPolicies`، `EmailAddress`، `Levels`، `PasswordPolicy`، `SessionIdentity`)، `Progress/` (`Progress`، `StudyProgress`، `UserLabProgress`، `UserAssessmentAttempt`) و `Reviewing/` (`Review`، `InterviewEvaluation`). بدون وابستگی به فریم‌ورک یا دیتابیس.
-- **`ILearn.Application`**:
-  - کاتالوگ آموزشگاه (`IAcademyCatalog`)، ردیابی پیشرفت، گراف پیش‌نیازها، ماشین مرور تقویتی و بازیابی (`StudyCatalog`، `PrerequisiteGraph`، `StudyPlanner`، `StudyScheduleSettings`، `StudyTime`، `CoursePlacementService`، `InterviewSimulatorService`، `StudyTracker`، `StudySessionEngine`، `ProgressMigrator`، `GuidedResponseValidator`، `AssessmentGrader`، `StudyHintProvider`).
-  - امتیاز تجربه: `Progression/LearningService` و `ExperienceCalculator`.
-  - حساب، تنظیمات AI و چت مربی: `Accounts/`، `Reviewing/` (`AiSettings`، `IAiProfileResolver`، `IReviewer`، `InterviewRubricScorer`، `TutorChat`) و `Common/PersianDates`.
+- **`ILearn.Domain`**: هستهٔ خالص بدون هیچ وابستگی NuGet شامل `Academy/` (`CourseSubjects`، `LessonNavigation`، `LessonPractice`، `LessonSession`، `Lesson`، `PracticalLab`، `JobReadyModule`)، `Accounts/`، `Progress/` (`StudyStage`، `StudySettings`، `StudyDay`، `CoursePlacementResult`، `StudyTopicProgress`، `StudyAttempt`، `StudyProgress`، `LabProgress`) و `Reviewing/`.
+- **`ILearn.Application`**: هستهٔ خالص (فقط وابسته به `System*` و `ILearn.Domain`)، بدون پکیج خارجی:
+  - `Identity/`: `IAccounts`، `ICurrentPlayer`، `IEmailSender`، `IEmailVerification`، `VerificationLimit`، `AccountStorageException`.
+  - `Curriculum/`: `IAcademyCatalog`، `StudyTopic`، `StudyCatalog`.
+  - `AiTutor/`: `AiProviderKind`، `AiDefaults`، `AiSettingsContracts`، `AiErrorMessages`، `IReviewer`، `InterviewRubricScorer`، `TutorChatContracts`، `TutorChat`.
+  - `Assessment/Classic/`: `StudyQuestionSelector`، `AssessmentGrader`، `GuidedResponseValidator`، `StudyHintProvider`.
+  - `Assessment/Interview/`: `OfflineRubricGrader`، `RemedialTargetRouter`، `BlindMockInterviewService`، `TestOutService`، `InterviewSimulatorService`.
+  - `Learning/`: `Storage/` (`IPlayerRepository`، `PlayerStore`)، `Scheduling/` (`StudyScheduleSettings`، `StudyTime`)، `Migration/` (`ProgressMigrator`)، `Placement/` (`CoursePlacementService`)، `Planning/` (`PrerequisiteGraph`، `ModularStepSequencer`، `CandidatePrioritizer`، `DailyPlanBuilder`، `EmptyPlanDiagnoser`، `StudyPlanner`)، `Tracking/` (`DayStatusCalculator`، `StreakAndBadgeCalculator`، `ExperienceCalculator`، `StudyTracker`)، `Execution/` (`StudyStartOptions`، `SpacedRepetitionScheduler`، `PracticalLabProgressService`، `ChapterSkipService`، `StudySessionEngine`) و `Workflows/` (`StudyWorkflowService`).
+  - `Common/`: `PersianDates`.
 - **`ILearn.Infrastructure`**:
-  - `Curriculum/CurriculumSnapshot` (نسخهٔ بسته ۵ بدون نگهداری داده‌های درسی درون سورس C#)، به‌همراه اعتبارسنج‌های `AcademyValidator` و `AssessmentValidator`.
-  - `Reviewing/`: کلاینت `AiModelClient`، مپینگ `AiSettingsMapper`، ساخت پرامپت `ReviewPrompts` و هماهنگ‌کنندهٔ `Reviewer`.
+  - `Curriculum/`: `CurriculumSnapshot` (نسخهٔ بستهٔ ۵ بدون نگهداری دادهٔ درسی درون سورس C#)، `AcademyValidator`، `LessonValidator`، `PracticalLabValidator`، `PrerequisiteCycleValidator`، `AssessmentValidator`.
+  - `AiTutor/`: `Providers/` (`IAiProviderStrategy`، `AiHttpTransport`، `OpenRouterProviderStrategy`، `CustomOpenAiProviderStrategy`، `OllamaProviderStrategy`، `AiModelClient`) و `Reviewing/` (`AiSettingsMapper`، `ReviewPrompts`، `AiResponseParser`، `Reviewer`).
 - **`ILearn.Infrastructure.Server`**:
-  - پیاده‌سازی PostgreSQL زیر `Modules/`: `Academy/` (`AcademySchema`، `AcademyReader`)، `Curriculum/` (`CurriculumSchema`، `PostgresCurriculum`، `CurriculumRuntime`، `SqlReaderHelpers`) و `Accounts/` (۱۴ جدول شامل پیشرفت کاربر، `user_lab_progress`، `user_assessment_attempts`، نشست، ایمیل، تنظیمات AI و چت مربی).
-  - هیچ جدول محتوایی ستون `json` یا `jsonb` ندارد؛ همهٔ دوره‌ها، فازها، فصل‌ها، پیش‌نیازها، بخش‌های JobReady، سناریوهای مصاحبه، روبریک‌های لینک‌شده، جلسه‌ها و آزمایشگاه‌ها در ۱۱ جدول رابطه‌ای محتوا (`schema_version = 5`) نرمال شده‌اند.
+  - `Shared/`: `StorageErrors`، `AccountTransaction`، `SqlReaderHelpers`، `SchemaInitializer`.
+  - `Modules/Identity/`: `IdentitySchema`، `AccountPasswords`، `PostgresAccounts`، `Profiles`، `UserSessions`، `EmailSender`، `EmailVerification`، `CredentialCleanup`، `IdentityModuleRegistration`.
+  - `Modules/Curriculum/`: `AcademyReader`، `AcademySchema`، `CurriculumSchema`، `CurriculumRuntime`، `PostgresCurriculum`، `CurriculumModuleRegistration`.
+  - `Modules/Learning/`: `LearningProgressSchema`، `LabProgressBatchWriter`، `AssessmentAttemptBatchWriter`، `PlayerRepository`، `LearningModuleRegistration`.
+  - `Modules/AiTutor/`: `AiTutorSchema`، `ServerAiSettingsStore`، `TutorChatStore`، `AiTutorModuleRegistration`.
+  - `DependencyInjection.cs` فقط ۴ ماژول سرور (`AddIdentityModule`، `AddCurriculumModule`، `AddLearningModule`، `AddAiTutorModule`)، `NpgsqlDataSource` و `SchemaInitializer` را متصل می‌کند.
 - **`ILearn.Presentation`**:
-  - بدون هیچ ارجاع به `IServiceProvider`، `Npgsql` یا لایه‌های Infrastructure.
-  - زیر `Shared/`: `GameShell`، `WorkspaceNavigation`، `StarterRepoGuideModal`، `PlayerBar`، `Avatar`، `AvatarPicker`، `Brand`، `LearningText` و `PixelIcon`.
-  - زیر `Features/`:
-    - `Study/`: `Study` (بخش‌های `.Schedule.cs` و `.Session.cs` و `StudyLinks`) به‌همراه زیرپوشه‌های `Today/`، `Curriculum/`، `Session/` (`ChapterBriefingView`، `PracticalLabView` و...)، `Placement/` (`CoursePlacementView`)، `Interview/`، `Calendar/`، `Tracking/`، `Settings/` و `Exercises/`.
-    - `Tutor/`: `TutorChatPanel`، `TutorThreadSidebar`، `TutorTranscript` و `TutorComposer`.
-    - `Settings/`: `AiSettingsPanel`.
+  - بدون هیچ ارجاع به `IServiceProvider`، `System.Text.Json`، `JsonSerializer`، `Npgsql` یا لایه‌های Infrastructure.
+  - `Shared/`: `GameShell`، `WorkspaceNavigation`، `StarterRepoGuideModal` به‌همراه `StarterRepoTemplates.cs`، `LearningText` به‌همراه `LearningMarkdownParser.cs`، `PlayerBar`، `Avatar`، `AvatarPicker`، `Brand`، `PixelIcon`.
+  - `Features/Study/`: `Study.razor` (`Study.razor.cs`، `Study.Schedule.cs`، `Study.Session.cs`، `StudyBannerSection.razor`، `StudyNoticeFormatter.cs`) به‌همراه `Today/` (`EmptyPlanDiagnosisCard`، `TodayPlanStepList`)، `Curriculum/` (`ChapterLabsPanel`، `StudyChapterPreview`، `StudyPathsView`، ...)، `Session/` (`ChapterBriefingView`، `PracticalLabView`، `PrimmContentParser.cs`، ...)، `Placement/`، `Interview/` (`InterviewEvalResultCard`، `MockInterviewReportCard`، ...)، `Calendar/`، `Tracking/` و `Settings/` (`StudySettingsForm`، `StudySettingsHelpers.cs`).
+  - `Features/Tutor/`: `TutorChatPanel` (تفکیک‌شده به فایل‌های partial: `.razor.cs`، `.Threads.cs`، `.JsInterop.cs`)، `TutorThreadSidebar`، `TutorTranscript`، `TutorComposer`.
+  - `Features/Settings/`: `AiSettingsPanel` به‌همراه `AiSettingsHelpers.cs`.
+  - `wwwroot/styles/academy.css`: واردکنندهٔ ۷ فایل ماژولار در `wwwroot/styles/academy/{layout,settings,today,calendar,session,labs,interview}.css` به‌همراه media queryهای واکنش‌گرا و overrideهای نهایی.
+- **`ILearn`**:
+  - `Configuration/`: `Services.cs` (`AddServerInfrastructure`، `AddWebAuthAndSecurity`، `AddApplicationModules`، `AddWebAiTutor`) و `ApplicationModulesRegistration.cs`، `WebAuthConfiguration.cs`، `WebAiConfiguration.cs`.
+  - `Accounts/`: `AccountEndpoints.cs` و `AccountAuthHandlers.cs`.
 
-## ابزار تولید محتوای هسته (`tools/curriculum/`)
+## محتوای هسته (`tools/curriculum/`)
 
-اسکریپت‌های پایتون تولید و صحت‌سنجی محتوای دو مسیر هسته (`csharp-core` و `rest-api-core`) در `tools/curriculum/` نگهداری می‌شوند و با اجرای `tools/curriculum/build_core_pack.py` بستهٔ `artifacts/curriculum-study.pack` (نسخهٔ ۵: ۲ دوره، ۵۲ فصل تمام‌ماژولار Modular v4، ۱۲۳ جلسه، ۱۳۴ آزمایشگاه عملی PRIMM تک‌مفهومی روی مخزن آمادهٔ `samples/ShopCore`، ۱۳۶ سناریوی مصاحبهٔ Rubric، بدون هیچ پرسش MCQ) را تولید می‌کنند. هم‌زمان `tools/curriculum/sync_shopcore_starter.py` مخزن آمادهٔ اجرای `samples/ShopCore/` (۱۳۴ ماژول اولیه + ۱۳۴ تست xUnit مرحلهٔ Run بدون نیاز به Docker) را همگام‌سازی و راستی‌آزمایی می‌کند.
+`tools/curriculum/build_core_pack.py` بستهٔ `artifacts/curriculum-study.pack` (Pack v5) را می‌سازد و با `verify_labs_isolated.py` تمام آزمایشگاه‌ها را به‌صورت ایزوله کامپایل و تست می‌کند:
+- **۳ دوره**: `dev-foundations` (`1ch / 4s / 2l / 1iv`)، `csharp-core` (`27ch / 65s / 79l / 71iv`)، `rest-api-core` (`25ch / 58s / 55l / 65iv`)
+- **جمع**: `53` فصل تمام‌ماژولار (Modular v4)، `127` جلسه، `136` آزمایشگاه عملی PRIMM روی `samples/ShopCore`، `137` سناریوی مصاحبهٔ Rubric، بدون هیچ پرسش تستی MCQ.
 
-## مدل دادهٔ Entity-محور PostgreSQL (۱۱ جدول محتوا + ۱۴ جدول کاربری)
+## مدل دادهٔ Entity-محور PostgreSQL (۲۵ جدول رابطه‌ای)
 
 ```mermaid
 erDiagram
@@ -60,28 +69,14 @@ erDiagram
     curriculum_practical_labs ||--o{ curriculum_practical_lab_lessons : "linked_lessons"
 ```
 
-هر ۱۰ جدول موجودیتی محتوا (`CurriculumSchema.AllEntityTables`) دارای تریگر `curriculum_changed` با تابع `bump_curriculum_revision()` هستند تا جدول `curriculum_revision` (`schema_version = 5`) با هر تغییر به‌روزرسانی شود و `CurriculumRuntime` هر ۳۰ ثانیه نسخهٔ جدید را به‌صورت اتمیک بارگذاری کند. در کلاینت آفلاین، IndexedDB نسخهٔ ۵ (`ilearn`) نیز پیشرفت آزمایشگاه‌ها (`labProgress`) و تاریخچهٔ مصاحبه‌ها (`assessmentAttempts`) را همگام با وضعیت مطالعه (`state`) به‌صورت اتمیک نگهداری و پشتیبان‌گیری می‌کند.
-
-- بستهٔ آفلاین PWA (`ILearn.Offline`) علاوه بر حالت کاملاً Offline-First، از تنظیمات OpenRouter / OpenAI-compatible / Ollama محلی نیز پشتیبانی می‌کند و بستهٔ Android در حالت FixedOpenRouter از مدل رایگان ازپیش‌تنظیم‌شده استفاده می‌کند.
+۱۱ جدول محتوا (`curriculum_*`، `schema_version = 5`) با ۱۰ تریگر `curriculum_changed` (`bump_curriculum_revision()`) به‌علاوهٔ ۱۴ جدول کاربری، پیشرفت، آزمایشگاه، تاریخچهٔ مصاحبه، ایمیل، امنیت، تنظیمات AI و چت مربی.
 
 ## بررسی و تست
 
 ```powershell
 python tools/curriculum/build_core_pack.py
-dotnet build ILearn.slnx -p:UsingBrowserRuntimeWorkload=false -warnaserror -m:1
-dotnet test ILearn.Tests/ILearn.Tests.csproj --no-build --verbosity normal
+dotnet build ILearn.Web.slnx --no-restore -warnaserror -m:1
+dotnet test ILearn.Web.slnx --no-build -m:1
 ```
 
-- `ArchitectureTests` وابستگی لایه‌ها، نبود `IServiceProvider` در `ILearn.Presentation`، نبود شناسه‌های حذف‌شدهٔ بایگانی/کُدروم/بانک مصاحبه در کد، نبود فایل‌های `.py` بیرون از `tools/curriculum/` و نبود داده‌های درسی درون سورس C# را کنترل می‌کند.
-- `PostgresCurriculumIntegrationTests`، `PersistenceIntegrationTests` و `SecurityIntegrationTests` با کلاستر موقت PostgreSQL 18 کامل بودن ۱۱ جدول محتوا (`schema_version = 5`)، پاک‌سازی جداول منقضی‌شده، تریگرهای revision، یکتایی constraintها، هم‌زمانی ذخیرهٔ اتمیک (حساب + آزمایشگاه + تاریخچه)، امنیت OTP و نقش کم‌اختیار `ilearn_app` را می‌آزمایند.
-- آزمون‌های مرورگر در `tests/e2e/` با Playwright اجرا می‌شوند:
-
-```powershell
-dotnet publish ILearn.Offline/ILearn.Offline.csproj -c Release -p:UsingBrowserRuntimeWorkload=false -o artifacts/offline
-dotnet run --project deployment/ILearn.ContentTool -- export-offline artifacts/offline/wwwroot
-$env:ILEARN_OFFLINE_ROOT = (Resolve-Path artifacts/offline/wwwroot).Path
-node tests/e2e/curriculum-offline.cjs
-node tests/e2e/academy-layout.cjs
-node tests/e2e/night-workshop.cjs
-node tests/e2e/job-ready-core-track.cjs
-```
+ساختار `ILearn.Tests` در ۸ پوشهٔ ماژولار (`Architecture/`، `Identity/`، `Curriculum/`، `Learning/`، `Assessment/`، `AiTutor/`، `Presentation/`، `Infrastructure/`) سازمان‌دهی شده است و `ArchitectureTests` قوانین وابستگی لایه‌ها، قفل فریز اندروید، نبود `IServiceProvider` و `System.Text.Json`/`JsonSerializer` در `ILearn.Presentation`، نبود کامپوننت Razor یتیم و مرزهای ثبت ماژولار در `DependencyInjection.cs` و `Services.cs` را به‌طور خودکار بررسی می‌کند.

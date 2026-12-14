@@ -1,8 +1,8 @@
 using System.Net;
 using System.Text.Json;
 using System.Threading.RateLimiting;
-using ILearn.Application.Accounts;
-using ILearn.Application.Reviewing;
+using ILearn.Application.AiTutor;
+using ILearn.Application.Identity;
 using ILearn.Configuration;
 using Microsoft.Extensions.Configuration;
 

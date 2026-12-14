@@ -125,6 +125,8 @@ public class ArchitectureTests
                 {
                     Assert.DoesNotContain("IServiceProvider", content, StringComparison.Ordinal);
                     Assert.DoesNotContain("Lesson.SubjectTitle", content, StringComparison.Ordinal);
+                    Assert.DoesNotContain("JsonSerializer", content, StringComparison.Ordinal);
+                    Assert.DoesNotContain("System.Text.Json", content, StringComparison.Ordinal);
                     if (file.Contains($"{Path.DirectorySeparatorChar}Features{Path.DirectorySeparatorChar}", StringComparison.Ordinal))
                         Assert.DoesNotContain("\"csharp\"", content, StringComparison.Ordinal);
                 }
@@ -171,5 +173,70 @@ public class ArchitectureTests
         Assert.Equal(40, calc.Calculate(progress));
         progress.Study.Topics["CSJ01"].Mastered = true;
         Assert.Equal(40, calc.Calculate(progress));
+    }
+
+    [Fact]
+    public void PlatformScopeFreezesAndroidAndWebSolutionExcludesMobileHosts()
+    {
+        var scopePath = Path.Combine(Root, ".ilearn-scope.json");
+        Assert.True(File.Exists(scopePath));
+        using var scopeDoc = System.Text.Json.JsonDocument.Parse(File.ReadAllText(scopePath));
+        var active = scopeDoc.RootElement.GetProperty("activeTargets").EnumerateArray().Select(e => e.GetString()!).ToArray();
+        var frozen = scopeDoc.RootElement.GetProperty("frozenTargets").EnumerateArray().Select(e => e.GetString()!).ToArray();
+        Assert.Equal(["web"], active);
+        Assert.Contains("android", frozen);
+
+        var agentsText = File.ReadAllText(Path.Combine(Root, "AGENTS.md"));
+        Assert.Contains("ANDROID_FROZEN=true", agentsText, StringComparison.Ordinal);
+        Assert.Contains("ILearn.Android/**", agentsText, StringComparison.Ordinal);
+
+        var props = XDocument.Load(Path.Combine(Root, "Directory.Build.props"));
+        Assert.Equal("web", props.Descendants("ILearnActivePlatform").Single().Value);
+        Assert.Equal("true", props.Descendants("ILearnAndroidFrozen").Single().Value);
+
+        var webSlnx = XDocument.Load(Path.Combine(Root, "ILearn.Web.slnx"));
+        var webProjects = webSlnx.Descendants("Project").Select(p => p.Attribute("Path")!.Value).ToArray();
+        Assert.DoesNotContain(webProjects, p => p.Contains("Offline", StringComparison.OrdinalIgnoreCase) || p.Contains("Android", StringComparison.OrdinalIgnoreCase));
+        Assert.Contains("ILearn/ILearn.csproj", webProjects);
+    }
+
+    [Fact]
+    public void PresentationHasNoOrphanRazorComponents()
+    {
+        string[] uiRoots = ["ILearn.Presentation", "ILearn", "ILearn.Offline"];
+        var allUiFiles = uiRoots
+            .SelectMany(project => Directory.EnumerateFiles(Path.Combine(Root, project), "*.razor", SearchOption.AllDirectories))
+            .Where(path => !path.Contains($"{Path.DirectorySeparatorChar}obj{Path.DirectorySeparatorChar}")
+                           && !path.Contains($"{Path.DirectorySeparatorChar}bin{Path.DirectorySeparatorChar}"))
+            .ToArray();
+
+        var fileContents = allUiFiles.ToDictionary(path => path, File.ReadAllText, StringComparer.OrdinalIgnoreCase);
+
+        foreach (var componentPath in fileContents.Keys
+                     .Where(p => p.StartsWith(Path.Combine(Root, "ILearn.Presentation"), StringComparison.OrdinalIgnoreCase)))
+        {
+            var fileName = Path.GetFileName(componentPath);
+            if (fileName.Equals("_Imports.razor", StringComparison.OrdinalIgnoreCase)) continue;
+            if (fileContents[componentPath].Contains("@page ", StringComparison.Ordinal)) continue;
+
+            var componentName = Path.GetFileNameWithoutExtension(componentPath);
+            var tag = "<" + componentName;
+            var isReferenced = fileContents.Any(kv =>
+                !string.Equals(kv.Key, componentPath, StringComparison.OrdinalIgnoreCase) &&
+                kv.Value.Contains(tag, StringComparison.Ordinal));
+            Assert.True(isReferenced, $"Orphan Razor component detected in Presentation: {Path.GetRelativePath(Root, componentPath)}");
+        }
+    }
+
+    [Fact]
+    public void ModularCompositionBoundariesAreEnforced()
+    {
+        var serverDi = File.ReadAllText(Path.Combine(Root, "ILearn.Infrastructure.Server", "DependencyInjection.cs"));
+        foreach (var expected in new[] { "AddIdentityModule()", "AddCurriculumModule()", "AddLearningModule()", "AddAiTutorModule()" })
+            Assert.Contains(expected, serverDi, StringComparison.Ordinal);
+
+        var hostServices = File.ReadAllText(Path.Combine(Root, "ILearn", "Configuration", "Services.cs"));
+        foreach (var expected in new[] { "AddServerInfrastructure(", "AddWebAuthAndSecurity(", "AddApplicationModules()", "AddWebAiTutor()" })
+            Assert.Contains(expected, hostServices, StringComparison.Ordinal);
     }
 }

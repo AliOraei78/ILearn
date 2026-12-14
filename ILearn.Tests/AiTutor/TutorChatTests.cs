@@ -1,5 +1,5 @@
-using ILearn.Application.Accounts;
-using ILearn.Application.Reviewing;
+using ILearn.Application.AiTutor;
+using ILearn.Application.Identity;
 using ILearn.Presentation;
 
 namespace ILearn.Tests;

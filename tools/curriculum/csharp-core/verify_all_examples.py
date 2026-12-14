@@ -332,12 +332,12 @@ def _verify_real_shopcore_bundle(work: Path, pack_path: Path) -> list[str]:
     if not csj18:
         return ["CSJ18 missing from pack for real ShopCore bundle verification"]
 
-    modal_path = ROOT / "ILearn.Presentation" / "Shared" / "StarterRepoGuideModal.razor"
+    modal_path = ROOT / "ILearn.Presentation" / "Shared" / "StarterRepoTemplates.cs"
     modal_text = modal_path.read_text(encoding="utf-8")
     m_dom = re.search(r'const string DomainAndContext = """\r?\n(.*?)\r?\n""";', modal_text, re.S)
     m_seed = re.search(r'const string BogusSeederCode = """\r?\n(.*?)\r?\n""";', modal_text, re.S)
     if not m_dom or not m_seed:
-        return ["Could not extract DomainAndContext / BogusSeederCode from StarterRepoGuideModal.razor"]
+        return ["Could not extract DomainAndContext / BogusSeederCode from StarterRepoTemplates.cs"]
 
     api_dir = work / "shopcore_real" / "src" / "ShopCore.Api"
     test_dir = work / "shopcore_real" / "tests" / "ShopCore.Tests"

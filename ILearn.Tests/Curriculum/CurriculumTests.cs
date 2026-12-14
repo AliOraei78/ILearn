@@ -74,7 +74,7 @@ public class CurriculumTests
         var restored = JsonSerializer.Deserialize<Progress>(JsonSerializer.Serialize(progress))!;
 
         Assert.Equal(25, new ExperienceCalculator().Calculate(restored));
-        Assert.Equal(25, LearningService.Xp(restored));
+        Assert.Equal(25, ExperienceCalculator.Xp(restored));
     }
 
     [Fact]

@@ -1,10 +1,11 @@
 using System.Net;
 using System.Text;
 using System.Text.Json;
-using ILearn.Application.Accounts;
-using ILearn.Application.Reviewing;
-using ILearn.Infrastructure.Accounts;
-using ILearn.Infrastructure.Reviewing;
+using ILearn.Application.AiTutor;
+using ILearn.Application.Identity;
+using ILearn.Infrastructure.AiTutor;
+using ILearn.Infrastructure.Server.AiTutor;
+using ILearn.Infrastructure.Server.Shared;
 using Microsoft.AspNetCore.DataProtection;
 using Microsoft.Extensions.Configuration;
 using Npgsql;

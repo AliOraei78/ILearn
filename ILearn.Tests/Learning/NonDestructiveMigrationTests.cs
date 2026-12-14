@@ -1,5 +1,4 @@
 using System.Text.Json;
-using ILearn.Application.Progression;
 
 namespace ILearn.Tests;
 

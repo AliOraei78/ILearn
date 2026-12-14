@@ -232,7 +232,7 @@ public sealed class ReviewSystemAndTestOutTests
             AiReasoningLevel.Off,
             "test-key",
             IsDefaultFreeOpenRouter: true);
-        var reviewer = new ILearn.Infrastructure.Reviewing.Reviewer(http, profile);
+        var reviewer = new Reviewer(http, profile);
 
         // Case 1: Model awards 75 against passScore 85 -> must evaluate as Failed
         responsePayload = System.Text.Json.JsonSerializer.Serialize(new
@@ -488,7 +488,7 @@ public sealed class ReviewSystemAndTestOutTests
 
         using var badScoreHttp = new HttpClient(new StubAiHandler(_ => emptyPayload));
         var prof = new ResolvedAiProfile(AiProviderKind.OpenRouter, new Uri("http://127.0.0.1/api/v1/chat/completions"), "m", AiReasoningLevel.Off, "k", true);
-        var rev = new ILearn.Infrastructure.Reviewing.Reviewer(badScoreHttp, prof);
+        var rev = new Reviewer(badScoreHttp, prof);
         await Assert.ThrowsAsync<InvalidDataException>(() => rev.EvaluateInterview(csj18.Source, "پاسخ معتبر", ["۱"], CancellationToken.None));
 
         var partialWeights = InterviewRubricScorer.Evaluate(challenge, new(

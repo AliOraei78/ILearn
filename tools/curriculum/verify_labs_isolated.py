@@ -17,7 +17,7 @@ os.environ.setdefault("DOTNET_NOLOGO", "1")
 
 ROOT = Path(__file__).resolve().parents[2]
 PACK_PATH = ROOT / "artifacts" / "curriculum-study.pack"
-MODAL_PATH = ROOT / "ILearn.Presentation" / "Shared" / "StarterRepoGuideModal.razor"
+MODAL_PATH = ROOT / "ILearn.Presentation" / "Shared" / "StarterRepoTemplates.cs"
 
 TEST_RUNNER_PROGRAM = r"""using System;
 using System.IO;
@@ -163,7 +163,7 @@ def _extract_modal_blocks() -> tuple[str, str]:
     dom = re.search(r'const string DomainAndContext = """\r?\n(.*?)\r?\n""";', modal_text, re.S)
     bogus = re.search(r'const string BogusSeederCode = """\r?\n(.*?)\r?\n""";', modal_text, re.S)
     if not dom or not bogus:
-        raise RuntimeError("Could not extract DomainAndContext / BogusSeederCode from StarterRepoGuideModal.razor")
+        raise RuntimeError("Could not extract DomainAndContext / BogusSeederCode from StarterRepoTemplates.cs")
     return dom.group(1), bogus.group(1)
 
 
