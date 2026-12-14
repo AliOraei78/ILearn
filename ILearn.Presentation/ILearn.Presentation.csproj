@@ -12,7 +12,7 @@
   <ItemGroup>
     <SupportedPlatform Include="browser" />
     <ProjectReference Include="../ILearn.Application/ILearn.Application.csproj" />
-    <PackageReference Include="Microsoft.AspNetCore.Components.Web" Version="10.0.14" />
-    <PackageReference Include="Microsoft.AspNetCore.Authorization" Version="10.0.14" />
+    <PackageReference Include="Microsoft.AspNetCore.Components.Web" Version="10.0.16" />
+    <PackageReference Include="Microsoft.AspNetCore.Authorization" Version="10.0.16" />
   </ItemGroup>
 </Project>

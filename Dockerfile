@@ -12,7 +12,7 @@ COPY ILearn/ ILearn/
 RUN dotnet publish ILearn/ILearn.csproj -c Release -o /out --no-restore /p:UseAppHost=false
 RUN test -f /out/wwwroot/_framework/blazor.web.js && test -f /out/Content/VerificationEmail.html
 
-FROM mcr.microsoft.com/dotnet/aspnet:10.0.14-alpine3.24-extra AS final
+FROM mcr.microsoft.com/dotnet/aspnet:10.0.16-alpine3.24-extra AS final
 RUN apk upgrade --no-cache
 WORKDIR /app
 COPY --from=build /out/ ./
