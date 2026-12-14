@@ -4,7 +4,7 @@
 
 آموزشگاه و شبیه‌ساز مصاحبه در `/study` (شامل برنامهٔ امروز، دروس و فصل‌ها، مصاحبهٔ آزمایشی Blind Mock، تقویم شمسی، حالت تایم اضطراری، پیشرفت و تنظیمات)، و پروفایل کاربری به‌همراه تنظیمات هوش مصنوعی در `/profile` ارائه می‌شوند. هیچ بخش بایگانی قدیمی، کُد روم یا بانک مصاحبهٔ جداگانه وجود ندارد.
 
-نسخهٔ آفلاین و Android بر پایهٔ Blazor WebAssembly بستهٔ خروجی دیتابیس را هنگام ساخت دریافت کرده و در IndexedDB دستگاه ذخیره می‌کنند؛ برای بررسی کدهای تشریحی و گفت‌وگو با مربی در نسخهٔ آفلاین می‌توان کلید OpenRouter، آدرس مدل اختصاصی یا Ollama محلی را ثبت کرد. جزئیات ساخت و نصب اندروید در [راهنمای Android](ILearn.Android/README.md) آمده است.
+نسخهٔ آفلاین PWA (`ILearn.Offline`) علاوه بر ارزیابی آفلاین Rubric، می‌تواند به کلید OpenRouter، آدرس مدل اختصاصی یا Ollama محلی متصل شود؛ نسخهٔ Android در حالت `FixedOpenRouter` فقط به نقطهٔ پایانی ثابت OpenRouter و کلید کاربر محدود می‌شود. جزئیات ساخت و نصب اندروید در [راهنمای Android](ILearn.Android/README.md) آمده است.
 
 ## مستندات
 
@@ -21,7 +21,7 @@
 - **`ILearn.Domain`**: موجودیت‌های خالص دامنه در `Academy/`، `Accounts/`، `Progress/` و `Reviewing/`؛ بدون وابستگی به فریم‌ورک یا دیتابیس.
 - **`ILearn.Application`**: کاتالوگ `IAcademyCatalog`، موتور مطالعه، تعیین سطح، شبیه‌ساز مصاحبه، تقویم شمسی و حالت اضطراری (`Academy/`)، محاسبه‌گر XP (`Progression/`)، قراردادهای حساب و مربی (`Accounts/`، `Reviewing/`) و تاریخ شمسی (`Common/`).
 - **`ILearn.Infrastructure`**: انتقال‌دهندهٔ بستهٔ محتوا و اعتبارسنج‌ها (`Curriculum/`) و کلاینت چندارائه‌دهندهٔ مدل هوش مصنوعی (`Reviewing/`).
-- **`ILearn.Infrastructure.Server`**: پیاده‌سازی PostgreSQL زیر `Modules/{Academy,Accounts,Curriculum}/` با ۱۴ جدول محتوای آموزشی کاملاً Entity-محور (شامل `curriculum_revision` و ۱۳ جدول موجودیتی دارای تریگر) و ۱۲ جدول حساب، امنیت، ایمیل و چت مربی.
+- **`ILearn.Infrastructure.Server`**: پیاده‌سازی PostgreSQL زیر `Modules/{Academy,Accounts,Curriculum}/` با ۱۱ جدول محتوای آموزشی کاملاً Entity-محور (شامل `curriculum_revision` با `schema_version = 5` و ۱۰ جدول موجودیتی دارای تریگر) و ۱۴ جدول حساب، امنیت، ایمیل، چت مربی و پیشرفت عملی/ارزیابی.
 - **`ILearn.Presentation`**: کتابخانهٔ رابط مشترک در دو بخش `Shared/` (پوسته، ناوبری، نوار بازیکن، متون دوزبانه) و `Features/` (`Study/{Today,Curriculum,Session,Placement,Interview,Calendar,Tracking,Settings,Exercises}`، `Tutor/` و `Settings/`).
 - **`ILearn`**: میزبان Blazor Server، احراز هویت کوکی، endpointهای حساب (`Accounts/`) و Composition Root (`Configuration/`).
 - **`ILearn.Offline`**: میزبان Blazor WebAssembly و پایهٔ بستهٔ Android با ذخیره‌سازی محلی در IndexedDB.
@@ -35,7 +35,8 @@
 قبل از اولین اجرا، دیتابیس محتوا را مطابق [راهنمای PostgreSQL](POSTGRES.md) آماده کن.
 
 ```powershell
-dotnet build ILearn.slnx -p:UsingBrowserRuntimeWorkload=false -m:1
+python tools/curriculum/build_core_pack.py
+dotnet build ILearn.slnx -p:UsingBrowserRuntimeWorkload=false -warnaserror -m:1
 dotnet test ILearn.Tests/ILearn.Tests.csproj --no-build --verbosity normal
 dotnet run --project ILearn --urls http://127.0.0.1:5080
 docker compose up -d --build

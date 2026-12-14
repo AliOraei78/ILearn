@@ -1,6 +1,7 @@
 using System.Globalization;
 using System.Text.Json;
 using ILearn.Features.Study.Interview;
+using ILearn.Features.Study.Session;
 using Microsoft.AspNetCore.Components;
 using Microsoft.AspNetCore.Components.Routing;
 using Microsoft.JSInterop;
@@ -41,10 +42,10 @@ public partial class Study : IAsyncDisposable
             if (view == "placement")
             {
                 if (!string.IsNullOrWhiteSpace(CourseQuery) &&
-                    Content.Courses.FirstOrDefault(c => c.Id == CourseQuery && c.PlacementQuestions is { Length: > 0 }) is { } queryCourse)
+                    Content.Courses.FirstOrDefault(c => c.Id == CourseQuery) is { } queryCourse)
                     return queryCourse;
                 if (!string.IsNullOrWhiteSpace(placementCourseId) &&
-                    Content.Courses.FirstOrDefault(c => c.Id == placementCourseId && c.PlacementQuestions is { Length: > 0 }) is { } activePlacement)
+                    Content.Courses.FirstOrDefault(c => c.Id == placementCourseId) is { } activePlacement)
                     return activePlacement;
             }
             if (Data is not null)
@@ -56,7 +57,7 @@ public partial class Study : IAsyncDisposable
                         return selectedCourse;
                 }
             }
-            return Content.Courses.FirstOrDefault(c => c.PlacementQuestions is { Length: > 0 });
+            return Content.Courses.FirstOrDefault();
         }
     }
 
@@ -81,67 +82,81 @@ public partial class Study : IAsyncDisposable
     DateOnly? calendarSelectedDate;
     DateOnly today;
     string view = "today";
-    bool busy, askingCoach, lighten, focusSession, blindMockRunning;
+    bool busy, askingCoach, lighten, focusSession, blindMockRunning, activeIsTestOut, interviewResultActive;
     string? error, notice, coach;
     (StudyAttempt Attempt, StudyQuestion[] Questions)? lastReview;
     StudyTopic? activeTopic;
+    StudyTopicProgress? transientTestOutState;
     StudyTopic? continueTopic;
     (StudyTopic Topic, StudyStartOptions Options)? budgetBlockedStart;
     string[] answers = [];
+    PracticalLabView.LabCheckpointSaveRequest? pendingLabDraft;
+    string[]? pendingInterviewDraft;
     readonly Dictionary<string, StudyGuidedResponse> guidedDrafts = new(StringComparer.Ordinal);
 
-    // Free practice / self-test transient state (never modifies StudyProgress)
-    StudyTopic? freeTopic;
-    StudyFreeMode freeMode;
-    int freeVariantIndex, freeHintLevel;
-    string[] freeAnswers = [];
-    string? freeCoach, freeReturnUrl;
-
     StudyProgress? Data { get; set; }
+    int EffectivePassThreshold => StudyScheduleSettings.EffectivePassThreshold(Data?.Settings);
     string EffectiveView => Data is not null && Data.Settings is null && view == "today" ? "settings" : view;
-    StudyProgressSummary? ProgressSummary => Data is { } data ? StudyTracker.Summarize(data, Planner, today, DateTimeOffset.UtcNow) : null;
-    StudyTopicProgress? Current => activeTopic is { } topic ? Data?.Topics.GetValueOrDefault(topic.Id) : null;
+    StudyTopicProgress? Current => activeTopic is { } topic
+        ? Data?.Topics.GetValueOrDefault(topic.Id) ?? (activeIsTestOut ? transientTestOutState : null)
+        : null;
     StudyQuestion[] Questions => activeTopic is { } topic && Current is { } current ? StudySessionEngine.Questions(topic, current) : [];
-    StudyQuestion[] FreeQuestions => freeTopic is { } topic
-        ? StudySessionEngine.FreeQuestions(topic, Data?.Topics.GetValueOrDefault(topic.Id), freeMode, freeVariantIndex)
-        : [];
     StudyDailyPlan? DailyPlan => Data is { } data ? Planner.BuildDailyPlan(data, today) : null;
     IReadOnlyList<StudyTask> Plan => Data is { } data ? Planner.Plan(data, today, DateTimeOffset.UtcNow) : [];
-    IReadOnlyList<StudyPlannedStep> ProjectedPlan => DailyPlan?.RemainingSteps ?? [];
-    StudyDayDiagnosis? Diagnosis => Data is { } data ? Planner.DiagnoseEmptyPlan(data, today, DateTimeOffset.UtcNow) : null;
-    int RemainingMinutes => DailyPlan is { } daily ? Math.Max(0, daily.BudgetMinutes - daily.CompletedEstimatedMinutes) : 0;
+    int RemainingMinutes => DailyPlan?.RemainingBudgetMinutes ?? 0;
 
-    TutorContext? StudyChatContext
+    sealed record StudyRenderSnapshot(
+        StudyDailyPlan DailyPlan,
+        IReadOnlyList<StudyTask> Plan,
+        StudyDayDiagnosis Diagnosis,
+        StudyProgressSummary Summary,
+        StudyDayStatus TodayStatus);
+
+    StudyRenderSnapshot? BuildRenderSnapshot()
     {
-        get
+        if (Data is not { } data) return null;
+        var now = DateTimeOffset.UtcNow;
+        var daily = Planner.BuildDailyPlan(data, today);
+        var actionable = daily.RemainingSteps.Where(step => step.ActionableNow).Select(step => step.Task).ToArray();
+        var diagnosis = data.Settings is null
+            ? new StudyDayDiagnosis(EmptyPlanReason.NotConfigured, 0, 0)
+            : daily.RemainingSteps.Count > 0 && !daily.IsRestDay
+                ? new StudyDayDiagnosis(EmptyPlanReason.None, daily.BudgetMinutes, daily.RemainingBudgetMinutes, NextTask: daily.RemainingSteps[0].Task)
+                : Planner.DiagnoseEmptyPlan(data, today, now);
+        var summary = StudyTracker.Summarize(data, Planner, today, now);
+        var todayStatus = StudyTracker.DayStatus(data, Planner, today, today, now);
+        return new(daily, actionable, diagnosis, summary, todayStatus);
+    }
+
+    TutorContext? StudyChatContextFor(StudyRenderSnapshot? snapshot)
+    {
+        if (player is null || Data is null) return null;
+        if (view == "mock" && blindMockRunning)
+            return null;
+        if (view == "session")
         {
-            if (player is null || Data is null) return null;
-            if (view == "mock" && blindMockRunning)
+            if (activeIsTestOut || interviewResultActive || Current is { Stage: StudyStage.Assessment or StudyStage.Review })
                 return null;
-            if (view == "session")
+            if (activeTopic is { } topic && Current is { } current)
             {
-                if (Current is { Stage: StudyStage.Assessment or StudyStage.Review })
-                    return null;
-                if (activeTopic is { } topic && Current is { } current)
+                var stageLabel = current.Stage switch
                 {
-                    var stageLabel = current.Stage == StudyStage.Lesson ? "آموزش"
-                        : current.Stage == StudyStage.Recovery ? "تمرین اصلاحی" : "تمرین";
-                    return new($"{Content.CourseTitle(topic.Path)} · {topic.Title}", $"{stageLabel}: {topic.Goal}", topic.Source.Example);
-                }
+                    StudyStage.ChapterBriefing => "معارفهٔ فصل",
+                    StudyStage.PracticalLab => "آزمایشگاه عملی",
+                    StudyStage.Lesson => "آموزش",
+                    StudyStage.Recovery => "تمرین اصلاحی",
+                    _ => "تمرین"
+                };
+                return new($"{Content.CourseTitle(topic.Path)} · {topic.Title}", $"{stageLabel}: {topic.Goal}", topic.Source.Example);
             }
-            if (view == "free" && freeTopic is { } free)
-            {
-                if (freeMode == StudyFreeMode.SelfTest) return null;
-                return new($"{Content.CourseTitle(free.Path)} · {free.Title}", $"تمرین آزاد: {free.Goal}", free.Source.Example);
-            }
-            if (view == "lesson" && FeaturedTopic is { } preview)
-                return new($"{Content.CourseTitle(preview.Path)} · {preview.Title}", preview.Goal, preview.Source.Example);
-            if (view == "paths" && FeaturedTopic is { } selected)
-                return new($"{Content.CourseTitle(selected.Path)} · {selected.Title}", selected.Goal, selected.Source.Example);
-            if (view == "today" && Plan.FirstOrDefault() is { } next)
-                return new($"آموزشگاه · {next.Topic.Title}", next.Topic.Goal);
-            return new("آموزشگاه و کارگاه");
         }
+        if (view == "lesson" && FeaturedTopic is { } preview)
+            return new($"{Content.CourseTitle(preview.Path)} · {preview.Title}", preview.Goal, preview.Source.Example);
+        if (view == "paths" && FeaturedTopic is { } selected)
+            return new($"{Content.CourseTitle(selected.Path)} · {selected.Title}", selected.Goal, selected.Source.Example);
+        if (view == "today" && snapshot?.Plan.FirstOrDefault() is { } next)
+            return new($"آموزشگاه · {next.Topic.Title}", next.Topic.Goal);
+        return new("آموزشگاه و کارگاه");
     }
 
     protected override async Task OnAfterRenderAsync(bool firstRender)
@@ -158,14 +173,10 @@ public partial class Study : IAsyncDisposable
 
     protected override void OnParametersSet()
     {
-        if (Section is "practice" or "quiz" && FeaturedTopic is { } freeTarget)
-        {
-            var requestedMode = Section == "quiz" ? StudyFreeMode.SelfTest : StudyFreeMode.Practice;
-            if (view != "free" || freeTopic?.Id != freeTarget.Id || freeMode != requestedMode)
-                InitializeFree(freeTarget, requestedMode, StudyLinks.Chapter(freeTarget.Id));
-            return;
-        }
-
+        activeTopic = null;
+        activeIsTestOut = false;
+        interviewResultActive = false;
+        coach = null;
         view = Section is "calendar" or "paths" or "mock" or "progress" or "settings" or "lesson" or "placement"
             ? Section
             : "today";
@@ -203,6 +214,8 @@ public partial class Study : IAsyncDisposable
             foreach (var state in loaded.Study.Topics.Values.Where(state => state.ActiveSince is not null))
                 StudySessionEngine.Pause(state, state.ActiveSince!.Value);
             progress = loaded;
+            foreach (var lesson in Content.Lessons.Where(l => l.IsModularV4))
+                ProgressMigrator.ReconcileModularChapterState(lesson, loaded.Study);
             Data = loaded.Study;
             if (StudyScheduleSettings.PruneUnknownContent(loaded.Study, PathOptions, ValidTopicIds))
             {
@@ -212,8 +225,8 @@ public partial class Study : IAsyncDisposable
             todayDraft = StudyScheduleSettings.Budget(Data, today);
             emergencyMinutesDraft = StudyScheduleSettings.EffectiveEmergencyMinutes(Data.Settings);
             calendarSelectedDate ??= today;
-            if (view == "free" && freeTopic is not null)
-                ResetFreeAnswers();
+            if (CourseQuery is null && Data.Settings?.Paths.FirstOrDefault(PathOptions.Contains) is { } primaryPath)
+                browsePath = primaryPath;
         }
         catch (Exception ex) { RecordError(ex); }
         finally
@@ -271,23 +284,36 @@ public partial class Study : IAsyncDisposable
         error = null;
         budgetBlockedStart = null;
         continueTopic = null;
-        freeTopic = null;
-        SetView(tab);
+        activeIsTestOut = false;
+        interviewResultActive = false;
+        await SetView(tab);
     }
 
-    void SetView(string tab)
+    async Task SetView(string tab)
     {
         view = tab;
         var target = tab == "today" ? "/study" : "/study?section=" + tab;
         if (Navigation.ToBaseRelativePath(Navigation.Uri) != target[1..])
+        {
+            StateHasChanged();
+            await Task.Yield();
             Navigation.NavigateTo(target);
+        }
     }
 
     async Task BeforeNavigation(LocationChangingContext context)
     {
         var pause = await SavePaused();
-        if (!pause.Saved) context.PreventNavigation();
-        else if (pause.Notice is not null) notice = pause.Notice;
+        if (!pause.Saved)
+        {
+            context.PreventNavigation();
+            return;
+        }
+        activeTopic = null;
+        activeIsTestOut = false;
+        interviewResultActive = false;
+        coach = null;
+        if (pause.Notice is not null) notice = pause.Notice;
     }
 
     IReadOnlyList<StudyTopic> ChaptersNear(StudyTopic? next) =>

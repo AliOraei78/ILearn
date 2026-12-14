@@ -3,7 +3,7 @@ namespace ILearn.Application.Academy;
 public static class StudyCatalog
 {
     public static IReadOnlyList<StudyTopic> FromCurriculum(IAcademyCatalog curriculum) =>
-        [.. curriculum.Lessons.Select(lesson => FromLesson(lesson, curriculum.StudyAssessments.GetValueOrDefault(lesson.Id)))];
+        [.. curriculum.Lessons.Select(lesson => FromLesson(lesson, curriculum.StudyAssessments?.GetValueOrDefault(lesson.Id)))];
 
     static StudyTopic FromLesson(Lesson lesson, StudyQuestion[][]? variants)
     {

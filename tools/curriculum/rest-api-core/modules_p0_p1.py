@@ -24,36 +24,22 @@ RAJ00 = ra_unit(
     "اگر تا به حال سرویس وب ننوشته‌ای یا با نحوهٔ کارکرد REST API در .NET 10 آشنا نیستی، این فصل در سه بخش پایه‌های HTTP، اولین Endpoint دات‌نت ۱۰ و تقلب‌نامهٔ نحو C# درون APIها را صفر تا صد روشن می‌کند.",
     prerequisites=[],
     example="""
-using System.Text.Encodings.Web;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
-using Microsoft.Extensions.DependencyInjection;
 
-// شبیه‌سازی درون‌حافظهٔ چرخهٔ درخواست HTTP و خروجی TypedResults (نیازمند سرور زنده نیست؛
-// ServiceCollection برای ثبت ابزارهای JSON و MemoryStream + StreamReader برای خواندن پاسخ در حافظه به جای شبکه است؛
-// UnsafeRelaxedJsonEscaping فقط برای خوانایی فارسی در کنسول است و هرگز برای درون‌نشاندن مستقیم JSON درون تگ HTML امن نیست):
-var services = new ServiceCollection()
-    .AddLogging()
-    .ConfigureHttpJsonOptions(o => o.SerializerOptions.Encoder = JavaScriptEncoder.UnsafeRelaxedJsonEscaping)
-    .BuildServiceProvider();
-var ctx = new DefaultHttpContext { RequestServices = services };
-ctx.Request.Method = HttpMethods.Post;
-ctx.Request.Path = "/api/tickets";
-ctx.Response.Body = new MemoryStream();
+var builder = WebApplication.CreateBuilder(args);
+var app = builder.Build();
+var store = new List<TicketSummary> { new(101, "سفارش لپ‌تاپ", "Open") };
 
-var created = TypedResults.Created("/api/tickets/101", new TicketResponse(101, "قطعی درگاه پرداخت", "Open"));
-await created.ExecuteAsync(ctx);
+app.MapGet("/api/tickets", () => TypedResults.Ok(store));
+app.MapPost("/api/tickets", (CreateTicketInput req) => TypedResults.Created("/api/tickets/102", new TicketSummary(102, req.Title, "Open")));
+app.Run();
 
-ctx.Response.Body.Position = 0;
-var json = await new StreamReader(ctx.Response.Body).ReadToEndAsync();
-Console.WriteLine($"Status: {ctx.Response.StatusCode} | Location: {ctx.Response.Headers.Location}");
-Console.WriteLine(json);
-
-public sealed record TicketResponse(int Id, string Title, string Status);
+public sealed record CreateTicketInput(string Title);
+public sealed record TicketSummary(int Id, string Title, string Status);
 """,
     example_output="""
-Status: 201 | Location: /api/tickets/101
-{"id":101,"title":"قطعی درگاه پرداخت","status":"Open"}
+// خروجی ساختار: درخواست GET /api/tickets وضعیت 200 OK و درخواست POST وضعیت 201 Created با هدر Location برمی‌گرداند
 """,
     sessions=[
         session(
@@ -73,7 +59,7 @@ Host: localhost:5050
 Accept: application/json
 Content-Type: application/json
 
-{"title": "خطای درگاه پرداخت"}
+{"title": "سفارش لپ‌تاپ"}
 ```
 
 - **خط شروع (Start Line):** نوع کار یا **متد HTTP** (مثل `GET` برای خواندن یا `POST` برای ساختن) + مسیر منبع (**URI**) + نسخهٔ پروتکل. بخش انتهایی بعد از علامت `?` در نشانی (مثل `?status=Open` یا `?includeNotes=true`) را **Query String** می‌نامند که پارامترهای فیلتر یا تنظیم جست‌وجو را منتقل می‌کند.
@@ -90,7 +76,7 @@ HTTP/1.1 201 Created
 Content-Type: application/json; charset=utf-8
 Location: /api/tickets/101
 
-{"id":101,"title":"خطای درگاه پرداخت"}
+{"id":101,"title":"سفارش لپ‌تاپ"}
 ```
 
 | بخش HTTP | در درخواست (Request) | در پاسخ (Response) | مثال ملموس در پروژهٔ تیکتینگ |
@@ -181,12 +167,12 @@ public sealed record CreateTicketInput(string Title);
 
 ### تست سریع API با `curl` و فایل `.http` + تلهٔ خطای `415`
 
-برای تست واقعی `POST` نمی‌توانی آدرس را در نوار مرورگر تایپ کنی (مرورگر فقط `GET` می‌فرستد!). در محیط توسعه از دستور خط فرمان `curl` (در **PowerShell ویندوز** به‌جای `curl` بنویس `curl.exe` یا از فایل `.http` داخلی VS Code / Visual Studio / Rider استفاده کن تا دردسر کوتیشن نداشته باشی):
+برای تست واقعی `POST` نمی‌توانی آدرس را در نوار مرورگر تایپ کنی (مرورگر فقط `GET` می‌فرستد!). در محیط توسعه ابتدا سرور را در **ترمینال اول** روشن بگذار، سپس یک **ترمینال دوم** (`Split Terminal`) باز کن و دستور `curl` را بزن (در **PowerShell ویندوز** بنویس `curl.exe` یا با افزونهٔ **REST Client** در VS Code داخل فایل `.http` روی `Send Request` کلیک کن):
 
 ```text
 # راه‌اندازی اولین پروژهٔ وب واقعی روی .NET 10 و پورت ۵۰۵۰ در ترمینال (یا PowerShell):
-dotnet new web -n TicketingApi
-cd TicketingApi
+dotnet new web -n ShopCoreApi
+cd ShopCoreApi
 dotnet run --urls http://localhost:5050
 ```
 
@@ -196,27 +182,28 @@ dotnet run --urls http://localhost:5050
 POST http://localhost:5050/api/tickets
 Content-Type: application/json
 
-{"title": "قطعی چاپگر"}
+{"title": "سفارش مانیتور"}
 ```
 
 ```bash
 # معادل در ترمینال لینوکس/مک:
-curl -X POST http://localhost:5050/api/tickets -H "Content-Type: application/json" -d '{"title":"قطعی چاپگر"}'
+curl -X POST http://localhost:5050/api/tickets -H "Content-Type: application/json" -d '{"title":"سفارش مانیتور"}'
 
 # معادل دقیق در PowerShell ویندوز (با --% پاورشل گیومه‌ها را پاک نمی‌کند؛ یا از Invoke-RestMethod کمک بگیر):
-curl.exe --% -X POST http://localhost:5050/api/tickets -H "Content-Type: application/json" -d "{\\"title\\":\\"قطعی چاپگر\\"}"
+curl.exe --% -X POST http://localhost:5050/api/tickets -H "Content-Type: application/json" -d "{\\"title\\":\\"سفارش مانیتور\\"}"
 # یا به شکل بومی در PowerShell:
-Invoke-RestMethod -Method Post -Uri http://localhost:5050/api/tickets -ContentType "application/json; charset=utf-8" -Body '{"title":"قطعی چاپگر"}'
+Invoke-RestMethod -Method Post -Uri http://localhost:5050/api/tickets -ContentType "application/json; charset=utf-8" -Body '{"title":"سفارش مانیتور"}'
 ```
 
 - **چرا هدر `Content-Type: application/json` اجباری است؟** اگر این هدر را فراموش کنی، سرور Minimal API نمی‌فهمد بدنهٔ خام متن چیست و درخواست را با خطای **`415 Unsupported Media Type`** رد می‌کند!
-- **نکتهٔ `JsonSerializerDefaults.Web` و `Encoder`:** تنظیم آمادهٔ وب در **`System.Text.Json`** نام ویژگی‌های C# مثل `TicketId` را خودکار به **`camelCase`** (`"ticketId"`) تبدیل می‌کند؛ `Encoder` نیز رمزگذار کاراکترها در خروجی JSON است (در مثال کنسولی پایین برای خوانایی حروف فارسی از `UnsafeRelaxedJsonEscaping` کمک گرفته‌ایم؛ هرگز آن را در متن مستقیم HTML نزن!).""",
+- **نکتهٔ `JsonSerializerDefaults.Web` و `Encoder`:** تنظیم آمادهٔ وب در **`System.Text.Json`** نام ویژگی‌های C# مثل `TicketId` را خودکار به **`camelCase`** (`"ticketId"`) تبدیل می‌کند؛ `Encoder` نیز رمزگذار کاراکترها در خروجی JSON است (در مثال کنسولی پایین برای خوانایی حروف فارسی از `UnsafeRelaxedJsonEscaping` کمک گرفته‌ایم؛ هرگز آن را در متن مستقیم HTML نزن!).
+- **آشنایی اولیه با تست خودکار (`TestServer`):** در تست‌های خودکارِ فصل ۲۲ به‌جای بالا آوردن سرور با `curl`، کل برنامهٔ وب را بدون باز کردن پورت واقعی درون حافظه (**`TestServer`** / `WebApplicationFactory`) اجرا می‌کنیم تا پاسخ HTTP را فوری بسنجیم.""",
             """
 using System.Text.Encodings.Web;
 using System.Text.Json;
 
 // دموی کنسولیِ تبدیل مدل C# به JSON با پیش‌فرض وب (camelCase):
-var dto = new TicketSummary(105, "خطای Timeout در گزارش‌گیر", true);
+var dto = new TicketSummary(105, "سفارش کیبورد مکانیکی", true);
 var opts = new JsonSerializerOptions(JsonSerializerDefaults.Web) { Encoder = JavaScriptEncoder.UnsafeRelaxedJsonEscaping };
 var json = JsonSerializer.Serialize(dto, opts);
 
@@ -225,7 +212,7 @@ Console.WriteLine(json);
 public sealed record TicketSummary(int TicketId, string Title, bool IsUrgent);
 """,
             """
-{"ticketId":105,"title":"خطای Timeout در گزارش‌گیر","isUrgent":true}
+{"ticketId":105,"title":"سفارش کیبورد مکانیکی","isUrgent":true}
 """,
             "تست کردن Endpointهایی مثل `POST` در نوار آدرس مرورگر (که فقط `GET` می‌فرستد) یا جا انداختن هدر `Content-Type: application/json` و دریافت خطای `415 Unsupported Media Type`.",
             "بنویس چرا در Minimal API استفاده از `TypedResults.Ok(...)` نسبت به برگرداندن خام شیء یا `Results.Ok(...)` برتری دارد و نبود `Content-Type: application/json` چه کد خطایی می‌دهد.",
@@ -237,28 +224,19 @@ public sealed record TicketSummary(int TicketId, string Title, bool IsUrgent);
         session(
             "تقلب‌نامهٔ نحو C# درون Minimal API (برای شروعِ بی‌مکث)",
             "رمزگشایی سریع نشانه‌های record، عملگر =>، Results<A,B>، قید {id:int}، async/await و تزریق خودکار پارامترها پیش از ورود به فاز ۱",
-            """### راهنمای صادقانهٔ پیش‌نیاز برای شروع از صفر
+            """### راهنمای پیش‌نیاز و مرور ۲ دقیقه‌ای Minimal API
 
-اگر تا امروز هیچ تجربهٔ کدنویسی به زبان C# نداری، **بهترین و اصولی‌ترین مسیر این است که ابتدا دورهٔ پایهٔ C# (`csharp-core`) را بگذرانی** و سپس به این دوره برگردی!
+اگر هیچ پیش‌زمینه‌ای در برنامه‌نویسی و C# نداری، **بهترین مسیر این است که ابتدا دورهٔ پایهٔ C# (`csharp-core`) را بگذرانی** و سپس به این دوره برگردی! اگر دورهٔ `csharp-core` را گذرانده‌ای، این مرور ۲ دقیقه‌ای تنها **۵ نشان اختصاصی Minimal API** را جمع‌بندی می‌کند تا بدون مکث وارد فاز ۱ شوی.
 
-اما اگر پایهٔ کدنویسی داری یا می‌خواهی همین الان بدون توقف ساختار کدهای **Minimal API** و کنترلرها را بخوانی، این **۱۲ نشانهٔ پرتکرار C#** کل کدهای دوره را برایت رمزگشایی می‌کنند.
+### ۵ نشان پرتکرار C# در کدهای REST API دات‌نت ۱۰
 
-### ۱۲ نشانهٔ پرتکرار C# در کدهای REST API دات‌نت ۱۰
-
-| نشانه در کد API | معنای واقعی و کاربرد سریع | مثال یک‌خطی |
+| نشان در کد API | معنای واقعی و کاربرد سریع | مثال یک‌خطی |
 | --- | --- | --- |
-| **`record` و سازندهٔ اصلی کلاس (`class Foo(Dep d) : Base`)** | `record` بستهٔ دادهٔ فشردهٔ فقط-خواندنی (`{ get; init; }`) و امضای `class Foo(Dep d) : Base` در C# 12+ تزریق مستقیم وابستگی درون کلاس + ارث‌بری از کلاس پایه یا رابط است | `sealed class Controller(AppDb db) : ControllerBase` |
-| **`=>` (Lambda) و شرط کوتاه `شرط ? الف : ب`** | عملگر `=>` متد بی‌نام یا تک‌خطی می‌سازد؛ `cond ? a : b` شکل کوتاه `if/else` در یک عبارت است | `return item is null ? NotFound() : Ok(item);` |
-| **`Results<A, B>`، ژنریک `<T>` و `new { Id = 1 }`** | `Results<...>` خروجی چندحالتهٔ تایپ‌ایستاست؛ `<T>` یعنی نوع قابل‌تعویض (`default` یعنی مقدار صفر/`null`) و `new { ... }` شیء ناشناس سریع بدون تعریف نوع جداگانه می‌سازد | `return TypedResults.Created("/t/1", new { Id = id });` |
-| **`{id:int}`، تاپل `(A, B)` و آرایهٔ `[...]`** | `{id:int}` قید عدد صحیح روی URL است؛ `(A, B)` چند مقدار موقت را بدون ساخت کلاس جفت می‌کند (**ValueTuple**) و `["a", "b"]` یا `^1` (اولین خانه از آخر) برای لیست/آرایه است | `var pair = (Id: 1, Tag: "Open");` |
-| **`async`/`await` + `CancellationToken` + `using var`** | با `await` ترد هنگام I/O آزاد می‌ماند؛ **`using var`** / **`await using var`** پایان بلوک خودکار منبع/دیتابیس را می‌بندد و `ct` با قطع کاربر کار را لغو می‌کند | `await using var scope = factory.CreateAsyncScope();` |
-| **Parameter Injection (تزریق DI در پارامتر)** | سرویس‌های ثبت‌شده در `builder.Services` را مستقیم در پرانتز تابع می‌نویسی و ASP.NET Core خودش تحویلت می‌دهد (`new` نمی‌زنی!)؛ `_ = ...` یعنی خروجی را عمداً نادیده بگیر | `app.MapPost("/t", (CreateDto req, AppDb db) => ...)` |
-| **`[HttpGet]` / `enum` / خروجی `out var`** | `[...]` برچسب متادیتای مسیر یا اعتبارسنجی است؛ `enum` فهرست حالت‌های ثابت نام‌دار و `out var x` برگرداندن مقدار دوم از متد است | `if (int.TryParse(raw, out var id)) ...` |
-| **`string?` / `is not` / `!` / الگوی `{ Prop: ... }`** | `?` مجوز تهی (`null`) می‌دهد؛ `is not` نفی مطمئن‌تر از `!=` است، `!` قول به کامپایلر برای `null` نبودن و `x is { Length: < 3 }` بررسی مستقیم ویژگی است | `if (dto is { Title.Length: < 3 }) return BadRequest();` |
-| **`switch` expression، حلقهٔ `foreach` و رشتهٔ خام `\"\"\"...\"\"\"`** | `x switch { "a" => 1, _ => 0 }` تطبیق حالت‌ها (`_` یعنی حالت پیش‌فرض بقیه)، `foreach` پیمایش مجموعه و `@""` یا `\"\"\"...\"\"\"` متن چندخطی بدون Escape است | `var order = sort switch { "id" => ..., _ => ... };` |
-| **`try / catch (...) when (...)` + `interface`** | `try/catch` خطای اجرا را می‌گیرد (`when` شرط اضافی فیلتر خطاست)؛ `interface` قرارداد بدون بدنه برای تعویض پیاده‌سازی با DI/تست است | `catch (DbUpdateException ex) when (IsUnique(ex))` |
-| **مقداردهی تودرتو و Index Initializer** | در `{ Response = { Body = ... } }` یا `dict["201"] = ...` می‌توانی ویژگی‌های شیء داخلی یا کلید دیکشنری را در همان لحظه تنظیم کنی | `new HttpContext { Response = { Body = ms } }` |
-| **`JsonSerializer` و LINQ (`.Where`/`.Select`/`.Any`)** | تبدیل آبجکت به JSON و برعکس با `Serialize`/`Deserialize` و فیلتر یا بررسی وجود شرط روی مجموعه با `.Where(...)`، `.Select(...)` و `.Any(...)` | `tickets.Where(t => t.Id > 0).Select(t => t.Title)` |
+| **`record` و `class Foo(Dep d) : Base`** | `record` بستهٔ دادهٔ فقط-خواندنی برای DTO است (`[property: Required]` صفت را روی Property می‌گذارد) و `Foo(Dep d)` تزریق مستقیم وابستگی در سازنده است | `sealed record CreateDto([property: Required] string Title);` |
+| **`=>` (Lambda)، `switch` و `Results<A, B>`** | `=>` تابع تک‌خطی Endpoint را تعریف می‌کند؛ `Results<Ok<T>, NotFound>` خروجی‌های چندحالتهٔ تایپ‌ایستا را کنار الگوی `switch` برای OpenAPI مشخص می‌سازد | `app.MapGet("/t", () => TypedResults.Ok("ok"));` |
+| **`{id:int}` و Parameter Injection + `[AsParameters]`** | `{id:int}` قید عدد روی URL است؛ سرویس‌های DI (مثل `AppDb`) خودکار تزریق می‌شوند و `[AsParameters]` چند پارامتر Query را در یک رکورد جمع می‌کند (`_ = ...` خروجی را نادیده می‌گیرد) | `app.MapGet("/orders", ([AsParameters] Query q, AppDb db) => ...)` |
+| **`async`/`await` + `using var` + `CancellationToken`** | با `await` ترد هنگام I/O آزاد می‌ماند، `await using var` منبع/دیتابیس را در پایان خودکار می‌بندد و `ct` با قطع اتصال کاربر کار را لغو می‌کند | `await db.SaveChangesAsync(ct);` |
+| **`JsonSerializer`، `[Attributes]` و `interface`** | `[HttpGet]` برچسب متادیتا روی کنترلر، `interface` قرارداد قابل تست برای DI و `JsonSerializer` / LINQ (`.Where`/`.Select`) ابزار تبدیل JSON و فیلتر کوئری هستند (`new { Id = 1 }` شیء ناشناس می‌سازد) | `orders.Where(o => o.Id > 0).Select(o => o.Title)` |
 
 ### نکتهٔ `top-level statements` در `Program.cs`
 
@@ -278,14 +256,14 @@ static async Task<Results<Ok<TicketMini>, NotFound>> GetTicketAsync(int id, Canc
 {
     await Task.Delay(1, ct); // شبیه‌سازی کوئری ناهمزمان بدون مسدود کردن Thread
     return id == 42
-        ? TypedResults.Ok(new TicketMini(42, "خطای لاگین کاربر"))
+        ? TypedResults.Ok(new TicketMini(42, "سفارش هندزفری بلوتوث"))
         : TypedResults.NotFound();
 }
 
 public sealed record TicketMini(int Id, string Title);
 """,
             """
-id=42 -> 200 (خطای لاگین کاربر)
+id=42 -> 200 (سفارش هندزفری بلوتوث)
 id=99 -> 404 NotFound
 """,
             "تلاش برای ساخت دستی `new AppDbContext()` (`DbContext` یعنی کلاس ارتباط با دیتابیس در EF Core) داخل Endpoint به جای گرفتن آن به‌عنوان پارامتر تابع (DI)، یا گذاشتن `await` بدون علامت `async` پشت تابع Lambda.",
@@ -526,30 +504,32 @@ Stateless handling for user=42 on /api/tickets/10
 
 گاهی تغییر وضعیت یک عملیات تجاری دقیق دارد که با تغییر جزئی سادهٔ یک فیلد (`status` با متد `PATCH` که در فصل ۲ دقیق بررسی می‌کنیم) یکی نیست (مثلاً بستن تیکت باید لاگ ممیزی ثبت کند و اعلان بفرستد). اینجا به‌جای ساخت مسیر زشت `/api/closeTicket` دو راه تمیز داری:
 
-1. **زیرمنبع انتقال وضعیت (Controller Action Sub-resource):** `POST /api/tickets/42/close` یا `POST /api/tickets/42/reopen`
+1. **زیرمنبع انتقال وضعیت (Controller Action Sub-resource):** `POST /api/tickets/42/close` یا `POST /api/tickets/42/confirm`
 2. **یا ساخت منبع رویداد (Event/Transition Resource):** `POST /api/tickets/42/resolutions` با جزئیات بستن تیکت در Body.
 
-### فیلتر و مرتب‌سازی همیشه در Query String، نه داخل Path!
+### گروه‌بندی تمیز مسیرها با `app.MapGroup` + فیلتر در Query String
+
+در پروژه‌های بزرگ به‌جای تکرار پیشوند `/api/tickets` روی هر مسیر، می‌توانی یک گروه بسازی (`var grp = app.MapGroup("/api/tickets");`) و سپس `grp.MapGet("/{id:long}", ...)` و `grp.MapDelete("/{id:long}", ...)` را رویش بنویسی.
 
 مسیر (Path) فقط برای **شناسایی منبع** است (`tickets/42`)؛ اما فیلترها، جست‌وجو و صفحه‌بندی همیشه در **Query String** می‌آیند: `GET /api/tickets?status=Open&priority=High&pageSize=20`. اگر فیلتر را داخل Path بگذاری کش HTTP و مسیریابی به‌هم می‌ریزند.""",
             """
-// تطبیق الگوی URI استاندارد REST سطح 2 در Ticketing API:
+// تطبیق الگوی URI استاندارد REST سطح 2 در ShopCore API:
 var endpoints = new (string Method, string Uri, string Role)[]
 {
-    ("GET", "/api/tickets?status=Open&pageSize=20", "لیست تیکت‌های باز با فیلتر در Query"),
-    ("POST", "/api/tickets", "ساخت منبع جدید تیکت"),
-    ("GET", "/api/tickets/42/comments", "زیرمنبع کامنت‌های یک تیکت"),
-    ("POST", "/api/tickets/42/close", "فرمان تغییر وضعیت کسب‌وکار با عوارض جانبی")
+    ("GET", "/api/orders?status=Open&pageSize=20", "لیست سفارش‌های باز با فیلتر در Query"),
+    ("POST", "/api/orders", "ساخت منبع جدید سفارش"),
+    ("GET", "/api/orders/42/comments", "زیرمنبع کامنت‌های یک سفارش"),
+    ("POST", "/api/orders/42/close", "فرمان تغییر وضعیت کسب‌وکار با عوارض جانبی")
 };
 
 foreach (var e in endpoints)
     Console.WriteLine($"{e.Method,-6} {e.Uri,-42} => {e.Role}");
 """,
             """
-GET    /api/tickets?status=Open&pageSize=20       => لیست تیکت‌های باز با فیلتر در Query
-POST   /api/tickets                               => ساخت منبع جدید تیکت
-GET    /api/tickets/42/comments                   => زیرمنبع کامنت‌های یک تیکت
-POST   /api/tickets/42/close                      => فرمان تغییر وضعیت کسب‌وکار با عوارض جانبی
+GET    /api/orders?status=Open&pageSize=20        => لیست سفارش‌های باز با فیلتر در Query
+POST   /api/orders                                => ساخت منبع جدید سفارش
+GET    /api/orders/42/comments                    => زیرمنبع کامنت‌های یک سفارش
+POST   /api/orders/42/close                       => فرمان تغییر وضعیت کسب‌وکار با عوارض جانبی
 """,
             "ساخت آدرس‌هایی مثل `GET /api/deleteTicket?id=5` (استفاده از فعل و `GET` برای عملیات مخرب) یا قرار دادن شناسهٔ کاربری درون URL مثل `/api/users/10/my-tickets` وقتی سرور خودش می‌تواند کاربر را از توکن `Authorization` بخواند — و اگر ادمین می‌خواهد تیکت‌های کارشناس دیگری را ببیند فیلتر باید به شکل `GET /api/tickets?assigneeId=10` در Query بیاید تا کنترل مجوز سمت سرور اجرا شود.",
             "مسیر `POST /api/CreateNewTicketAndNotify` را برای سیستم تیکتینگ بازطراحی کن و علت اصلاح را بنویس.",
@@ -767,7 +747,7 @@ Second DELETE -> Status 404, Exists=False
 
 اگر در DTO معمولی بنویسی `string? Description`, وقتی کاربر `{"title": "جدید"}` می‌فرستد با وقتی `{"title": "جدید", "description": null}` می‌فرستد، در هر دو حالت مقدار `dto.Description` در C# برابر `null` می‌شود! یعنی سرور نمی‌فهمد کاربر خواست توضیحات را دست نزند یا پاکش کند!
 
-راه‌حل تمیز در `.NET`: استفاده از خواندن دقیق با **`JsonDocument`/`JsonNode` (`TryGetProperty`)** یا نوشتن یک نوع پوششی مثل **`Optional<T>(bool IsSpecified, T? Value)`** با `JsonConverter` اختصاصی تا `IsSpecified == false` (ارسال‌نشده) از `IsSpecified == true, Value == null` (پاک‌کردن عمدی) تفکیک شود.""",
+راه‌حل تمیز در `.NET`: استفاده از خواندن دقیق با **`JsonDocument` (`JsonDocument.TryGetProperty`)** / `JsonNode` یا نوشتن یک نوع پوششی مثل **`Optional<T>(bool IsSpecified, T? Value)`** با `JsonConverter` اختصاصی تا `IsSpecified == false` (ارسال‌نشده) از `IsSpecified == true, Value == null` (پاک‌کردن عمدی) تفکیک شود.""",
             '''
 using System.Text.Json;
 
@@ -813,9 +793,11 @@ Body={"title":"فقط تغییر عنوان"} => Assignee=Ali
 3. **بازگردانی پاسخ ذخیره‌شده (Replay):** اگر کلید و هش بدنه هر دو یکسان بودند، بدون اجرای دوبارهٔ منطق پرداخت، همان **کد وضعیت و بدنهٔ JSON ذخیره‌شده** از بار اول را برگردان.
 4. **مدیریت حالت `InProgress` و انقضا (`TTL`):** اگر درخواست اول هنوز تمام نشده و Retry دوم رسیده، پاسخ **`409 Conflict`** بده و کلیدها را پس از ۲۴ تا ۴۸ ساعت (به‌کمک **`TTL` — عمر انقضای رکورد**) پاک کن. جدول کلیدها باید **کلید مرکب `(UserId, IdempotencyKey)`** داشته باشد تا هیچ کاربری با کلید کاربر دیگر تداخل یا بازپخش نداشته باشد!
 
-### چه خطایی در پیاده‌سازی ساده همه را می‌اندازد؟
+### چه خطایی در پیاده‌سازی ساده همه را می‌اندازد و نقش `SHA256.HashData` + `Lazy<T>`
 
-خیلی‌ها فقط چک می‌کنند `if (cache.Exists(key))` بدون قفل اتمیک! در دو کلیک یا دو Retry هم‌زمان با فاصلهٔ یک میلی‌ثانیه، هر دو ترد `false` می‌بینند و هر دو عملیات را اجرا می‌کنند! همیشه باید **قید یکتا (`UNIQUE`) در دیتابیس یا عملیات اتمیک `SET NX` در Redis** اولین خط دفاع باشد.""",
+خیلی‌ها فقط چک می‌کنند `if (cache.Exists(key))` بدون قفل اتمیک! در دو کلیک یا دو Retry هم‌زمان با فاصلهٔ یک میلی‌ثانیه، هر دو ترد `false` می‌بینند و هر دو عملیات را اجرا می‌کنند! همیشه باید **قید یکتا (`UNIQUE`) در دیتابیس یا عملیات اتمیک `SET NX` در Redis** اولین خط دفاع باشد.
+
+برای اثرانگشت امن بدنه نیز از `Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(body)))` استفاده کن، و در حافظهٔ یک سرویس ساده با ترکیب `ConcurrentDictionary<string, Lazy<Receipt>>` (با حالت `ExecutionAndPublication`) تضمین کن هنگام رقابت چند ترد روی یک کلید، بدنهٔ سازندهٔ سفارش تنها **یک‌بار** اجرا شود.""",
             """
 using System.Collections.Concurrent;
 
@@ -1237,10 +1219,10 @@ Valid=True
 
 ### چهار تلهٔ پرتکرار `System.Text.Json` در مصاحبه
 
-- **چرخهٔ بی‌نهایت (Circular Reference):** وقتی `Ticket` به `Comments` و هر `Comment` دوباره به `Ticket` اشاره کند، سریالایزر با خطای `JsonException: A possible object cycle was detected` متوقف می‌شود. به‌جای سرهم‌بندی با `ReferenceHandler.IgnoreCycles` یا `ReferenceHandler.Preserve` (که کلیدهای `$id` و `$ref` می‌سازد و کلاینت‌های موبایل/وب را گیج می‌کند) روی Entity، همیشه با **DTO تخت و بدون چرخه** برگردان.
+- **چرخهٔ بی‌نهایت (Circular Reference):** وقتی `Ticket` به `Comments` و هر `Comment` دوباره به `Ticket` اشاره کند، سریالایزر با خطای `JsonException: A possible object cycle was detected` متوقف می‌شود. به‌جای سرهم‌بندی با `ReferenceHandler.IgnoreCycles` یا `ReferenceHandler.Preserve` (که کلیدهای `$id` و `$ref` می‌سازد و کلاینت‌های موبایل/وب را گیج می‌کند) روی Entity، همیشه با **DTO خروجی تخت و بدون چرخه (مثل `TicketResponseDto`)** برگردان.
 - **حساسیت به حروف و `camelCase`:** تنظیم پیش‌فرض وب (`JsonSerializerDefaults.Web`) خروجی را `camelCase` و خواندن ورودی را `Case-Insensitive` می‌کند. نکتهٔ مهم تنظیم سراسری: در Minimal API از **`ConfigureHttpJsonOptions`** و در کنترلرها از **`AddControllers().AddJsonOptions(...)`** استفاده می‌شود!
 - **نوع `enum` به‌جای عدد:** بدون `JsonStringEnumConverter` عدد `0, 1, 2` فرستاده می‌شود که اگر عضو جدیدی وسط Enum بگذاری، تمام کلاینت‌های قدیمی معنای اشتباهی می‌خوانند!
-- **منطقهٔ زمانی در JSON:** همیشه زمان را به شکل **`DateTimeOffset` در UTC** بفرست تا فرمت ISO-8601 با `Z` یا آفست صریح باشد.""",
+- **منطقهٔ زمانی در JSON:** هرگز از **`DateTime.Now`** وابسته به ساعت سیستم در خروجی استفاده نکن؛ همیشه زمان را به شکل **`DateTimeOffset.UtcNow`** در UTC بفرست تا فرمت ISO-8601 با `Z` یا آفست صریح در مرورگر تبدیل شود.""",
             '''
 using System.Text.Json;
 using System.Text.Json.Serialization;
@@ -1274,7 +1256,15 @@ Bound Title=قطعی شبکه, Priority=High
 یک سؤال فوق‌العاده رایج مصاحبه: «صفت `[DataAnnotations]` (مثل `[Required]` و `[StringLength]`) را روی DTO نوشته‌ایم؛ چرا در کنترلر خودش خطای `400` داد ولی در Minimal API اصلاً اجرا نشد؟!»
 
 - در کنترلرهای دارای صفت **`[ApiController]`**، فیلتر داخلی به شکل خودکار پیش از ورود به متد، `ModelState.IsValid` را بررسی می‌کند و با خطا به‌طور خودکار `400 ValidationProblemDetails` (قالب استاندارد JSON برای خطاهای اعتبارسنجی فیلدها؛ تفصیل در فصل ۵) برمی‌گرداند.
-- اما **Minimal API به‌صورت پیش‌فرض `DataAnnotations` را چک نمی‌کند!** در **`.NET 10`** باید قابلیت بومی و Source-Generated جدید **`builder.Services.AddValidation()`** را ثبت کنی یا یک `IEndpointFilter` (یا FluentValidation) بنویسی؛ وگرنه دادهٔ خراب مستقیم وارد تابع تو می‌شود!
+- اما **Minimal API به‌صورت پیش‌فرض `DataAnnotations` را چک نمی‌کند!** در **`.NET 10`** باید قابلیت بومی و Source-Generated جدید **`builder.Services.AddValidation()`** را ثبت کنی یا یک `IEndpointFilter` (مثل اسکلت ۶ خطی زیر که قبل از اجرای Endpoint پارامترها را از `context.Arguments` بررسی می‌کند) بنویسی؛ وگرنه دادهٔ خراب مستقیم وارد تابع تو می‌شود!
+
+```text
+public sealed class MyFilter : IEndpointFilter {
+    public async ValueTask<object?> InvokeAsync(EndpointFilterInvocationContext ctx, EndpointFilterDelegate next) {
+        // بررسی dto درون ctx.Arguments -> یا TypedResults.ValidationProblem(...) یا return await next(ctx);
+    }
+}
+```
 - **تلهٔ مهم C# روی `record` و `required`:** وقتی ویژگی‌ها را داخل پرانتز رکورد (`Positional Record`) می‌نویسی، حتماً بنویس **`[property: Required]`** (نه `[Required]`) تا صفت روی Property بنشیند؛ و اگر در کلاس/رکورد معمولی بخواهی فیلدی هنگام `Deserialize` هرگز جا نیفتد، از کلیدواژهٔ **`required`** در C# 11+ (`public required string Title { get; init; }`) استفاده کن تا بدون آن حتی `System.Text.Json` خطای `400` بدهد!
 
 ### نبرد کلاسیک: `DataAnnotations` در برابر `FluentValidation` vs Domain Validation
@@ -1287,7 +1277,7 @@ Bound Title=قطعی شبکه, Priority=High
 
 ### هشدار مهم: DTO Validation جای Domain Invariant را نمی‌گیرد!
 
-قانون طلایی: اعتبارسنجی در لایهٔ API فقط بررسی می‌کند آیا «شکل ورودی» معتبر است (عنوان خالی نباشد، عدد منفی نباشد). اما بررسی اینکه «آیا تیکت قبلاً بسته شده یا بودجهٔ مشتری کافی است» بخشی از قوانین کسب‌وکار (**Domain Invariants**) است و حتی اگر فردا همان متد از یک پیام‌رسان RabbitMQ یا پس‌زمینه صدا زده شود باید اجرا گردد.""",
+قانون طلایی: اعتبارسنجی در لایهٔ API فقط بررسی می‌کند آیا «شکل ورودی» معتبر است (عنوان خالی نباشد، عدد منفی نباشد). اما بررسی اینکه «آیا تیکت قبلاً بسته شده، توضیح نهایی (`ResolutionNote`) ثبت شده یا بودجهٔ مشتری کافی است» بخشی از قوانین کسب‌وکار (**Domain Invariants**) است و حتی اگر فردا همان متد از یک پیام‌رسان RabbitMQ یا پس‌زمینه صدا زده شود باید اجرا گردد.""",
             """
 using System.ComponentModel.DataAnnotations;
 
@@ -1457,7 +1447,7 @@ app.MapPost("/api/tickets", async (TicketEntity entity, AppDb db) => {
             [
                 "اگر از `Minimal API` استفاده کنیم و روی یک `record` صفت `[Required]` بگذاریم، آیا به‌صورت پیش‌فرض بدون هیچ تنظیم اضافه‌ای جلوی ارسال متن خالی را می‌گیرد؟",
             ],
-            "`ReferenceHandler.IgnoreCycles` تنها علامت خطای سریالایزر را برای چرخهٔ بین `Ticket` و `Comments` مخفی می‌کند اما دو مشکل اصلی را حل نمی‌کند: ۱) همچنان فیلدهای حساس داخلی Entity (مانند یادداشت‌های داخلی کارشناسان) به بیرون نشت می‌کند و ساختار جدول به کلاینت قفل می‌شود؛ ۲) جلوی آسیب‌پذیری **Over-Posting (OWASP API3 BOPLA)** را نمی‌گیرد که کاربر خودش `IsVipEscalated = true` بفرستد. راه‌حل استاندارد تعریف `CreateTicketRequest` محدود به فیلدهای مجاز کاربر و `TicketDetailsResponse` تخت برای خروجی است. همچنین در Minimal API بر خلاف `[ApiController]`, صفت‌های `DataAnnotations` به‌طور خودکار در نسخهٔ استاندارد اجرا نمی‌شوند مگر با اضافه کردن `AddValidation()` (دات‌نت ۱۰+) یا یک `IEndpointFilter` / `FluentValidation` صریح.",
+            "`ReferenceHandler.IgnoreCycles` تنها علامت خطای سریالایزر را برای چرخهٔ بین `Ticket` و `Comments` مخفی می‌کند اما دو مشکل اصلی را حل نمی‌کند: ۱) همچنان فیلدهای حساس داخلی Entity (مانند یادداشت‌های داخلی کارشناسان) به بیرون نشت می‌کند و ساختار جدول به کلاینت قفل می‌شود؛ ۲) جلوی آسیب‌پذیری **Over-Posting (OWASP API3 BOPLA)** را نمی‌گیرد که کاربر خودش `IsVipEscalated = true` بفرستد. راه‌حل استاندارد تعریف `CreateTicketRequest` محدود به فیلدهای مجاز کاربر و `TicketDetailsDto` تخت برای خروجی است. همچنین در Minimal API بر خلاف `[ApiController]`, صفت‌های `DataAnnotations` به‌طور خودکار در نسخهٔ استاندارد اجرا نمی‌شوند مگر با اضافه کردن `AddValidation()` (دات‌نت ۱۰+) یا یک `IEndpointFilter` / `FluentValidation` صریح.",
             [
                 rubric_item("تشخیص آسیب‌پذیری Over-Posting / BOPLA در گرفتن Entity روی `[FromBody]`", 35, "توجیه اینکه با تنظیم کلاینت یا Ignore در فرم فرانت‌اند مشکل امنیتی حل می‌شود"),
                 rubric_item("نقد استفاده از IgnoreCycles به‌جای طراحی DTO تخت و ایزوله برای خروجی", 35, "پیشنهاد IgnoreCycles یا Preserve به‌عنوان راه‌حل قطعی به‌جای DTO"),
@@ -1517,6 +1507,7 @@ Console.WriteLine(JsonSerializer.Serialize(problem, new JsonSerializerOptions(Js
 - **`title`:** خلاصهٔ کوتاه و قابل‌فهم از دستهٔ خطا (تغییرناپذیر بین نمونه‌ها)
 - **`status`:** کد وضعیت HTTP متناظر (مثل `404` یا `409`)
 - **`detail`:** توضیح مشخصِ همین اتفاق فعلی
+- **`instance`:** نشانی نسبی درخواستی که خطا در آن رخ داده است (مثل `/api/tickets/42`)
 - **`traceId` (افزودنی مهم):** کد ردیابی درخواست (`Activity.Current?.Id` — شناسهٔ استاندارد ردیابی توزیع‌شده W3C در دات‌نت — یا `HttpContext.TraceIdentifier`) تا کاربر کد پیگیری را گزارش دهد و مهندس سریع لاگ دقیق را در سرور پیدا کند.
 
 ### معماری `IExceptionHandler` در .NET 8/9/10
@@ -1580,18 +1571,14 @@ NullRef handled=False (Pass to next handler)
             "بستن مسیر نشت اطلاعات فنی (Exception Message / StackTrace)، و معیارهای انتخاب Result<T> در برابر پرتاب استثنا برای خطاهای تجاری",
             """### قاعدهٔ آهنین امنیت: در Production جزئیات داخلی را پنهان کن!
 
-در محیط توسعه (`IsDevelopment()`) داشتن `DeveloperExceptionPage` با **Stack Trace (فهرست خط و نام متدهای فراخوانی‌شده تا لحظهٔ خطا)** عالی است؛ اما در **Production** نمایش `ex.Message` خطای SQL یا نام جداول به مهاجم کمک می‌کند ساختار دیتابیس تو را شناسایی کند.
+در محیط توسعه (`IsDevelopment()`) داشتن `DeveloperExceptionPage` با **Stack Trace** برای خطایابی عالی است؛ اما در **Production** نمایش `ex.Message` یا `ex.InnerException` ساختار دیتابیس تو را برای مهاجم لو می‌دهد. برای خطای `500` کنترل‌نشده تنها پیام کلی امن همراه **`traceId`** در `ProblemDetails` برگردان و استثنا را فقط در لاگ سرور بنویس.
 
-برای استثنای کنترل‌نشدهٔ `500` در سرور، همیشه یک پیام کلیِ امن (`یک خطای داخلی رخ داد`) همراه **`traceId`** به کلاینت بده و متن واقعی کامل استثنا (`ex`) را فقط در سامانهٔ لاگ سرور بنویس.
+### مرز خطای تجاری با الگوی `Result<T>` در برابر `Exception` (مرجع: `CSJ09`)
 
-### دو راه مدیریت خطاهای مورد انتظار کسب‌وکار: `Exception` vs الگوی `Result<T>`
+همان‌طور که در `CSJ09` دیدی، این دو اصل را در لایهٔ سرویس رعایت کن:
 
-وقتی کاربری می‌خواهد روی تیکت بسته‌شده کامنت بگذارد، این یک «باگ برنامه‌نویسی یا خرابی دیتابیس» نیست؛ یک نتیجهٔ مورد انتظار منطق تجاری است. این دو رویکرد را بشناس:
-
-1. **استثنای اختصاصی + `IExceptionHandler`:** مثلاً `throw new DomainConflictException(...)` که کد متد را سرراست می‌گذارد اما ساخت Exception هزینهٔ گردآوری Stack Trace دارد و امضای متد از احتمال وقوع خطا خبر نمی‌دهد.
-2. **الگوی `Result<T>`:** متد سرویس به جای پرتاب استثنا، یک شیء نتیجه برمی‌گرداند که یا موفق (`Value`) است و یا خطای تایپ‌شده (`Error` شامل کد مثل `NotFound` / `Conflict`) دارد، و در لایهٔ Endpoint با متدی ساده به `TypedResults` یا `ProblemDetails` نگاشت می‌شود.
-
-- **توصیهٔ حرفه‌ای در .NET:** از Exception برای **خرابی‌های غیرمنتظره و نقض قرارداد (مثل قطعی شبکه/DB)** استفاده کن و برای خطاهای رایجِ جریان کنترل (مثل تیکت بسته یا کمبود موجودی) تا جای ممکن الگوی سبک و صریح `Result` را به کار ببر.""",
+- **خطاهای پیش‌بینی‌پذیر دامنه:** برای مواردی مثل سفارش بسته یا کمبود موجودی، از الگوی **`Result<T>`** (`ApiResult<T>`) استفاده کن تا Endpoint صریح به **`TypedResults` / `ProblemDetails`** نگاشت کند.
+- **خرابی‌های غیرمنتظره:** پرتاب **`Exception`** و گرفتن آن در **`IExceptionHandler`** فقط برای خطای شبکه، دیتابیس یا نقض غیرمنتظرهٔ قرارداد بماند.""",
             """
 var okRes = ApiResult<int>.Success(42);
 var failRes = ApiResult<int>.Failure(409, "CONFLICT", "تیکت قبلاً بسته شده است.");

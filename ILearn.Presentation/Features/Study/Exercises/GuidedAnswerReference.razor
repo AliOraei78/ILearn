@@ -90,7 +90,7 @@
         if (Activity.Kind == "match")
         {
             var matchedCount = MatchValues.Count(v => Activity.Answers.Contains(v));
-            return $"{matchedCount} از {Activity.Rows.Length} مورد درست تطبیق داده شده است. راهنما و دلیل هر ردیف را بررسی کن.";
+            return $"{PersianDates.ToPersianDigits(matchedCount)} از {PersianDates.ToPersianDigits(Activity.Rows.Length)} مورد درست تطبیق داده شده است. راهنما و دلیل هر ردیف را بررسی کن.";
         }
         return "دوباره امتحان کن یا پاسخ را با معیار مقایسه کن.";
     }

@@ -46,7 +46,6 @@ public sealed record StudyExtraRewardResult(
 public static class StudyTracker
 {
     public const int OfficialExtraXp = 15;
-    public const int FreeExtraXp = 10;
 
     public static bool CanAwardExtra(StudyProgress progress, StudyPlanner planner, DateOnly today, DateTimeOffset now) =>
         progress.Settings is not null &&
@@ -70,12 +69,38 @@ public static class StudyTracker
         DateOnly today,
         DateTimeOffset now)
     {
-        var completedSessions = progress.Topics.Values.Sum(t => t.Sessions.Count(s => s.Date == date && s.Completed));
+        var activePaths = progress.Settings?.Paths.ToHashSet(StringComparer.Ordinal);
+        var day = progress.Days.GetValueOrDefault(date);
+        var plannedSet = day?.Planned is { Count: > 0 } p ? p.ToHashSet(StringComparer.Ordinal) : null;
+
+        var completedKeys = new HashSet<string>(StringComparer.Ordinal);
+        var fullyCompletedKeys = new HashSet<string>(StringComparer.Ordinal);
+        var creditedMinutesOnDate = 0;
+
+        foreach (var (topicId, state) in progress.Topics)
+        {
+            var topic = planner.Find(topicId);
+            var inActivePath = topic is null || activePaths is null || activePaths.Contains(topic.Path);
+            foreach (var session in state.Sessions)
+            {
+                if (session.Date != date || !session.CountsTowardDailyBudget || !(session.Completed || session.CreditedMinutes > 0))
+                    continue;
+                var key = PrerequisiteGraph.SessionProgressKey(topicId, topic, session);
+                if (date < today && !inActivePath && (plannedSet is null || !plannedSet.Contains(key)))
+                    continue;
+                completedKeys.Add(key);
+                if (session.Completed)
+                    fullyCompletedKeys.Add(key);
+                creditedMinutesOnDate += session.CreditedMinutes;
+            }
+        }
+
+        var completedSessions = completedKeys.Count;
+        var fullyCompletedSessions = fullyCompletedKeys.Count;
         var loggedSeconds = progress.Topics.Values.Sum(t =>
             t.Sessions.Where(s => s.Date == date).Sum(s => s.Seconds) +
             (date == today && t.ActiveOn == date ? StudySessionEngine.Elapsed(t, now) : 0));
 
-        var day = progress.Days.GetValueOrDefault(date);
         var extraFreeCount = day?.ExtraPractices.Count(e => e.Kind == "free") ?? 0;
         var extraCount = day?.ExtraPractices.Count ?? 0;
         var extraXp = day?.ExtraPractices.Sum(e => e.Xp) ?? 0;
@@ -110,36 +135,28 @@ public static class StudyTracker
                     ? day.PlannedMinutes
                     : StudyScheduleSettings.Budget(progress, date);
 
-            var completedKeys = progress.Topics
-                .SelectMany(pair =>
-                {
-                    var topic = planner.Find(pair.Key);
-                    return pair.Value.Sessions
-                        .Where(s => s.Date == date && s.Completed)
-                        .Select(s => PrerequisiteGraph.SessionProgressKey(pair.Key, topic, s));
-                })
-                .ToHashSet(StringComparer.Ordinal);
-
             if (day is { Planned.Count: > 0 })
             {
                 plannedSteps = day.Planned.Count;
                 completedPlannedSteps = day.Planned.Count(completedKeys.Contains);
-                var allPlannedDone = completedPlannedSteps == plannedSteps;
+                var allPlannedFullyDone = day.Planned.All(fullyCompletedKeys.Contains);
+                var allPlannedCredited = completedPlannedSteps == plannedSteps &&
+                                         (allPlannedFullyDone || creditedMinutesOnDate >= budget);
                 isCompleted = budget <= 0
                     ? completedSessions >= 1 || extraCount > 0 || day.Completed
-                    : day.Completed || (completedSessions >= 1 && allPlannedDone);
+                    : day.Completed || (completedSessions >= 1 && allPlannedCredited);
             }
             else if (day is not null)
             {
                 isCompleted = budget <= 0
                     ? completedSessions >= 1 || extraCount > 0 || day.Completed
                     : isEmergency
-                        ? day.Completed || completedSessions >= 1
+                        ? day.Completed || fullyCompletedSessions >= 1 || (completedSessions >= 1 && creditedMinutesOnDate >= budget)
                         : day.Completed;
             }
             else
             {
-                isCompleted = completedSessions >= 1;
+                isCompleted = fullyCompletedSessions >= 1 || (budget > 0 && completedSessions >= 1 && creditedMinutesOnDate >= budget);
             }
         }
         else
@@ -189,7 +206,16 @@ public static class StudyTracker
         var (currentStreak, longestStreak) = ComputeStreaks(completedDates, completedSet, today);
         var recentCompletedDays = Enumerable.Range(0, 7).Count(offset => completedSet.Contains(today.AddDays(-offset)));
 
-        var totalSteps = progress.Topics.Values.Sum(t => t.Sessions.Count(s => s.Completed))
+        var totalSteps = progress.Topics
+            .SelectMany(pair =>
+            {
+                var topic = planner.Find(pair.Key);
+                return pair.Value.Sessions
+                    .Where(s => s.Completed || s.CreditedMinutes > 0)
+                    .Select(s => (s.Date, Key: PrerequisiteGraph.SessionProgressKey(pair.Key, topic, s)));
+            })
+            .Distinct()
+            .Count()
             + progress.Days.Values.Sum(d => d.ExtraPractices.Count(e => e.Kind == "free"));
 
         var todayStatus = statuses[today];
@@ -219,13 +245,13 @@ public static class StudyTracker
     public static int TotalBonusXp(StudyProgress progress) =>
         progress.Days.Values.Sum(day => day.ExtraPractices.Sum(e => e.Xp));
 
-    public static int TotalStudyXp(StudyProgress progress)
+    public static int TotalStudyXp(StudyProgress progress, IAcademyCatalog? catalog = null)
     {
         var xp = 0;
         foreach (var state in progress.Topics.Values)
         {
             xp += state.GuidedResponses.Count(kv => kv.Value.Checked) * 5;
-            if (state.Mastered) xp += 25;
+            if (state.EverMastered || state.Mastered) xp += 25;
             var passedScenarios = state.InterviewAttempts
                 .Where(a => a.Passed)
                 .Select(a => a.ScenarioIndex)
@@ -233,6 +259,16 @@ public static class StudyTracker
             foreach (var idx in passedScenarios)
                 xp += idx == 0 ? 20 : 15;
         }
+
+        foreach (var labProgress in progress.LabProgress.Values)
+        {
+            if (labProgress.Status != LabProgressStatus.Completed && !labProgress.CompletedOnce) continue;
+            var tier = catalog?.Lessons
+                .FirstOrDefault(l => string.Equals(l.Id, labProgress.ChapterId, StringComparison.Ordinal))?
+                .FindLab(labProgress.LabId)?.LabTier;
+            xp += tier == LabTier.CrisisLab ? 25 : 15;
+        }
+
         return xp;
     }
 
@@ -247,22 +283,6 @@ public static class StudyTracker
         var completedTodayCount = progress.Topics.Values.Sum(t => t.Sessions.Count(s => s.Date == today && s.Completed));
         var key = $"official/{topic.Id}/{stage}/{Math.Max(1, completedTodayCount)}";
         return RecordExtra(progress, planner, today, now, new(key, "official", topic.Id, topic.Title, OfficialExtraXp));
-    }
-
-    public static StudyExtraRewardResult RecordFreeExtra(
-        StudyProgress progress,
-        StudyPlanner planner,
-        DateOnly today,
-        DateTimeOffset now,
-        StudyTopic topic,
-        StudyFreeMode mode,
-        int variantIndex)
-    {
-        if (!CanAwardExtra(progress, planner, today, now))
-            return new(false, 0, progress.Days.GetValueOrDefault(today)?.ExtraPractices.Count ?? 0, null, "");
-
-        var key = $"free/{topic.Id}/{mode}/{variantIndex}";
-        return RecordExtra(progress, planner, today, now, new(key, "free", topic.Id, topic.Title, FreeExtraXp));
     }
 
     static StudyExtraRewardResult RecordExtra(

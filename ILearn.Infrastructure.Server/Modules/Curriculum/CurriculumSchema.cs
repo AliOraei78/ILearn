@@ -27,13 +27,20 @@ public static class CurriculumSchema
             CREATE TABLE IF NOT EXISTS curriculum_revision (
                 singleton boolean PRIMARY KEY CHECK (singleton),
                 revision bigint NOT NULL DEFAULT 0,
-                schema_version integer NOT NULL DEFAULT 3
+                schema_version integer NOT NULL DEFAULT 5
             );
-            ALTER TABLE curriculum_revision ADD COLUMN IF NOT EXISTS schema_version integer NOT NULL DEFAULT 3;
-            INSERT INTO curriculum_revision(singleton, schema_version) VALUES (true, 3) ON CONFLICT DO NOTHING;
+            ALTER TABLE curriculum_revision ADD COLUMN IF NOT EXISTS schema_version integer NOT NULL DEFAULT 5;
+            INSERT INTO curriculum_revision(singleton, schema_version) VALUES (true, 5) ON CONFLICT DO NOTHING;
+            UPDATE curriculum_revision SET schema_version = 5 WHERE singleton AND schema_version < 5;
+
+            DROP TABLE IF EXISTS
+                curriculum_session_activities,
+                curriculum_activity_files,
+                curriculum_activities,
+                curriculum_assessment_questions CASCADE;
 
             {AcademySchema.CoreTablesSql}
-            {AcademySchema.ActivityAndAssessmentTablesSql}
+            {AcademySchema.JobReadyTablesSql}
 
             CREATE OR REPLACE FUNCTION bump_curriculum_revision() RETURNS trigger LANGUAGE plpgsql AS $$
             BEGIN

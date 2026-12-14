@@ -145,8 +145,8 @@
         if (value == default) return "";
         var age = DateTimeOffset.UtcNow - value;
         if (age.TotalMinutes < 1) return "اکنون";
-        if (age.TotalHours < 1) return $"{(int)age.TotalMinutes} دقیقه پیش";
-        if (age.TotalDays < 1) return $"{(int)age.TotalHours} ساعت پیش";
-        return $"{(int)age.TotalDays} روز پیش";
+        if (age.TotalHours < 1) return $"{PersianDates.ToPersianDigits((int)age.TotalMinutes)} دقیقه پیش";
+        if (age.TotalDays < 1) return $"{PersianDates.ToPersianDigits((int)age.TotalHours)} ساعت پیش";
+        return $"{PersianDates.ToPersianDigits((int)age.TotalDays)} روز پیش";
     }
 }

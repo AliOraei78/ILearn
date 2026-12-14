@@ -189,10 +189,13 @@ async function verifyNativeBackup(page) {
         await verifyAi(page);
         if (!await page.evaluate(async () => JSON.parse(await ilearnOffline.read('progress'))?.Study?.Settings)) {
             await page.goto(base + '/study?section=settings');
+            await expect(page.locator('[data-course-id="dev-foundations"]')).toHaveAttribute('aria-pressed', 'true', { timeout: 30000 });
+            await page.locator('[data-course-id="csharp-core"]').click();
+            await page.locator('[data-course-id="dev-foundations"]').click();
             await expect(page.locator('[data-course-id="csharp-core"]')).toHaveAttribute('aria-pressed', 'true', { timeout: 30000 });
             await page.getByRole('button', { name: 'ذخیرهٔ برنامه', exact: true }).click();
             await expect(page.locator('#course-placement-title')).toBeVisible();
-            await page.getByRole('button', { name: 'تازه‌کارم · شروع مستقیم از ابتدا (بدون آزمون)', exact: true }).click();
+            await page.getByRole('button', { name: 'تازه‌کارم · شروع مستقیم از ابتدا', exact: true }).click();
             await expect(page.getByRole('heading', { name: /^امروز/ })).toBeVisible();
             console.log('PASS Android starts the current C# core plan through course placement');
         }

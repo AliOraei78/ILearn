@@ -15,21 +15,22 @@ public class StudyMotivationAndCalendarTests
     static readonly StudyTopic Csj01 = Topics.Single(t => t.Id == "CSJ01");
 
     [Fact]
-    public void EmergencyModeDefaultsToTwoMinutesAdaptsLongLessonsAndRestoresNormalPlan()
+    public void EmergencyModeDefaultsToTenMinutesAdaptsLongLessonsAndRestoresNormalPlan()
     {
         var study = new StudyProgress();
         Planner.Configure(study, new() { DailyMinutes = 30, Paths = [Lesson.CSharpCoreSubject] });
 
-        Assert.Equal(2, StudyScheduleSettings.EffectiveEmergencyMinutes(study.Settings));
+        Assert.Equal(10, StudyScheduleSettings.EffectiveEmergencyMinutes(study.Settings));
         Assert.False(StudyScheduleSettings.IsEmergencyActive(study, Date));
         var normalPlan = Planner.Plan(study, Date, Now);
         Assert.True(normalPlan[0].Minutes >= 3);
 
-        // Activate default 2-minute emergency mode -> allocates minimum 1 lesson step instead of locking out.
+        // Activate default 10-minute emergency mode and verify 2-min emergency fallback fits 1 step cleanly.
         StudyScheduleSettings.ActivateEmergency(study, Date);
         Assert.True(StudyScheduleSettings.IsEmergencyActive(study, Date));
-        Assert.Equal(2, StudyScheduleSettings.Budget(study, Date));
+        Assert.Equal(10, StudyScheduleSettings.Budget(study, Date));
 
+        StudyScheduleSettings.SetEmergencyMinutes(study, Date, 2);
         var emergencyPlan = Planner.Plan(study, Date, Now);
         var allocated = Assert.Single(emergencyPlan);
         Assert.Equal(Csj00, allocated.Topic);
@@ -62,11 +63,11 @@ public class StudyMotivationAndCalendarTests
     {
         var legacyJson = """{"Paths":["csharp-core"],"DailyMinutes":20}""";
         var settings = JsonSerializer.Deserialize<StudySettings>(legacyJson)!;
-        Assert.Equal(2, StudyScheduleSettings.EffectiveEmergencyMinutes(settings));
+        Assert.Equal(10, StudyScheduleSettings.EffectiveEmergencyMinutes(settings));
 
         var progress = new StudyProgress();
         Planner.Configure(progress, settings);
-        Assert.Equal(2, settings.EmergencyMinutes);
+        Assert.Equal(10, settings.EmergencyMinutes);
     }
 
     [Fact]
@@ -98,7 +99,7 @@ public class StudyMotivationAndCalendarTests
     public void EmergencyCompletionEarnsSameNormalCheckmarkAndTracksDaysStepsAndStreak()
     {
         var study = new StudyProgress();
-        Planner.Configure(study, new() { DailyMinutes = 30, Paths = [Lesson.CSharpCoreSubject] });
+        Planner.Configure(study, new() { DailyMinutes = 30, EmergencyMinutes = 2, Paths = [Lesson.CSharpCoreSubject] });
 
         var day1 = Date.AddDays(-2);
         var day2 = Date.AddDays(-1);
@@ -144,39 +145,37 @@ public class StudyMotivationAndCalendarTests
     }
 
     [Fact]
-    public void FreePracticeRequiresCompletedDayOrIntentionalRestDayAndNeverTicksUnconfiguredDays()
+    public void ExtraPracticeRequiresCompletedDayOrIntentionalRestDayAndNeverTicksUnconfiguredDays()
     {
         // 1. Unconfigured user (Settings == null): never marked completed, never eligible for extra XP.
         var unconfigured = new StudyProgress();
         Assert.False(StudyTracker.CanAwardExtra(unconfigured, Planner, Date, Now));
         var unconfiguredStatus = StudyTracker.DayStatus(unconfigured, Planner, Date, Date, Now);
         Assert.False(unconfiguredStatus.IsCompleted);
-        var unconfiguredExtra = StudyTracker.RecordFreeExtra(unconfigured, Planner, Date, Now, Csj01, StudyFreeMode.Practice, 0);
-        Assert.False(unconfiguredExtra.Recorded);
         Assert.Empty(unconfigured.Days);
 
-        // 2. Normal 30-min day before completion: free practice is not rewarded as extra yet.
+        // 2. Normal 30-min day before completion: extra practice is not unlocked yet.
         var normal = new StudyProgress();
         Planner.Configure(normal, new() { DailyMinutes = 30, Paths = [Lesson.CSharpCoreSubject] });
         Assert.False(StudyTracker.CanAwardExtra(normal, Planner, Date, Now));
-        var earlyExtra = StudyTracker.RecordFreeExtra(normal, Planner, Date, Now, Csj01, StudyFreeMode.Practice, 0);
-        Assert.False(earlyExtra.Recorded);
         Assert.False(StudyTracker.DayStatus(normal, Planner, Date, Date, Now).IsCompleted);
 
-        // 3. Intentional 0-min rest day: free practice earns extra XP and ticks the rest day.
+        // 3. Intentional 0-min rest day: user is eligible for extra XP and completing an extra step ticks the rest day.
         StudyScheduleSettings.Override(normal, Date, 0);
         Assert.True(StudyTracker.CanAwardExtra(normal, Planner, Date, Now));
-        var restExtra = StudyTracker.RecordFreeExtra(normal, Planner, Date, Now, Csj01, StudyFreeMode.Practice, 0);
+        Engine.Start(normal, Csj00, Date, Now, new StudyStartOptions(AllowOutsideBudget: true));
+        Engine.Submit(Csj00, normal, Date, Now.AddMinutes(2));
+        var restExtra = StudyTracker.RecordOfficialExtra(normal, Planner, Date, Now.AddMinutes(2), Csj00, StudyStage.Lesson);
         Assert.True(restExtra.Recorded);
-        Assert.Equal(StudyTracker.FreeExtraXp, restExtra.XpAwarded);
-        Assert.True(StudyTracker.DayStatus(normal, Planner, Date, Date, Now).IsCompleted);
+        Assert.Equal(StudyTracker.OfficialExtraXp, restExtra.XpAwarded);
+        Assert.True(StudyTracker.DayStatus(normal, Planner, Date, Date, Now.AddMinutes(2)).IsCompleted);
     }
 
     [Fact]
     public void FastLearnerAndCompletionLatchPreserveCheckmarkAndResetWhenReturningToNormalBudget()
     {
         var study = new StudyProgress();
-        Planner.Configure(study, new() { DailyMinutes = 6, Paths = [Lesson.CSharpCoreSubject] });
+        Planner.Configure(study, new() { DailyMinutes = 6, EmergencyMinutes = 2, Paths = [Lesson.CSharpCoreSubject] });
 
         var yesterday = Date.AddDays(-1);
         var yNow = Now.AddDays(-1);
@@ -218,7 +217,7 @@ public class StudyMotivationAndCalendarTests
     public void StudyTimeWeekExcludesEmergencySessionsAndAttemptsWhileSummaryCountsCompletedEmergencyDays()
     {
         var study = new StudyProgress();
-        Planner.Configure(study, new() { DailyMinutes = 30, Paths = [Lesson.CSharpCoreSubject] });
+        Planner.Configure(study, new() { DailyMinutes = 30, EmergencyMinutes = 2, Paths = [Lesson.CSharpCoreSubject] });
 
         var emergencyDay = Date.AddDays(-1);
         var eNow = Now.AddDays(-1);
@@ -503,20 +502,9 @@ public class StudyMotivationAndCalendarTests
         Assert.Equal(StudyTracker.OfficialExtraXp, officialExtra.XpAwarded);
         Assert.Equal("first-extra", officialExtra.NewlyUnlockedBadge?.Id);
 
-        // Passing free practice awards +10 XP once per variant without mutating Topics.
-        var free1 = StudyTracker.RecordFreeExtra(progress.Study, Planner, Date, Now.AddMinutes(8), Csj01, StudyFreeMode.Practice, 0);
-        Assert.True(free1.Recorded);
-        Assert.Equal(StudyTracker.FreeExtraXp, free1.XpAwarded);
-        Assert.False(progress.Study.Topics.ContainsKey(Csj01.Id));
-
-        // Submitting same free variant again on same day does not duplicate XP.
-        var duplicateFree = StudyTracker.RecordFreeExtra(progress.Study, Planner, Date, Now.AddMinutes(9), Csj01, StudyFreeMode.Practice, 0);
-        Assert.False(duplicateFree.Recorded);
-        Assert.Equal(0, duplicateFree.XpAwarded);
-
-        // Bonus XP integrates directly into LearningService.Xp & ExperienceCalculator.
-        Assert.Equal(25, StudyTracker.TotalBonusXp(progress.Study));
-        Assert.Equal(25, LearningService.Xp(progress));
-        Assert.Equal(25, new ExperienceCalculator().Calculate(progress));
+        // Extra XP integrates directly into LearningService.Xp & ExperienceCalculator.
+        Assert.Equal(15, StudyTracker.TotalBonusXp(progress.Study));
+        Assert.Equal(15, LearningService.Xp(progress));
+        Assert.Equal(15, new ExperienceCalculator().Calculate(progress));
     }
 }

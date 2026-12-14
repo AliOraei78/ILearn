@@ -41,46 +41,66 @@ public static class InterviewRubricScorer
             var earned = match is null
                 ? 0
                 : Math.Clamp(match.EarnedPoints, 0, expected.Weight);
-            var covered = match is not null && (match.Covered || earned >= (int)Math.Ceiling(expected.Weight * 0.7));
+            var thresholdRatio = Math.Clamp(passScore, 50, 100) / 100.0;
+            var covered = match is not null && (match.Covered || (earned > 0 && earned >= (int)Math.Ceiling(expected.Weight * thresholdRatio)));
             var note = string.IsNullOrWhiteSpace(match?.Note)
                 ? (covered ? "پوشش قابل قبول" : "نیازمند توضیح دقیق‌تر")
-                : match.Note.Trim();
+                : ClipText(match.Note, 400);
             weightedTotal += earned;
             mappedCriteria[i] = new InterviewCriterionScore(expected.Criterion, expected.Weight, earned, covered, note);
         }
 
         var redFlags = (candidate.DetectedRedFlags ?? [])
-            .Where(s => !string.IsNullOrWhiteSpace(s))
-            .Select(s => s.Trim())
+            .Select(s => ClipText(s, 180))
+            .Where(s => s.Length > 0)
             .Take(4)
             .ToArray();
         var missing = (candidate.MissingPoints ?? [])
-            .Where(s => !string.IsNullOrWhiteSpace(s))
-            .Select(s => s.Trim())
+            .Select(s => ClipText(s, 180))
+            .Where(s => s.Length > 0)
             .Take(5)
             .ToArray();
-
-        if (missing.Length == 0)
-            missing = mappedCriteria.Where(c => !c.Covered).Select(c => c.Criterion).Take(5).ToArray();
 
         var rawScore = modelCriteria.Length > 0 ? weightedTotal : Math.Clamp(candidate.Score, 0, 100);
         if (candidate.Score >= 0 && candidate.Score <= 100 && Math.Abs(rawScore - candidate.Score) <= 10 && modelCriteria.Length > 0)
             rawScore = weightedTotal;
         if (redFlags.Length > 0)
-            rawScore = Math.Min(rawScore, 74);
+            rawScore = Math.Min(rawScore, Math.Max(0, passScore - 6));
 
         var finalScore = Math.Clamp(rawScore, 0, 100);
         var passed = InterviewEvaluationResult.IsPassed(finalScore, redFlags, passScore);
+
+        if (missing.Length == 0)
+        {
+            missing = mappedCriteria.Where(c => !c.Covered).Select(c => c.Criterion).Take(5).ToArray();
+            if (missing.Length == 0 && !passed)
+            {
+                missing = mappedCriteria
+                    .Where(c => c.EarnedPoints < c.MaxPoints)
+                    .OrderBy(c => (double)c.EarnedPoints / Math.Max(1, c.MaxPoints))
+                    .Select(c => c.Criterion)
+                    .Take(5)
+                    .ToArray();
+            }
+        }
         var verdict = passed ? "قبول (تسلط مصاحبه‌ای)" : "نیازمند مرور تقویتی";
 
         return new InterviewEvaluationResult(
             finalScore,
             verdict,
-            candidate.Summary.Trim(),
+            ClipText(candidate.Summary, 800),
             mappedCriteria,
             missing,
             redFlags,
-            string.IsNullOrWhiteSpace(candidate.FollowUpFeedback) ? "پاسخ پیگیری ثبت و بررسی شد." : candidate.FollowUpFeedback.Trim(),
-            string.IsNullOrWhiteSpace(candidate.NextHint) ? "نکات جاافتاده در Rubric را با مثال واقعی تمرین کن." : candidate.NextHint.Trim());
+            string.IsNullOrWhiteSpace(candidate.FollowUpFeedback) ? "پاسخ پیگیری ثبت و بررسی شد." : ClipText(candidate.FollowUpFeedback, 400),
+            string.IsNullOrWhiteSpace(candidate.NextHint) ? "نکات جاافتاده در Rubric را با مثال واقعی تمرین کن." : ClipText(candidate.NextHint, 400),
+            passScore);
+    }
+
+    static string ClipText(string? value, int maxLength)
+    {
+        if (string.IsNullOrWhiteSpace(value)) return "";
+        var trimmed = value.Trim();
+        return trimmed.Length <= maxLength ? trimmed : trimmed[..maxLength].TrimEnd();
     }
 }

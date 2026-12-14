@@ -3,26 +3,14 @@ namespace ILearn.Infrastructure.Curriculum;
 static class AcademySchema
 {
     public const string CoreTablesSql = """
+        DROP TABLE IF EXISTS curriculum_course_placements;
+
         CREATE TABLE IF NOT EXISTS curriculum_courses (
             id text PRIMARY KEY CHECK (id ~ '^[a-z0-9][a-z0-9-]*$'),
             sort_order integer NOT NULL UNIQUE DEFERRABLE CHECK (sort_order >= 0),
             title text NOT NULL CHECK (btrim(title) <> ''),
             display_title text NOT NULL CHECK (btrim(display_title) <> ''),
             summary text NOT NULL
-        );
-
-        CREATE TABLE IF NOT EXISTS curriculum_course_placements (
-            course_id text REFERENCES curriculum_courses(id) ON DELETE CASCADE,
-            sort_order integer NOT NULL CHECK (sort_order >= 0),
-            skill text NOT NULL,
-            prompt text NOT NULL,
-            code text NOT NULL DEFAULT '',
-            options text[] NOT NULL DEFAULT '{}',
-            option_hints text[] NOT NULL DEFAULT '{}',
-            answer_index integer NOT NULL CHECK (answer_index >= 0),
-            feedback text NOT NULL,
-            recommended_topic_id text,
-            PRIMARY KEY (course_id, sort_order)
         );
 
         CREATE TABLE IF NOT EXISTS curriculum_phases (
@@ -62,6 +50,11 @@ static class AcademySchema
             chapter_id text REFERENCES curriculum_chapters(id) ON DELETE CASCADE,
             resume_index integer CHECK (resume_index >= 0 AND resume_index < 2147483647),
             sort_order integer NOT NULL CHECK (sort_order >= 0),
+            session_type text NOT NULL DEFAULT 'Lesson'
+                CONSTRAINT chk_curriculum_sessions_type CHECK (session_type IN ('ChapterBriefing', 'Lesson', 'PracticalLab', 'Interview')),
+            estimated_minutes integer NOT NULL DEFAULT 15
+                CONSTRAINT chk_curriculum_sessions_minutes CHECK (estimated_minutes BETWEEN 1 AND 120),
+            is_deprecated boolean NOT NULL DEFAULT false,
             title text NOT NULL CHECK (btrim(title) <> ''),
             goal text NOT NULL,
             body text NOT NULL,
@@ -74,75 +67,119 @@ static class AcademySchema
             CHECK ((practice_prompt IS NULL) = (practice_criteria IS NULL) AND
                    (practice_prompt IS NULL) = (show_with_activity IS NULL))
         );
+
+        ALTER TABLE curriculum_sessions
+            ADD COLUMN IF NOT EXISTS session_type text NOT NULL DEFAULT 'Lesson',
+            ADD COLUMN IF NOT EXISTS estimated_minutes integer NOT NULL DEFAULT 15,
+            ADD COLUMN IF NOT EXISTS is_deprecated boolean NOT NULL DEFAULT false;
+
+        DO $$
+        DECLARE dup record;
+        BEGIN
+            IF NOT EXISTS (
+                SELECT 1 FROM pg_constraint
+                 WHERE conrelid = 'curriculum_sessions'::regclass
+                   AND conname = 'chk_curriculum_sessions_type'
+            ) THEN
+                ALTER TABLE curriculum_sessions ADD CONSTRAINT chk_curriculum_sessions_type
+                    CHECK (session_type IN ('ChapterBriefing', 'Lesson', 'PracticalLab', 'Interview'));
+            END IF;
+            IF NOT EXISTS (
+                SELECT 1 FROM pg_constraint
+                 WHERE conrelid = 'curriculum_sessions'::regclass
+                   AND conname = 'chk_curriculum_sessions_minutes'
+            ) THEN
+                ALTER TABLE curriculum_sessions ADD CONSTRAINT chk_curriculum_sessions_minutes
+                    CHECK (estimated_minutes BETWEEN 1 AND 120);
+            END IF;
+            FOR dup IN
+                SELECT conname FROM pg_constraint
+                 WHERE conrelid = 'curriculum_sessions'::regclass
+                   AND contype = 'c'
+                   AND (conname LIKE 'curriculum_sessions_session_type_check%' OR
+                        conname LIKE 'curriculum_sessions_estimated_minutes_check%')
+            LOOP
+                EXECUTE format('ALTER TABLE curriculum_sessions DROP CONSTRAINT IF EXISTS %I', dup.conname);
+            END LOOP;
+        END
+        $$;
+
+        CREATE TABLE IF NOT EXISTS curriculum_practical_labs (
+            id text PRIMARY KEY CHECK (id ~ '^[A-Z0-9][A-Z0-9_-]*$'),
+            chapter_id text NOT NULL REFERENCES curriculum_chapters(id) ON DELETE CASCADE,
+            sort_order integer NOT NULL CHECK (sort_order >= 0),
+            title text NOT NULL CHECK (btrim(title) <> ''),
+            lab_tier text NOT NULL CHECK (lab_tier IN ('MicroLab', 'CrisisLab')),
+            lab_archetype text NOT NULL CHECK (lab_archetype IN (
+                'TechniqueVsWithout', 'BugAndFix', 'PerformanceBenchmark', 'ComparisonXY'
+            )),
+            estimated_minutes integer NOT NULL CHECK (estimated_minutes BETWEEN 5 AND 90),
+            isolated_module_path text NOT NULL,
+            required_packages_and_setup text NOT NULL,
+            initial_experiment_code text NULL,
+            predict_prompt text NOT NULL,
+            how_to_run_and_observe text NOT NULL,
+            expected_initial_output text NOT NULL,
+            fix_or_next_mission_and_acceptance_criteria text NOT NULL,
+            interview_trap_hands_on_test text NULL,
+            anti_pattern_and_when_not_to_use text NULL,
+            failure_mode_and_edge_case text NULL,
+            tradeoff_and_testability_check text NULL,
+            reference_solution_spoiler text NOT NULL,
+            readme_log_template text NOT NULL,
+            UNIQUE (chapter_id, sort_order) DEFERRABLE,
+            CONSTRAINT uq_curriculum_practical_labs_id_chapter UNIQUE (id, chapter_id)
+        );
+
+        DO $$
+        BEGIN
+            IF NOT EXISTS (
+                SELECT 1 FROM pg_constraint
+                 WHERE conrelid = 'curriculum_practical_labs'::regclass
+                   AND conname = 'uq_curriculum_practical_labs_id_chapter'
+            ) THEN
+                ALTER TABLE curriculum_practical_labs
+                    ADD CONSTRAINT uq_curriculum_practical_labs_id_chapter UNIQUE (id, chapter_id);
+            END IF;
+        END
+        $$;
+
+        CREATE TABLE IF NOT EXISTS curriculum_practical_lab_lessons (
+            lab_id text NOT NULL,
+            chapter_id text NOT NULL,
+            lesson_resume_index integer NOT NULL,
+            PRIMARY KEY (lab_id, lesson_resume_index),
+            FOREIGN KEY (chapter_id, lesson_resume_index)
+                REFERENCES curriculum_sessions(chapter_id, resume_index) ON DELETE CASCADE,
+            CONSTRAINT fk_practical_lab_lessons_lab_chapter FOREIGN KEY (lab_id, chapter_id)
+                REFERENCES curriculum_practical_labs(id, chapter_id) ON DELETE CASCADE
+        );
+
+        DO $$
+        DECLARE dup record;
+        BEGIN
+            FOR dup IN
+                SELECT conname FROM pg_constraint
+                 WHERE conrelid = 'curriculum_practical_lab_lessons'::regclass
+                   AND contype = 'f'
+                   AND conname LIKE 'curriculum_practical_lab_lessons_lab_id_fkey%'
+            LOOP
+                EXECUTE format('ALTER TABLE curriculum_practical_lab_lessons DROP CONSTRAINT IF EXISTS %I', dup.conname);
+            END LOOP;
+            IF NOT EXISTS (
+                SELECT 1 FROM pg_constraint
+                 WHERE conrelid = 'curriculum_practical_lab_lessons'::regclass
+                   AND conname = 'fk_practical_lab_lessons_lab_chapter'
+            ) THEN
+                ALTER TABLE curriculum_practical_lab_lessons
+                    ADD CONSTRAINT fk_practical_lab_lessons_lab_chapter FOREIGN KEY (lab_id, chapter_id)
+                    REFERENCES curriculum_practical_labs(id, chapter_id) ON DELETE CASCADE;
+            END IF;
+        END
+        $$;
         """;
 
-    public const string ActivityAndAssessmentTablesSql = """
-        CREATE TABLE IF NOT EXISTS curriculum_activities (
-            chapter_id text REFERENCES curriculum_chapters(id) ON DELETE CASCADE,
-            id text NOT NULL CHECK (id ~ '^[a-zA-Z0-9][a-zA-Z0-9-]*$'),
-            sort_order integer NOT NULL CHECK (sort_order >= 0),
-            content_version integer NOT NULL DEFAULT 0 CHECK (content_version >= 0),
-            kind text NOT NULL CHECK (kind IN ('choice','bug-line','fill-blank','order','match','repair','explain','workshop')),
-            title text NOT NULL CHECK (btrim(title) <> ''),
-            prompt text NOT NULL CHECK (btrim(prompt) <> ''),
-            code text NOT NULL DEFAULT '',
-            answer_format text NOT NULL DEFAULT '',
-            options text[] NOT NULL DEFAULT '{}',
-            option_hints text[] NOT NULL DEFAULT '{}',
-            rows text[] NOT NULL DEFAULT '{}',
-            answers text[] NOT NULL DEFAULT '{}',
-            accepted_answers text[] NOT NULL DEFAULT '{}',
-            rubric_criteria text[] NOT NULL DEFAULT '{}',
-            placeholder text,
-            explanation text NOT NULL DEFAULT '',
-            hint text NOT NULL DEFAULT '',
-            solution text NOT NULL DEFAULT '',
-            solution_code text NOT NULL DEFAULT '',
-            multiple boolean NOT NULL DEFAULT false,
-            PRIMARY KEY (chapter_id, id),
-            UNIQUE (chapter_id, sort_order) DEFERRABLE
-        );
-
-        CREATE TABLE IF NOT EXISTS curriculum_activity_files (
-            chapter_id text NOT NULL,
-            activity_id text NOT NULL,
-            file_path text NOT NULL CHECK (btrim(file_path) <> ''),
-            sort_order integer NOT NULL CHECK (sort_order >= 0),
-            content text NOT NULL,
-            PRIMARY KEY (chapter_id, activity_id, file_path),
-            FOREIGN KEY (chapter_id, activity_id) REFERENCES curriculum_activities(chapter_id, id) ON DELETE CASCADE,
-            UNIQUE (chapter_id, activity_id, sort_order) DEFERRABLE
-        );
-
-        CREATE TABLE IF NOT EXISTS curriculum_session_activities (
-            chapter_id text NOT NULL,
-            resume_index integer NOT NULL,
-            activity_id text NOT NULL,
-            sort_order integer NOT NULL CHECK (sort_order >= 0),
-            PRIMARY KEY (chapter_id, activity_id),
-            FOREIGN KEY (chapter_id, resume_index) REFERENCES curriculum_sessions(chapter_id, resume_index) ON DELETE CASCADE,
-            FOREIGN KEY (chapter_id, activity_id) REFERENCES curriculum_activities(chapter_id, id) ON DELETE CASCADE,
-            UNIQUE (chapter_id, resume_index, sort_order) DEFERRABLE
-        );
-
-        CREATE TABLE IF NOT EXISTS curriculum_assessment_questions (
-            chapter_id text REFERENCES curriculum_chapters(id) ON DELETE CASCADE,
-            variant_order integer CHECK (variant_order >= 0),
-            question_order integer CHECK (question_order >= 0),
-            content_version integer NOT NULL DEFAULT 0 CHECK (content_version >= 0),
-            skill text NOT NULL,
-            kind text,
-            prompt text NOT NULL,
-            code text,
-            answer text NOT NULL,
-            accepted_answers text[],
-            feedback text NOT NULL,
-            options text[],
-            option_hints text[],
-            placeholder text,
-            PRIMARY KEY (chapter_id, variant_order, question_order)
-        );
-
+    public const string JobReadyTablesSql = """
         CREATE TABLE IF NOT EXISTS curriculum_chapter_job_ready (
             chapter_id text PRIMARY KEY REFERENCES curriculum_chapters(id) ON DELETE CASCADE,
             is_foundation_primer boolean NOT NULL DEFAULT false,
@@ -151,13 +188,58 @@ static class AcademySchema
             essential_prereqs_note text NOT NULL DEFAULT '',
             review_deep_summary text NOT NULL,
             red_flags text[] NOT NULL DEFAULT '{}',
-            project_checklist text[] NOT NULL DEFAULT '{}',
             interview_scenario_title text NOT NULL DEFAULT '',
             interview_main_question text NOT NULL DEFAULT '',
             interview_code text NOT NULL DEFAULT '',
             interview_model_answer text NOT NULL DEFAULT '',
-            interview_follow_ups text[] NOT NULL DEFAULT '{}'
+            interview_follow_ups text[] NOT NULL DEFAULT '{}',
+            core_question text NOT NULL DEFAULT '',
+            big_picture text NOT NULL DEFAULT '',
+            briefing_estimated_minutes integer NOT NULL DEFAULT 7
+                CONSTRAINT chk_job_ready_briefing_minutes CHECK (briefing_estimated_minutes BETWEEN 3 AND 20),
+            interview_estimated_minutes integer NOT NULL DEFAULT 20
+                CONSTRAINT chk_job_ready_interview_minutes CHECK (interview_estimated_minutes BETWEEN 10 AND 45),
+            uses_modular_flow boolean NOT NULL DEFAULT false
         );
+
+        ALTER TABLE curriculum_chapter_job_ready
+            DROP COLUMN IF EXISTS project_checklist,
+            ADD COLUMN IF NOT EXISTS core_question text NOT NULL DEFAULT '',
+            ADD COLUMN IF NOT EXISTS big_picture text NOT NULL DEFAULT '',
+            ADD COLUMN IF NOT EXISTS briefing_estimated_minutes integer NOT NULL DEFAULT 7,
+            ADD COLUMN IF NOT EXISTS interview_estimated_minutes integer NOT NULL DEFAULT 20,
+            ADD COLUMN IF NOT EXISTS uses_modular_flow boolean NOT NULL DEFAULT false;
+
+        DO $$
+        DECLARE dup record;
+        BEGIN
+            IF NOT EXISTS (
+                SELECT 1 FROM pg_constraint
+                 WHERE conrelid = 'curriculum_chapter_job_ready'::regclass
+                   AND conname = 'chk_job_ready_briefing_minutes'
+            ) THEN
+                ALTER TABLE curriculum_chapter_job_ready ADD CONSTRAINT chk_job_ready_briefing_minutes
+                    CHECK (briefing_estimated_minutes BETWEEN 3 AND 20);
+            END IF;
+            IF NOT EXISTS (
+                SELECT 1 FROM pg_constraint
+                 WHERE conrelid = 'curriculum_chapter_job_ready'::regclass
+                   AND conname = 'chk_job_ready_interview_minutes'
+            ) THEN
+                ALTER TABLE curriculum_chapter_job_ready ADD CONSTRAINT chk_job_ready_interview_minutes
+                    CHECK (interview_estimated_minutes BETWEEN 10 AND 45);
+            END IF;
+            FOR dup IN
+                SELECT conname FROM pg_constraint
+                 WHERE conrelid = 'curriculum_chapter_job_ready'::regclass
+                   AND contype = 'c'
+                   AND (conname LIKE 'curriculum_chapter_job_ready_briefing_estimated_minutes_check%' OR
+                        conname LIKE 'curriculum_chapter_job_ready_interview_estimated_minutes_chec%')
+            LOOP
+                EXECUTE format('ALTER TABLE curriculum_chapter_job_ready DROP CONSTRAINT IF EXISTS %I', dup.conname);
+            END LOOP;
+        END
+        $$;
 
         CREATE TABLE IF NOT EXISTS curriculum_chapter_interview_scenarios (
             chapter_id text REFERENCES curriculum_chapter_job_ready(chapter_id) ON DELETE CASCADE,
@@ -177,24 +259,63 @@ static class AcademySchema
             criterion text NOT NULL,
             weight integer NOT NULL CHECK (weight > 0),
             red_flag_hint text NOT NULL DEFAULT '',
-            PRIMARY KEY (chapter_id, scenario_order, sort_order)
+            linked_lesson_resume_index integer NULL,
+            linked_lab_id text NULL,
+            PRIMARY KEY (chapter_id, scenario_order, sort_order),
+            CONSTRAINT fk_rubric_linked_lesson FOREIGN KEY (chapter_id, linked_lesson_resume_index)
+                REFERENCES curriculum_sessions(chapter_id, resume_index) ON DELETE SET NULL (linked_lesson_resume_index),
+            CONSTRAINT fk_rubric_linked_lab FOREIGN KEY (linked_lab_id, chapter_id)
+                REFERENCES curriculum_practical_labs(id, chapter_id) ON DELETE SET NULL (linked_lab_id)
         );
+
+        ALTER TABLE curriculum_chapter_interview_rubric
+            ADD COLUMN IF NOT EXISTS linked_lesson_resume_index integer NULL,
+            ADD COLUMN IF NOT EXISTS linked_lab_id text NULL;
+
+        DO $$
+        DECLARE dup record;
+        BEGIN
+            FOR dup IN
+                SELECT conname FROM pg_constraint
+                 WHERE conrelid = 'curriculum_chapter_interview_rubric'::regclass
+                   AND contype = 'f'
+                   AND conname LIKE 'curriculum_chapter_interview_rubric_linked_lab_id_fkey%'
+            LOOP
+                EXECUTE format('ALTER TABLE curriculum_chapter_interview_rubric DROP CONSTRAINT IF EXISTS %I', dup.conname);
+            END LOOP;
+            IF NOT EXISTS (
+                SELECT 1 FROM pg_constraint
+                 WHERE conrelid = 'curriculum_chapter_interview_rubric'::regclass
+                   AND conname = 'fk_rubric_linked_lesson'
+            ) THEN
+                ALTER TABLE curriculum_chapter_interview_rubric ADD CONSTRAINT fk_rubric_linked_lesson
+                    FOREIGN KEY (chapter_id, linked_lesson_resume_index)
+                    REFERENCES curriculum_sessions(chapter_id, resume_index) ON DELETE SET NULL (linked_lesson_resume_index);
+            END IF;
+            IF NOT EXISTS (
+                SELECT 1 FROM pg_constraint
+                 WHERE conrelid = 'curriculum_chapter_interview_rubric'::regclass
+                   AND conname = 'fk_rubric_linked_lab'
+            ) THEN
+                ALTER TABLE curriculum_chapter_interview_rubric ADD CONSTRAINT fk_rubric_linked_lab
+                    FOREIGN KEY (linked_lab_id, chapter_id)
+                    REFERENCES curriculum_practical_labs(id, chapter_id) ON DELETE SET NULL (linked_lab_id);
+            END IF;
+        END
+        $$;
         """;
 
     public static readonly string[] TableNames =
     [
         "curriculum_courses",
-        "curriculum_course_placements",
         "curriculum_phases",
         "curriculum_chapters",
         "curriculum_chapter_prerequisites",
+        "curriculum_sessions",
+        "curriculum_practical_labs",
+        "curriculum_practical_lab_lessons",
         "curriculum_chapter_job_ready",
         "curriculum_chapter_interview_scenarios",
-        "curriculum_chapter_interview_rubric",
-        "curriculum_sessions",
-        "curriculum_activities",
-        "curriculum_activity_files",
-        "curriculum_session_activities",
-        "curriculum_assessment_questions"
+        "curriculum_chapter_interview_rubric"
     ];
 }

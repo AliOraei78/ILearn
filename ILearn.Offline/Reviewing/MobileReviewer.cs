@@ -19,6 +19,6 @@ public sealed class MobileReviewer(IAiProfileResolver profileResolver, HttpClien
     public async Task<Review> Get(Activity activity, string draft, CancellationToken ct, Lesson? lesson = null, string technology = "C#", string? template = null)
         => await (await Create(ct)).Get(activity, draft, ct, lesson, technology, template);
 
-    public async Task<InterviewEvaluationResult> EvaluateInterview(Lesson lesson, string mainAnswer, string[] followUpAnswers, CancellationToken ct, int scenarioIndex = 0)
-        => await (await Create(ct)).EvaluateInterview(lesson, mainAnswer, followUpAnswers, ct, scenarioIndex);
+    public async Task<InterviewEvaluationResult> EvaluateInterview(Lesson lesson, string mainAnswer, string[] followUpAnswers, CancellationToken ct, int scenarioIndex = 0, int passScore = InterviewEvaluationResult.DefaultPassScore)
+        => await (await Create(ct)).EvaluateInterview(lesson, mainAnswer, followUpAnswers, ct, scenarioIndex, passScore);
 }

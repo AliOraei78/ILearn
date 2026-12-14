@@ -34,7 +34,7 @@ public sealed partial class QuestionQualityTests
         var pack = Pack.Value;
         var failures = new List<string>();
 
-        foreach (var (chapterId, variants) in pack.StudyAssessments)
+        foreach (var (chapterId, variants) in pack.StudyAssessments ?? new Dictionary<string, StudyQuestion[][]>())
         {
             for (var v = 0; v < variants.Length; v++)
             {
@@ -83,7 +83,7 @@ public sealed partial class QuestionQualityTests
         var pack = Pack.Value;
         var failures = new List<string>();
 
-        foreach (var (chapterId, variants) in pack.StudyAssessments)
+        foreach (var (chapterId, variants) in pack.StudyAssessments ?? new Dictionary<string, StudyQuestion[][]>())
         {
             for (var v = 0; v < variants.Length; v++)
             {
@@ -173,7 +173,7 @@ public sealed partial class QuestionQualityTests
         var pack = Pack.Value;
         var failures = new List<string>();
 
-        foreach (var (chapterId, variants) in pack.StudyAssessments)
+        foreach (var (chapterId, variants) in pack.StudyAssessments ?? new Dictionary<string, StudyQuestion[][]>())
         {
             for (var v = 0; v < variants.Length; v++)
             {
@@ -246,7 +246,7 @@ public sealed partial class QuestionQualityTests
         var pack = Pack.Value;
         var failures = new List<string>();
 
-        foreach (var (chapterId, variants) in pack.StudyAssessments)
+        foreach (var (chapterId, variants) in pack.StudyAssessments ?? new Dictionary<string, StudyQuestion[][]>())
         {
             for (var v = 0; v < variants.Length; v++)
             {
@@ -409,7 +409,7 @@ public sealed partial class QuestionQualityTests
         var subjectByChapter = pack.Lessons.ToDictionary(l => l.Id, l => l.Subject, StringComparer.Ordinal);
         var failures = new List<string>();
 
-        foreach (var (chapterId, variants) in pack.StudyAssessments)
+        foreach (var (chapterId, variants) in pack.StudyAssessments ?? new Dictionary<string, StudyQuestion[][]>())
         {
             var subject = subjectByChapter[chapterId];
             for (var v = 0; v < variants.Length; v++)
@@ -438,17 +438,17 @@ public sealed partial class QuestionQualityTests
     public void CurriculumInventoryCoversAllPureCoreLearningItems()
     {
         var pack = Pack.Value;
-        var assessments = pack.StudyAssessments.Values.Sum(v => v.Sum(q => q.Length));
+        var assessments = pack.StudyAssessments?.Values.Sum(v => v.Sum(q => q.Length)) ?? 0;
         var sessions = pack.Lessons.Sum(l => l.Sessions.Length);
         var interviews = pack.Lessons.Sum(l => l.JobReady?.AllInterviews.Count ?? 0);
-        var placements = pack.Courses.Sum(c => c.PlacementQuestions?.Length ?? 0);
 
-        Assert.Equal(2, pack.Courses.Count);
-        Assert.Equal(50, pack.Lessons.Count);
-        Assert.Equal(119, sessions);
-        Assert.Equal(130, interviews);
-        Assert.Equal(24, placements);
-        Assert.Equal(500, assessments);
+        Assert.Equal(3, pack.Courses.Count);
+        Assert.Equal(53, pack.Lessons.Count);
+        Assert.Equal(127, sessions);
+        Assert.Equal(137, interviews);
+        Assert.Equal(0, assessments);
+        Assert.Equal(136, pack.Lessons.Sum(l => l.PracticalLabs.Length));
+        Assert.Equal(53, pack.Lessons.Count(l => l.IsModularV4));
     }
 
     [Fact]
@@ -457,6 +457,7 @@ public sealed partial class QuestionQualityTests
         var pack = Pack.Value;
         string[] expectedCourseOrder =
         [
+            Lesson.DevFoundationsSubject,
             Lesson.CSharpCoreSubject,
             Lesson.RestApiCoreSubject
         ];
@@ -486,7 +487,8 @@ public sealed partial class QuestionQualityTests
 
         var expectedCapstones = new Dictionary<string, string>(StringComparer.Ordinal)
         {
-            [Lesson.CSharpCoreSubject] = "CSJ24",
+            [Lesson.DevFoundationsSubject] = "DEV00",
+            [Lesson.CSharpCoreSubject] = "CSJ26",
             [Lesson.RestApiCoreSubject] = "RAJ24",
         };
 
@@ -503,7 +505,7 @@ public sealed partial class QuestionQualityTests
     public void AllChoiceQuestionsAndActivitiesWithOptionsProvideNonEmptyOptionHints()
     {
         var pack = Pack.Value;
-        foreach (var (lessonId, variants) in pack.StudyAssessments)
+        foreach (var (lessonId, variants) in pack.StudyAssessments ?? new Dictionary<string, StudyQuestion[][]>())
         {
             foreach (var variant in variants)
             {
@@ -531,6 +533,11 @@ public sealed partial class QuestionQualityTests
         var pack = Pack.Value;
         foreach (var lesson in pack.Lessons)
         {
+            if (lesson.IsModularV4)
+            {
+                Assert.NotEmpty(lesson.PracticalLabs);
+                continue;
+            }
             foreach (var session in lesson.Sessions)
             {
                 Assert.NotNull(session.Practice);
@@ -544,38 +551,177 @@ public sealed partial class QuestionQualityTests
     public void EveryChapterHasCodeAssessmentAndOverallCodeRatioMeetsBaseline()
     {
         var pack = Pack.Value;
-        var codeKinds = new HashSet<string>(StringComparer.Ordinal) { "code-blank", "code-fix", "bug-line" };
-        var total = 0;
-        var codeCount = 0;
+        Assert.Equal(53, pack.Lessons.Count);
+        Assert.All(pack.Lessons, l => Assert.True(l.IsModularV4, $"{l.Id} must use Modular v4."));
+        Assert.True(pack.StudyAssessments is null || pack.StudyAssessments.Values.All(v => v.Length == 0));
 
-        foreach (var (lessonId, variants) in pack.StudyAssessments)
+        var labs = pack.Lessons.SelectMany(l => l.PracticalLabs).ToArray();
+        Assert.Equal(136, labs.Length);
+        Assert.All(labs, lab => Assert.Contains("```csharp", lab.ReferenceSolutionSpoiler, StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public void ModularV4PracticalLabsEnforcePrimmQualityInvariants()
+    {
+        var pack = Pack.Value;
+        var spoilerCommentRe = new Regex(
+            @"(?://[^\r\n]*|/\*[\s\S]*?\*/)",
+            RegexOptions.CultureInvariant);
+        var spoilerWordRe = new Regex(
+            @"(باگ|اشتباه|غلط|نقص|تله|ضد\s*الگو|فراموشی|کپی دفاعی|غیر[\s-]*readonly|حفره|آسیب\s*پذیر|ناامن|افشا|نشت|\b(?:bug|buggy|anti[\s-]?pattern|trap|wrong|broken|vulnerable|unsafe|defensive|leak|spoiler|poison|racy|deadlock|starvation|elision)\b)",
+            RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
+        var heavyMicroDocRe = new Regex(@"Mini-?ADR|رزومه|گزارش آزمایش", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
+        var deadDiscardStubRe = new Regex(
+            @"^\s*_\s*=\s*(?:[A-Za-z_][A-Za-z0-9_.]*|\([^)]+\))\s*;",
+            RegexOptions.Multiline | RegexOptions.CultureInvariant);
+        var declaredTypeRe = new Regex(
+            @"\b(?:class|struct|record|interface|enum)\s+([A-Za-z_][A-Za-z0-9_]*)",
+            RegexOptions.CultureInvariant);
+        var spoilerTypeNameRe = new Regex(
+            @"^(?:Buggy|Broken|Wrong|Unsafe|Leaky|Bad(?!Request)|Vulnerable|Trap|Pitfall|Naive|Flaky|Racy|Slow|Ignorant|Monolithic|" +
+            @"Fragile|Brittle|Initial|Unvalidated|Unswapped|LastWriterWins|NonIdempotent|DuplicateCheckRace|" +
+            @"DefaultClockSkew|NonRotating|ExposedProd|BlockingExport|PseudoAsync|SkipAuth|WildcardCreds|CascadingRestart|" +
+            @"HighCardinalityTrap|Untracked|LostInnerExceptions|DeferredThrow|DoubleEnumeration|ClientEval|LohAllocating|" +
+            @"StatefulNode|Legacy|BoplaVulnerable|Muted|SilentBroken|PoisonedStatic|Deadlock|" +
+            @"Anti|Strict|Safe(?!ty)|Explicit|Deterministic|FailFast|LowCardinality|Captive|EnvironmentSafe|BreachSafe|Secure(?!Cookie)|AtomicUnique)" +
+            @"|(?:Fix$|AntiStampede)",
+            RegexOptions.CultureInvariant);
+        var passiveInvestigateRe = new Regex(
+            @"^\s*[-*•]\s*(?:توضیح\s+(?:بده|ده)|چرا\s+(?!با\s+(?:حذف|تغییر|برداشتن|افزودن|ارسال|گذاشتن|جایگزینی))|مقایسه\s+کن\b|فکر\s+کن\b|در\s+ذهن\b|ببین\s+چرا\b|بررسی\s+کن\s+چرا)",
+            RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
+        var spoilerTitleRe = new Regex(
+            @"(?:حذف\s+(?:خطای|باگ|تخصیص|اعتماد|مخفی‌سازی|وضعیت محلی|ضدالگو|Async|Boxing|نشت|کوئری‌های تکراری|کوئری‌های\s+N\+1|Sync-over-Async|خطر)|" +
+            @"رفع\s+(?:باگ|خطای|ضدالگوی|مقایسهٔ|دام|Data\s*Drift|Race)|" +
+            @"کشف\s+(?:خطای|کپی|حفره)|" +
+            @"پیشگیری از\s+(?:مسمومیت|خطای|Socket|Stale)|" +
+            @"مسمومیت\s+دائمی|" +
+            @"جلوگیری از\s+(?:پاک‌شدن|ساخت|Lost Update|قحطی|حملهٔ\s*DoS|ID Enumeration)|" +
+            @"مسدود(?:سازی|کردن)|" +
+            @"بستن\s+(?:حفره|نفوذ|جعل|دسترسی|نشت|BFLA|سقف)|" +
+            @"مخفی‌سازی\s+متد|به‌جای\s+`?override`?|با\s+`?decimal`?|با\s+`?StringBuilder`?|با\s+`?OrdinalIgnoreCase`?|" +
+            @"با\s+`?IServiceScopeFactory`?|با\s+`?Result<T>`?|با\s+`?FrozenSet`?|با\s+`?RightJoin`?|با\s+`?SemaphoreSlim`?|" +
+            @"با\s+`?Interlocked\.Increment`?|با\s+`?Lazy<Task<T>>`?|با\s+`?Channel\.CreateBounded`?|با\s+`?ReadOnlySpan`?|" +
+            @"با\s+`?DataLoader`?|با\s+`?KnownProxies`?|با\s+`?DisableForUnsafeHttpMethods`?|با\s+`?EvictByTagAsync`?|" +
+            @"!=\s*0\.3|200\s*\{\s*ok:\s*false)",
+            RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
+        var failures = new List<string>();
+        var totalCoreMinutes = 0;
+
+        foreach (var lesson in pack.Lessons)
         {
-            var hasCodeInChapter = false;
-            foreach (var q in variants.SelectMany(v => v))
+            var activeResumeSet = Enumerable.Range(0, lesson.Sessions.Length)
+                .Where(i => !lesson.Sessions[i].IsDeprecated)
+                .Select(lesson.GetSessionResumeIndex)
+                .ToHashSet();
+            var labIdSet = lesson.PracticalLabs
+                .Select(l => l.Id)
+                .ToHashSet(StringComparer.Ordinal);
+
+            totalCoreMinutes += lesson.Sessions.Where(s => !s.IsDeprecated).Sum(s => s.EstimatedMinutes)
+                + lesson.PracticalLabs.Sum(l => l.EstimatedMinutes)
+                + (lesson.JobReady is { } jr ? jr.BriefingEstimatedMinutes + jr.InterviewEstimatedMinutes : 0);
+
+            foreach (var lab in lesson.PracticalLabs)
             {
-                total++;
-                if (codeKinds.Contains(q.EffectiveKind))
+                string tag = $"{lesson.Id}/{lab.Id}";
+                string init = lab.InitialExperimentCode ?? "";
+                string spoiler = lab.ReferenceSolutionSpoiler ?? "";
+                if (string.IsNullOrWhiteSpace(init))
+                    failures.Add($"{tag}: missing InitialExperimentCode");
+
+                if (spoilerTitleRe.IsMatch(lab.Title ?? ""))
+                    failures.Add($"{tag}: lab Title contains spoiler wording: {lab.Title}");
+
+                if (spoiler.IndexOf("### تست", StringComparison.Ordinal) <= 0)
+                    failures.Add($"{tag}: ReferenceSolutionSpoiler must split solution and tests at '### تست'");
+
+                foreach (Match cm in spoilerCommentRe.Matches(init))
                 {
-                    codeCount++;
-                    hasCodeInChapter = true;
+                    if (spoilerWordRe.IsMatch(cm.Value))
+                        failures.Add($"{tag}: spoiler comment in InitialExperimentCode: {cm.Value}");
+                }
+
+                if (deadDiscardStubRe.IsMatch(init))
+                    failures.Add($"{tag}: dead parameter discard stub ('_ = ...;') in InitialExperimentCode");
+
+                foreach (Match tm in declaredTypeRe.Matches(Regex.Replace(init, @"\brecord\s+(?:struct|class)\b", "record")))
+                {
+                    string typeName = tm.Groups[1].Value;
+                    if (spoilerTypeNameRe.IsMatch(typeName))
+                        failures.Add($"{tag}: spoiler type name '{typeName}' in InitialExperimentCode");
+                }
+
+                if (!lab.IsolatedModulePath.StartsWith("src/ShopCore.Api/", StringComparison.Ordinal))
+                    failures.Add($"{tag}: IsolatedModulePath must start with src/ShopCore.Api/");
+                else
+                {
+                    var dirSegments = lab.IsolatedModulePath["src/ShopCore.Api/".Length..].Split('/')[..^1];
+                    string expectedNs = "ShopCore.Api." + string.Join('.', dirSegments);
+                    if (!init.Contains($"namespace {expectedNs}", StringComparison.Ordinal))
+                        failures.Add($"{tag}: InitialExperimentCode namespace mismatch (expected {expectedNs})");
+                    if (!spoiler.Contains($"namespace {expectedNs}", StringComparison.Ordinal))
+                        failures.Add($"{tag}: ReferenceSolutionSpoiler namespace mismatch (expected {expectedNs})");
+                }
+
+                if (!lab.HowToRunAndObserve.Contains("```csharp", StringComparison.Ordinal) ||
+                    (!lab.HowToRunAndObserve.Contains("[Fact", StringComparison.Ordinal) &&
+                     !lab.HowToRunAndObserve.Contains("[Theory", StringComparison.Ordinal)))
+                    failures.Add($"{tag}: Run stage missing runnable initial xUnit code block");
+
+                int invIdx = lab.FixOrNextMissionAndAcceptanceCriteria.IndexOf("### ۱. بررسی ریشه (Investigate)", StringComparison.Ordinal);
+                int modIdx = lab.FixOrNextMissionAndAcceptanceCriteria.IndexOf("### ۲. اصلاح هدفمند (Modify)", StringComparison.Ordinal);
+                int makeIdx = lab.FixOrNextMissionAndAcceptanceCriteria.IndexOf("### ۳. ساخت و انتقال (Make)", StringComparison.Ordinal);
+                if (invIdx < 0 || modIdx < 0 || makeIdx < 0)
+                    failures.Add($"{tag}: Stage 3 missing structured Investigate/Modify/Make headings");
+                else if (modIdx > invIdx)
+                {
+                    string invBlock = lab.FixOrNextMissionAndAcceptanceCriteria[invIdx..modIdx];
+                    foreach (string line in invBlock.Split('\n'))
+                    {
+                        if (passiveInvestigateRe.IsMatch(line) || line.Contains("در ذهن", StringComparison.Ordinal) || line.Contains("فکر کن", StringComparison.Ordinal))
+                            failures.Add($"{tag}: Investigate bullet is passive theory instead of a hands-on mini-experiment: {line.Trim()}");
+                    }
+                }
+
+                if (lab.LabTier == LabTier.MicroLab && heavyMicroDocRe.IsMatch(lab.ReadmeLogTemplate))
+                    failures.Add($"{tag}: MicroLab ReadmeLogTemplate should stay lightweight without Mini-ADR/resume boilerplate");
+            }
+
+            if (lesson.IsModularV4 && lesson.JobReady is { } meta)
+            {
+                foreach (var sc in meta.AllInterviews)
+                {
+                    foreach (var rb in sc.Rubric)
+                    {
+                        if (rb.LinkedLessonResumeIndex is int ridx && !activeResumeSet.Contains(ridx))
+                            failures.Add($"{lesson.Id}/{sc.ScenarioTitle}: invalid rubric LinkedLessonResumeIndex {ridx}");
+                        if (!string.IsNullOrWhiteSpace(rb.LinkedLabId) && !labIdSet.Contains(rb.LinkedLabId))
+                            failures.Add($"{lesson.Id}/{sc.ScenarioTitle}: invalid rubric LinkedLabId '{rb.LinkedLabId}'");
+                    }
                 }
             }
-            Assert.True(hasCodeInChapter, $"Chapter '{lessonId}' has zero code-based assessment questions.");
         }
 
-        Assert.True((double)codeCount / total >= 0.25, $"Code question ratio {codeCount}/{total} dropped below 25%.");
+        if (totalCoreMinutes >= 5400)
+            failures.Add($"Combined csharp-core + rest-api-core duration must remain under 5400m (90h); got {totalCoreMinutes}m.");
+
+        Assert.True(failures.Count == 0, $"PRIMM lab quality failures ({failures.Count}):\n{string.Join('\n', failures.Take(30))}");
     }
 
     [Fact]
     public void CriticalCoreAssessmentsGradeAccurately()
     {
-        var pack = Pack.Value;
+        var codeQuestion = new StudyQuestion("مقداردهی", "خروجی چیست؟", "پاسخ درست", "توضیح", null) { Kind = "code-blank", Code = "Console.Write(1);" };
+        var headerIdem = new StudyQuestion("تکرارپذیری", "هدر را بنویس", "Idempotency-Key", "توضیح", null) { Kind = "code-blank", Code = "app.MapPost(\"/orders\", ___)" };
+        var headerIfMatch = new StudyQuestion("هم‌زمانی", "هدر را بنویس", "If-Match", "توضیح", null) { Kind = "code-blank", Code = "headers[___]" };
+        var headerSunset = new StudyQuestion("نسخه‌بندی", "هدر را بنویس", "Sunset", "توضیح", null) { Kind = "code-blank", Code = "res.Headers[___]" };
+        var routeOrder = new StudyQuestion("مسیر", "مسیر چیست؟", "GET /api/orders/90", "توضیح", null) { Kind = "code-blank", Code = "___" };
 
-        Assert.True(AssessmentGrader.Matches(pack.StudyAssessments["CSJ01"][0][0], pack.StudyAssessments["CSJ01"][0][0].Answer, Lesson.CSharpCoreSubject));
-        Assert.True(AssessmentGrader.Matches(pack.StudyAssessments["RAJ02"][0][1], "Idempotency-Key", Lesson.RestApiCoreSubject));
-        Assert.True(AssessmentGrader.Matches(pack.StudyAssessments["RAJ10"][0][1], "If-Match", Lesson.RestApiCoreSubject));
-        Assert.True(AssessmentGrader.Matches(pack.StudyAssessments["RAJ12"][2][1], "Sunset", Lesson.RestApiCoreSubject));
-        Assert.True(AssessmentGrader.Matches(pack.StudyAssessments["RAJ01"][0][1], "get /api/tickets/90", Lesson.RestApiCoreSubject));
+        Assert.True(AssessmentGrader.Matches(codeQuestion, codeQuestion.Answer, Lesson.CSharpCoreSubject));
+        Assert.True(AssessmentGrader.Matches(headerIdem, "IDEMPOTENCY-KEY", Lesson.RestApiCoreSubject));
+        Assert.True(AssessmentGrader.Matches(headerIfMatch, "IF-MATCH", Lesson.RestApiCoreSubject));
+        Assert.True(AssessmentGrader.Matches(headerSunset, "SUNSET", Lesson.RestApiCoreSubject));
+        Assert.True(AssessmentGrader.Matches(routeOrder, "get /api/orders/90", Lesson.RestApiCoreSubject));
     }
 
     static readonly HashSet<string> AsciiNoiseTokens = new(StringComparer.OrdinalIgnoreCase)
@@ -591,7 +737,7 @@ public sealed partial class QuestionQualityTests
         var pack = Pack.Value;
         var failures = new List<string>();
 
-        foreach (var (chapterId, variants) in pack.StudyAssessments)
+        foreach (var (chapterId, variants) in pack.StudyAssessments ?? new Dictionary<string, StudyQuestion[][]>())
         {
             for (var v = 0; v < variants.Length; v++)
             {
@@ -748,6 +894,68 @@ public sealed partial class QuestionQualityTests
         Assert.True(failures.Count == 0, $"Skill/Title leak failures ({failures.Count}):\n" + string.Join("\n", failures.Take(30)));
     }
 
+    [Fact]
+    public void PracticalLabsAndJobReadySectionsMeetHygieneAndZeroTicketingOnModular()
+    {
+        var pack = Pack.Value;
+        var failures = new List<string>();
+        var richInlineRegex = new Regex(
+            @"(`[^`\r\n]+`)|(\*\*(?=\S)(?:[^*\r\n]|\*(?!\*))+?(?<=\S)\*\*)|((?<![A-Za-z0-9_*])\*(?=\S)[^*\r\n]+?(?<=\S)\*(?![A-Za-z0-9_*]))",
+            RegexOptions.Compiled);
+
+        void CheckProse(string context, string? text, bool checkMarkdown)
+        {
+            if (string.IsNullOrWhiteSpace(text)) return;
+            if (ArabicIndicDigitRegex().IsMatch(text))
+                failures.Add($"{context}: contains Arabic-Indic digit");
+            if (ColloquialStemRegex().IsMatch(text))
+                failures.Add($"{context}: contains colloquial verb stem");
+            if (checkMarkdown)
+            {
+                var noCode = Regex.Replace(text, @"```[\s\S]*?```", "");
+                foreach (var line in noCode.Split('\n'))
+                {
+                    var stripped = richInlineRegex.Replace(line, "");
+                    if (stripped.Contains("**", StringComparison.Ordinal) || stripped.Contains('`'))
+                        failures.Add($"{context}: markdown leak in '{line.Trim()}'");
+                }
+            }
+        }
+
+        foreach (var lesson in pack.Lessons)
+        {
+            if (lesson.JobReady is { } jr)
+            {
+                CheckProse($"{lesson.Id}.CoreQuestion", jr.CoreQuestion, checkMarkdown: true);
+                CheckProse($"{lesson.Id}.BigPicture", jr.BigPicture, checkMarkdown: true);
+                CheckProse($"{lesson.Id}.ProblemSolved", jr.ProblemSolved, checkMarkdown: true);
+                CheckProse($"{lesson.Id}.WhenNotToUse", jr.WhenNotToUse, checkMarkdown: true);
+                if (lesson.IsModularV4)
+                {
+                    var blob = System.Text.Json.JsonSerializer.Serialize(lesson)
+                        .Replace("AuthenticationTicket", string.Empty, StringComparison.Ordinal);
+                    if (blob.Contains("ticket", StringComparison.OrdinalIgnoreCase)
+                        || blob.Contains("تیکت", StringComparison.Ordinal)
+                        || Regex.IsMatch(blob, @"TKT-|\bSLA\b"))
+                        failures.Add($"{lesson.Id}: modular v4 chapter still contains Ticketing/TKT/SLA reference");
+                }
+            }
+
+            foreach (var lab in lesson.PracticalLabs)
+            {
+                CheckProse($"{lesson.Id}/{lab.Id}.Title", lab.Title, checkMarkdown: true);
+                CheckProse($"{lesson.Id}/{lab.Id}.PredictPrompt", lab.PredictPrompt, checkMarkdown: true);
+                CheckProse($"{lesson.Id}/{lab.Id}.HowToRunAndObserve", lab.HowToRunAndObserve, checkMarkdown: true);
+                CheckProse($"{lesson.Id}/{lab.Id}.ExpectedInitialOutput", lab.ExpectedInitialOutput, checkMarkdown: true);
+                CheckProse($"{lesson.Id}/{lab.Id}.FixOrNextMission", lab.FixOrNextMissionAndAcceptanceCriteria, checkMarkdown: true);
+                CheckProse($"{lesson.Id}/{lab.Id}.FailureMode", lab.FailureModeAndEdgeCase, checkMarkdown: true);
+                CheckProse($"{lesson.Id}/{lab.Id}.Tradeoff", lab.TradeoffAndTestabilityCheck, checkMarkdown: true);
+            }
+        }
+
+        Assert.True(failures.Count == 0, $"Lab/JobReady quality failures ({failures.Count}):\n" + string.Join("\n", failures.Take(30)));
+    }
+
     static IReadOnlyList<string> ExtractAsciiTokens(string text)
     {
         var result = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
@@ -857,7 +1065,7 @@ public sealed partial class QuestionQualityTests
     [GeneratedRegex(@"(?:چرا|دلیل|توضیح|تفاوت|چه |کدام|چگونه|مثال|مورد نقض|ورودی نقض|ایراد|نام قید|نوع خطا|مقایسه|شمارش|بگو |در پاسخ،|اگر واقعاً|بنویس)")]
     private static partial Regex ReasonOrDetailRegex();
 
-    [GeneratedRegex(@"\b(?:CSJ\d{2}|RAJ\d{2}|R\d{3}|GIT\d{2}|API\d{3}|SQL\d{3}|PG\d{2}|TSQL\d{2}|EF\d{2}|DAP\d{2}|AUTH\d{2}|DOC\d{2}|TST\d{2}|ARC\d{2})\b")]
+    [GeneratedRegex(@"\b(?:DEV\d{2}|CSJ\d{2}|PGJ\d{2}|EFJ\d{2}|RAJ\d{2}|DCT\d{2}|ARC\d{2}|MSD\d{2}|OPS\d{2}|R\d{3}|GIT\d{2}|API\d{3}|SQL\d{3}|PG\d{2}|TSQL\d{2}|EF\d{2}|DAP\d{2}|AUTH\d{2}|DOC\d{2}|TST\d{2})\b")]
     private static partial Regex LessonIdRegex();
 
     [GeneratedRegex(@"·\s*پوشش\s*(?:\r?\n|$)")]

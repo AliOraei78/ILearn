@@ -4,12 +4,28 @@
 <section class="interview-simulator" aria-labelledby="interview-sim-title">
     <div class="study-day-heading">
         <div>
-            <p class="muted">شبیه‌ساز سخت‌گیرانهٔ مصاحبه · حد نصاب تسلط: ۸۰٪ بدون Red Flag</p>
+            <p class="muted">@(IsTestOut ? "عبور سریع (Test-Out)" : Lesson.JobReady?.IsFoundationPrimer == true ? "مرور مفهومی و شبیه‌ساز پایان فصل صفر" : "شبیه‌ساز سخت‌گیرانهٔ مصاحبه") · حد نصاب تسلط: @PersianDates.ToPersianDigits(PassThreshold)٪ بدون Red Flag</p>
             <h3 id="interview-sim-title"><LearningText Text="@ActiveChallenge.ScenarioTitle" Inline="true" RichMarkdown="true" /></h3>
         </div>
         <span class="exercise-status-badge @(State?.Mastered == true ? "is-done" : State?.WeakReviewPending == true ? "is-weak" : null)">
             @StatusLabel
         </span>
+    </div>
+
+    <div class="free-recall-box" role="region" aria-label="تایمر بازیابی آزاد ۶۰ ثانیه">
+        <div>
+            <strong>بازیابی آزاد (Free-Recall · ۶۰ ثانیه پیش از دیدن Rubric)</strong>
+            <p class="muted">@(Lesson.JobReady?.IsFoundationPrimer == true ? "۶۰ ثانیه برداشت خودت را با زبان ساده و بدون نگاه کردن به پاسخ نمونه بنویس (هدف درک درست منطق پایه است)." : "نکات کلیدی، رفتار زمان اجرا و تله‌های سؤال را بدون باز کردن معیارها از حافظه بنویس تا توهم تسلط ایجاد نشود.")</p>
+        </div>
+        <div class="toolbar">
+            <span class="sr-only" aria-live="polite">@recallAnnouncement</span>
+            <span class="mock-timer-badge @(recallSecondsLeft == 0 && recallStarted ? "is-expired" : null)" role="timer" aria-live="off">
+                @PersianDates.ToPersianDigits(recallSecondsLeft) ثانیه
+            </span>
+            <button type="button" disabled="@(Busy || evaluatingAi)" @onclick="RestartFreeRecallTimer">
+                @(recallStarted ? "شروع دوباره ۶۰ ثانیه" : "شروع تایمر ۶۰ ثانیه")
+            </button>
+        </div>
     </div>
 
     @if (AllChallenges.Count > 1)
@@ -48,6 +64,28 @@
         </p>
     }
 
+    @if (State?.InterviewAttempts.LastOrDefault(a => a.ScenarioIndex == activeScenarioIndex) is { } priorForPreview)
+    {
+        <details class="chapter-simulator-details">
+            <summary>مشاهدهٔ پاسخ قبلی ثبت‌شده در همین سناریو</summary>
+            <div class="interview-last-record">
+                <p><LearningText Text="@priorForPreview.MainAnswer" Inline="true" RichMarkdown="true" /></p>
+                @for (var i = 0; i < priorForPreview.FollowUpAnswers.Length; i++)
+                {
+                    if (!string.IsNullOrWhiteSpace(priorForPreview.FollowUpAnswers[i]))
+                    {
+                        <p class="muted"><strong>پاسخ پیگیری @PersianDates.ToPersianDigits(i + 1):</strong> <LearningText Text="@priorForPreview.FollowUpAnswers[i]" Inline="true" RichMarkdown="true" /></p>
+                    }
+                }
+                <div class="toolbar">
+                    <button type="button" disabled="@(Busy || evaluatingAi)" @onclick="() => LoadPreviousAnswerIntoDraft(priorForPreview)">
+                        بازگردانی پاسخ قبلی به ویرایشگر
+                    </button>
+                </div>
+            </div>
+        </details>
+    }
+
     <InterviewScenarioForm Topic="Topic"
                            Challenge="ActiveChallenge"
                            ShowScenarioTitle="false"
@@ -56,8 +94,10 @@
                            MainLabel="پاسخ تشریحی تو به سناریو (چرایی، رفتار زمان اجرا و trade-offها را بنویس)"
                            MainPlaceholder="توضیح بده دقیقاً چه اتفاقی در .NET می‌افتد، چرا مشکل رخ می‌دهد و راه‌حل استاندارد چیست..."
                            FollowUpPlaceholder="پاسخ کوتاه و دقیق به سؤال پیگیری مصاحبه‌گر..."
-                           @bind-MainAnswer="mainAnswer"
+                           MainAnswer="@mainAnswer"
+                           MainAnswerChanged="HandleMainAnswerChanged"
                            FollowUpAnswers="followUpAnswers"
+                           OnFollowUpChanged="HandleFollowUpChanged"
                            MetMask="metMask"
                            RedFlagMask="redFlagMask"
                            Disabled="@(Busy || evaluatingAi)"
@@ -67,7 +107,7 @@
                            AiButtonText="@(evaluatingAi ? "در حال ارزیابی سخت‌گیرانه توسط AI…" : "ارزیابی سخت‌گیرانه با AI (Ollama / مدل)")"
                            OnEvaluateAi="EvaluateWithAi"
                            ShowRubric="@showOfflineRubric"
-                           RubricToggleText="@(showOfflineRubric ? "بستن بخش خودارزیابی آفلاین Rubric" : "ارزیابی آفلاین با چک‌لیست Rubric (بدون اینترنت)")"
+                           RubricToggleText="@(showOfflineRubric ? "بستن چک‌لیست Rubric" : "نمایش معیارهای پاسخ استاندارد و خودارزیابی (آفلاین)")"
                            OnToggleRubric="ToggleOfflineRubric"
                            RubricAriaLabel="خودارزیابی آفلاین بر پایه Rubric"
                            ModelSummaryText="مشاهدهٔ پاسخ نمونهٔ کامل و استاندارد مصاحبه (Model Answer)"
@@ -76,8 +116,9 @@
                            RedFlagPrefix="دام مصاحبه (Red Flag) در پاسخم بود: "
                            ScoreBarLabel="برآورد فعلی:"
                            SubmitOfflineLabel="ثبت نتیجهٔ ارزیابی آفلاین"
-                           IsPrimaryScenario="@(activeScenarioIndex == 0 || OfficialReviewMode)"
+                           IsPrimaryScenario="@(activeScenarioIndex == 0 || OfficialReviewMode || IsTestOut)"
                            RepeatFoundationPractice="@RepeatFoundationPractice"
+                           PassThreshold="@PassThreshold"
                            GetScoreStatusText="SimulatorStatusText"
                            OnSubmitOffline="SubmitOfflineEvaluation" />
 
@@ -134,6 +175,52 @@
             }
         </div>
     }
+
+    @if (IsTestOut && State?.Mastered == true && UnmetPrerequisites.Count > 0 && OnSkipUnmetPrerequisites.HasDelegate)
+    {
+        <div class="interview-eval-card is-pass" role="status">
+            <p><strong>تسلط در Test-Out ثبت شد ✓</strong></p>
+            <p>این فصل @PersianDates.ToPersianDigits(UnmetPrerequisites.Count) پیش‌نیاز پاس‌نشده دارد؛ می‌توانی با یک کلیک آن‌ها را Skip کنی تا فصل‌های بعدی هم بلافاصله باز شوند:</p>
+            <div class="toolbar">
+                <button type="button" class="primary" disabled="@Busy" @onclick="OnSkipUnmetPrerequisites">
+                    Skip کردن خودکار پیش‌نیازهای بازنشده
+                </button>
+            </div>
+        </div>
+    }
+
+    @if (State is { Mastered: false } && (State.RemedialLessonResumeIndices.Count > 0 || State.RemedialLabIds.Count > 0))
+    {
+        <section class="interview-eval-card is-fail" aria-label="مسیر هدفمند رفع ضعف">
+            <h4>فقط بخش‌های نیازمند تقویت (Remedial Routing)</h4>
+            <p class="muted">نیازی به خواندن کل فصل نیست؛ فقط روی درس‌ها و آزمایشگاه‌های مرتبط با معیارهای ردشده تمرکز کن:</p>
+            <div class="toolbar">
+                @foreach (var resumeIdx in State.RemedialLessonResumeIndices.OrderBy(x => x))
+                {
+                    var lessonPos = Lesson.GetSessionPosition(resumeIdx);
+                    var lessonTitle = Lesson.Sessions.ElementAtOrDefault(lessonPos)?.Title ?? $"درس {PersianDates.ToPersianDigits(resumeIdx)}";
+                    @if (OnJumpToLesson.HasDelegate)
+                    {
+                        <button type="button" disabled="@Busy" @onclick="() => OnJumpToLesson.InvokeAsync(lessonPos)">
+                            درس: <LearningText Text="@lessonTitle" Inline="true" RichMarkdown="true" />
+                        </button>
+                    }
+                }
+                @foreach (var labId in State.RemedialLabIds)
+                {
+                    var labTitle = Lesson.FindLab(labId)?.Title ?? labId;
+                    @if (OnJumpToLab.HasDelegate)
+                    {
+                        <button type="button" class="primary" disabled="@Busy" @onclick="() => OnJumpToLab.InvokeAsync(labId)">
+                            آزمایش: <LearningText Text="@labTitle" Inline="true" RichMarkdown="true" />
+                        </button>
+                    }
+                }
+            </div>
+        </section>
+    }
+
+    <AssessmentAttemptHistory Attempts="AttemptHistory" />
 </section>
 
 @code {
@@ -145,9 +232,21 @@
     [Parameter] public bool Busy { get; set; }
     [Parameter] public int InitialScenarioIndex { get; set; }
     [Parameter] public bool OfficialReviewMode { get; set; }
+    [Parameter] public bool IsTestOut { get; set; }
+    [Parameter] public int PassThreshold { get; set; } = InterviewEvaluationResult.DefaultPassScore;
+    [Parameter] public IReadOnlyList<UserAssessmentAttempt> AttemptHistory { get; set; } = [];
+    [Parameter] public IReadOnlyList<StudyTopic> UnmetPrerequisites { get; set; } = [];
+    [Parameter] public EventCallback OnSkipUnmetPrerequisites { get; set; }
+    [Parameter] public EventCallback<int> OnJumpToLesson { get; set; }
+    [Parameter] public EventCallback<string> OnJumpToLab { get; set; }
     [Parameter, EditorRequired] public EventCallback<InterviewSubmissionPayload> OnRecordResult { get; set; }
+    [Parameter] public EventCallback<string[]?> OnDraftChanged { get; set; }
 
     readonly CancellationTokenSource disposeCts = new();
+    CancellationTokenSource? recallCts;
+    int recallSecondsLeft = 60;
+    bool recallStarted, justSubmittedAi;
+    string recallAnnouncement = "";
     string? loadedTopicId;
     int loadedInitialScenario = -1;
     int activeScenarioIndex;
@@ -162,7 +261,7 @@
     InterviewEvaluationResult? aiResult;
 
     IReadOnlyList<InterviewChallenge> AllChallenges => Lesson.JobReady?.AllInterviews is { Count: > 0 } all ? all : [Challenge];
-    bool RepeatFoundationPractice => Lesson.JobReady?.IsFoundationPrimer == true && State?.Mastered != true && !OfficialReviewMode;
+    bool RepeatFoundationPractice => false;
 
     InterviewChallenge ActiveChallenge => AllChallenges[Math.Clamp(activeScenarioIndex, 0, AllChallenges.Count - 1)];
 
@@ -177,16 +276,22 @@
         var clampedInitial = Math.Clamp(InitialScenarioIndex, 0, Math.Max(0, AllChallenges.Count - 1));
         if (loadedTopicId != Topic.Id || loadedInitialScenario != clampedInitial)
         {
+            var preserveAiResult = justSubmittedAi && loadedTopicId == Topic.Id;
+            justSubmittedAi = false;
             loadedTopicId = Topic.Id;
             loadedInitialScenario = clampedInitial;
-            activeScenarioIndex = clampedInitial;
-            showOfflineRubric = false;
-            LoadScenarioDraft();
+            if (!preserveAiResult)
+            {
+                activeScenarioIndex = clampedInitial;
+                showOfflineRubric = false;
+                LoadScenarioDraft();
+            }
         }
         else if (activeScenarioIndex >= AllChallenges.Count ||
                  followUpAnswers.Length != ActiveChallenge.FollowUps.Length ||
                  metMask.Length != ActiveChallenge.Rubric.Length)
         {
+            justSubmittedAi = false;
             activeScenarioIndex = Math.Clamp(activeScenarioIndex, 0, Math.Max(0, AllChallenges.Count - 1));
             showOfflineRubric = false;
             LoadScenarioDraft();
@@ -197,6 +302,7 @@
     {
         var clamped = Math.Clamp(index, 0, AllChallenges.Count - 1);
         if (clamped == activeScenarioIndex) return;
+        justSubmittedAi = false;
         activeScenarioIndex = clamped;
         showOfflineRubric = false;
         LoadScenarioDraft();
@@ -204,16 +310,47 @@
 
     void LoadScenarioDraft()
     {
+        StopRecallTimer();
+        recallSecondsLeft = 60;
+        recallStarted = false;
+        recallAnnouncement = "";
         var active = ActiveChallenge;
-        var latest = State?.InterviewAttempts.LastOrDefault(a => a.ScenarioIndex == activeScenarioIndex);
         draftStartedAt = DateTimeOffset.UtcNow;
-        mainAnswer = latest?.MainAnswer ?? "";
-        followUpAnswers = Enumerable.Range(0, active.FollowUps.Length)
-            .Select(i => latest is not null && i < latest.FollowUpAnswers.Length ? latest.FollowUpAnswers[i] : "")
-            .ToArray();
+        var hasSavedDraft = !justSubmittedAi
+            && State?.Draft is { Length: >= 2 } savedDraft
+            && int.TryParse(savedDraft[0], out var savedScenario)
+            && savedScenario == activeScenarioIndex;
+        mainAnswer = hasSavedDraft ? (State!.Draft[1] ?? "") : "";
+        followUpAnswers = new string[active.FollowUps.Length];
+        for (var i = 0; i < followUpAnswers.Length; i++)
+            followUpAnswers[i] = hasSavedDraft && i + 2 < State!.Draft.Length ? (State.Draft[i + 2] ?? "") : "";
         metMask = new bool[active.Rubric.Length];
         redFlagMask = new bool[active.Rubric.Length];
         aiResult = null;
+        localError = null;
+    }
+
+    Task HandleMainAnswerChanged(string value)
+    {
+        mainAnswer = value;
+        return NotifyInterviewDraftAsync();
+    }
+
+    Task HandleFollowUpChanged((int Index, string Value) update) => NotifyInterviewDraftAsync();
+
+    Task NotifyInterviewDraftAsync()
+    {
+        if (!OnDraftChanged.HasDelegate) return Task.CompletedTask;
+        return OnDraftChanged.InvokeAsync(
+            [activeScenarioIndex.ToString(System.Globalization.CultureInfo.InvariantCulture), mainAnswer, .. followUpAnswers]);
+    }
+
+    void LoadPreviousAnswerIntoDraft(InterviewSimulationRecord previous)
+    {
+        mainAnswer = previous.MainAnswer;
+        followUpAnswers = Enumerable.Range(0, ActiveChallenge.FollowUps.Length)
+            .Select(i => i < previous.FollowUpAnswers.Length ? previous.FollowUpAnswers[i] : "")
+            .ToArray();
         localError = null;
     }
 
@@ -222,6 +359,8 @@
         if (!showOfflineRubric && !ValidateDraft())
             return;
         showOfflineRubric = !showOfflineRubric;
+        if (showOfflineRubric)
+            StopRecallTimer();
     }
 
     bool ValidateDraft()
@@ -254,8 +393,9 @@
         var scenarioIdx = activeScenarioIndex;
         try
         {
-            var result = await Reviewer.EvaluateInterview(Lesson, mainAnswer, followUpAnswers, disposeCts.Token, scenarioIdx);
+            var result = await Reviewer.EvaluateInterview(Lesson, mainAnswer, followUpAnswers, disposeCts.Token, scenarioIdx, PassThreshold);
             aiResult = result;
+            justSubmittedAi = true;
             var met = result.CriterionScores.Where(c => c.Covered).Select(c => c.Criterion).ToArray();
             var missed = result.CriterionScores.Where(c => !c.Covered).Select(c => c.Criterion).Concat(result.MissingPoints).Distinct().ToArray();
             await OnRecordResult.InvokeAsync(new InterviewSubmissionPayload(
@@ -275,7 +415,7 @@
         catch (Exception ex) when (ex is not OperationCanceledException || !disposeCts.IsCancellationRequested)
         {
             showOfflineRubric = true;
-            localError = $"{ex.Message} — نگران نباش؛ متن پاسخت حفظ شده و هم‌اکنون می‌توانی با چک‌لیست آفلاین Rubric در پایین همین بخش امتیازت را ثبت کنی.";
+            localError = $"{AiErrorMessages.DescribeNetworkError(ex)} — نگران نباش؛ متن پاسخت حفظ شده و هم‌اکنون می‌توانی با چک‌لیست آفلاین Rubric در پایین همین بخش امتیازت را ثبت کنی.";
         }
         finally
         {
@@ -286,9 +426,10 @@
     async Task SubmitOfflineEvaluation()
     {
         if (!ValidateDraft() || Busy || evaluatingAi) return;
+        aiResult = null;
         var scenarioIdx = activeScenarioIndex;
-        var isPrimary = scenarioIdx == 0 || OfficialReviewMode;
-        var graded = InterviewSimulatorService.GradeOfflineRubric(ActiveChallenge, metMask, redFlagMask, isPrimary, RepeatFoundationPractice);
+        var isPrimary = scenarioIdx == 0 || OfficialReviewMode || IsTestOut;
+        var graded = InterviewSimulatorService.GradeOfflineRubric(ActiveChallenge, metMask, redFlagMask, isPrimary, RepeatFoundationPractice, PassThreshold);
         await OnRecordResult.InvokeAsync(new InterviewSubmissionPayload(
             mainAnswer,
             [.. followUpAnswers],
@@ -306,13 +447,50 @@
     }
 
     string SimulatorStatusText(int score, int flagCount) =>
-        score >= 80 && flagCount == 0 ? "✓ حد نصاب تسلط"
+        score >= PassThreshold && flagCount == 0 ? "✓ حد نصاب تسلط"
         : RepeatFoundationPractice ? "تمرین مقدمات و تلاش دوباره"
-        : (activeScenarioIndex == 0 || OfficialReviewMode) ? "زیر ۸۰ یا دارای Red Flag → ثبت خودکار مرور +۳/+۷ روز"
-        : "زیر ۸۰ یا دارای Red Flag → تمرین تکمیلی نیازمند مرور";
+        : (activeScenarioIndex == 0 || OfficialReviewMode || IsTestOut) ? $"زیر {PersianDates.ToPersianDigits(PassThreshold)} یا دارای Red Flag → ثبت مرور تقویتی"
+        : $"زیر {PersianDates.ToPersianDigits(PassThreshold)} یا دارای Red Flag → تمرین تکمیلی نیازمند مرور";
+
+    void RestartFreeRecallTimer()
+    {
+        StopRecallTimer();
+        recallSecondsLeft = 60;
+        recallStarted = true;
+        recallAnnouncement = "تایمر بازیابی آزاد ۶۰ ثانیه شروع شد.";
+        recallCts = CancellationTokenSource.CreateLinkedTokenSource(disposeCts.Token);
+        _ = RunRecallTimerAsync(recallCts.Token);
+    }
+
+    async Task RunRecallTimerAsync(CancellationToken token)
+    {
+        try
+        {
+            using var timer = new PeriodicTimer(TimeSpan.FromSeconds(1));
+            while (await timer.WaitForNextTickAsync(token))
+            {
+                if (recallSecondsLeft <= 0) break;
+                recallSecondsLeft--;
+                if (recallSecondsLeft == 15)
+                    recallAnnouncement = "۱۵ ثانیه تا پایان بازیابی آزاد.";
+                else if (recallSecondsLeft == 0)
+                    recallAnnouncement = "زمان ۶۰ ثانیهٔ بازیابی آزاد تمام شد.";
+                await InvokeAsync(StateHasChanged);
+            }
+        }
+        catch (Exception ex) when (ex is OperationCanceledException or ObjectDisposedException) { }
+    }
+
+    void StopRecallTimer()
+    {
+        recallCts?.Cancel();
+        recallCts?.Dispose();
+        recallCts = null;
+    }
 
     public void Dispose()
     {
+        StopRecallTimer();
         disposeCts.Cancel();
         disposeCts.Dispose();
     }

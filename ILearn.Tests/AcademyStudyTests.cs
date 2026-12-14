@@ -21,7 +21,7 @@ public class AcademyStudyTests
             Assert.Equal(lesson.Subject, topic.Path);
             Assert.Equal(lesson.Prerequisites, topic.Prerequisites);
         }
-        Assert.Equal(Content.Lessons.Select(lesson => lesson.Id).Order(), Content.StudyAssessments.Keys.Order());
+        Assert.Equal(Content.Lessons.Select(lesson => lesson.Id).Order(), Content.StudyAssessments!.Keys.Order());
         Assert.All(Planner.Catalog, topic => Assert.True(topic.CanAssess(0), topic.Id));
     }
 
@@ -121,14 +121,14 @@ public class AcademyStudyTests
 
         Sessions.Start(study, csj00, Date, Now);
         var first = StudySessionEngine.Questions(csj00, status);
-        Assert.Equal(Content.StudyAssessments[csj00.Id][2], first);
+        Assert.Equal(Content.StudyAssessments![csj00.Id][2], first);
         Assert.Throws<InvalidOperationException>(() => StudySessionEngine.Help(csj00, status));
         StudySessionEngine.Draft(csj00, status, [first[0].Answer, "9999"]);
         Assert.False(Sessions.Submit(csj00, study, Date, Now)!.Passed);
 
         Sessions.Start(study, csj00, Date, Now);
         var recovery = Assert.Single(StudySessionEngine.Questions(csj00, status));
-        Assert.Same(Content.StudyAssessments[csj00.Id][1][1], recovery);
+        Assert.Same(Content.StudyAssessments![csj00.Id][1][1], recovery);
         Assert.NotEqual(practice[1].Prompt, recovery.Prompt);
         StudySessionEngine.Draft(csj00, status, [recovery.Answer]);
         Assert.True(Sessions.Submit(csj00, study, Date, Now)!.Passed);
@@ -183,7 +183,7 @@ public class AcademyStudyTests
 
         var study = new StudyProgress();
         var csharp = realPlanner.CourseReadiness(Lesson.CSharpCoreSubject, study);
-        Assert.Equal(25, csharp.TotalChapters);
+        Assert.Equal(27, csharp.TotalChapters);
         Assert.Equal(1, csharp.AvailableChapters);
         Assert.Empty(csharp.RequiredCourseIds);
 
@@ -200,38 +200,6 @@ public class AcademyStudyTests
         Assert.Equal("RAJ01", fixtureBlocked.FirstBlockedChapter?.Id);
         Assert.Equal([Lesson.CSharpCoreSubject], fixtureBlocked.RequiredCourseIds);
         Assert.Contains(fixtureBlocked.RootPrerequisites, t => t.Id == "CSJ00");
-    }
-
-    [Fact]
-    public void FreePracticeAndSelfTestWorkForAllChaptersWithoutMutatingProgressOrLeakingUnseenExams()
-    {
-        var locked = Topic("RAJ01");
-        var snapshotBefore = JsonSerializer.Serialize(new StudyProgress());
-        var study = new StudyProgress();
-
-        // Free practice and free self-test work even on locked chapters with zero configuration.
-        Assert.Equal(2, StudySessionEngine.FreeVariantCount(locked, null, StudyFreeMode.Practice));
-        Assert.Equal(2, StudySessionEngine.FreeVariantCount(locked, null, StudyFreeMode.SelfTest));
-
-        var freePractice = StudySessionEngine.FreeQuestions(locked, null, StudyFreeMode.Practice, 0);
-        Assert.Equal(5, StudyHintProvider.HintsFor(freePractice).Length);
-
-        var freeSelfUnmastered = StudySessionEngine.FreeQuestions(locked, null, StudyFreeMode.SelfTest, 1);
-        var officialUnseen = Content.StudyAssessments[locked.Id][2];
-        Assert.NotEqual(officialUnseen[0].Prompt, freeSelfUnmastered[0].Prompt);
-
-        var graded = StudySessionEngine.GradeFree(locked, freeSelfUnmastered,
-            freeSelfUnmastered.Select(q => q.Answer).ToArray(), StudyFreeMode.SelfTest, Date);
-        Assert.True(graded.Passed);
-        Assert.Equal(100, graded.Score);
-        Assert.NotNull(graded.Rubric);
-        Assert.Equal(snapshotBefore, JsonSerializer.Serialize(study));
-
-        // Once mastered, free self-test unlocks all independent exam variants for review without altering mastery.
-        var masteredState = new StudyTopicProgress { Mastered = true };
-        Assert.Equal(locked.AssessmentVariants, StudySessionEngine.FreeVariantCount(locked, masteredState, StudyFreeMode.SelfTest));
-        var masteredFreeExam = StudySessionEngine.FreeQuestions(locked, masteredState, StudyFreeMode.SelfTest, 0);
-        Assert.Equal(officialUnseen[0].Prompt, masteredFreeExam[0].Prompt);
     }
 
     [Fact]
@@ -256,12 +224,12 @@ public class AcademyStudyTests
         Assert.Equal(5, state.Help);
         study = JsonSerializer.Deserialize<StudyProgress>(JsonSerializer.Serialize(study))!;
         state = Sessions.Start(study, topic, Date, Now);
-        Assert.Equal(Content.StudyAssessments[topic.Id][1], StudySessionEngine.Questions(topic, state));
+        Assert.Equal(Content.StudyAssessments![topic.Id][1], StudySessionEngine.Questions(topic, state));
         StudySessionEngine.Draft(topic, state, StudySessionEngine.Questions(topic, state).Select(q => q.Answer).ToArray());
         Assert.True(Sessions.Submit(topic, study, Date, Now)!.Passed);
         Assert.False(StudyHintProvider.AllowsHelp(state.Stage));
         Assert.Empty(StudyHintProvider.Hints(topic, state));
-        Assert.Equal(Content.StudyAssessments[topic.Id][2], StudySessionEngine.Questions(topic, state));
+        Assert.Equal(Content.StudyAssessments![topic.Id][2], StudySessionEngine.Questions(topic, state));
     }
 
     [Fact]

@@ -6,22 +6,8 @@ static class CurriculumTestBuilder
     {
         Course[] courses =
         [
-            new(Lesson.CSharpCoreSubject, "C# Core مصاحبه‌محور", "C# Core (مسیر بازار کار)", "مسیر مصاحبه‌محور C# و مباحث کلیدی بک‌اند")
-            {
-                PlacementQuestions =
-                [
-                    new("مدل حافظه", "یک struct داخل یک class کجا ذخیره می‌شود؟", "class A { Point p; }", ["روی Heap درون شیء کلاس", "روی Stack", "در فضای استاتیک"], ["", "درون کلاس عمر struct تابع شیء کلاس است.", "استاتیک نیست."], 0, "داخل کلاس روی Heap است.", "CSJ01"),
-                    new("هم‌زمانی", "برای محافظت از await چه قفلی مناسب است؟", "", ["lock", "SemaphoreSlim(1,1)"], ["lock اجازه await نمی‌دهد.", ""], 1, "SemaphoreSlim از انتظار ناهمگام پشتیبانی می‌کند.", "CSJ01")
-                ]
-            },
+            new(Lesson.CSharpCoreSubject, "C# Core مصاحبه‌محور", "C# Core (مسیر بازار کار)", "مسیر مصاحبه‌محور C# و مباحث کلیدی بک‌اند"),
             new(Lesson.RestApiCoreSubject, "REST API Core مصاحبه‌محور", "REST API Core (مسیر بازار کار)", "مسیر مصاحبه‌محور طراحی REST API و ASP.NET Core")
-            {
-                PlacementQuestions =
-                [
-                    new("قرارداد HTTP", "کدام کد وضعیت برای اعتبارسنجی ناموفق با ProblemDetails استاندارد است؟", "HTTP 400", ["400 Bad Request", "200 OK"], ["", "برای خطای ورودی کلاینت 200 برنمی‌گردد."], 0, "خطای اعتبارسنجی 400 یا 422 برمی‌گرداند.", "RAJ01"),
-                    new("تکرارپذیری", "هدر استاندارد برای ایمپوتنت‌کردن POST چیست؟", "", ["ETag", "Idempotency-Key"], ["ETag برای کش و هم‌زمانی خوش‌بینانه است.", ""], 1, "Idempotency-Key جلوی ثبت تکراری را می‌گیرد.", "RAJ01")
-                ]
-            }
         ];
 
         Lesson[] lessons =
@@ -238,12 +224,11 @@ static class CurriculumTestBuilder
                     EssentialPrerequisitesNote: "آشنایی پایه با نوع‌های C#.",
                     ReviewDeepSummary: "محل ذخیره تابع عمر ظرف نگهدارنده است؛ تبدیل struct به interface باعث Boxing می‌شود.",
                     RedFlags: ["ادعای همیشگی Stack بودن struct", "نداشتن اطلاع از هزینهٔ Boxing"],
-                    ProjectChecklist: ["بررسی مدل‌های تیکتینگ از نظر پرهیز از struct بزرگ", "بررسی متدهای لاگ جهت نبود باکسینگ"],
                     Interview: new(
-                        ScenarioTitle: "باکسینگ پنهان در سرویس تیکت",
+                        ScenarioTitle: "باکسینگ پنهان در سرویس سفارش ShopCore",
                         MainQuestion: "چرا پاس‌دادن struct به متد object هزینه دارد؟",
                         Code: "object b = new Point();",
-                        FollowUps: ["تفاوتش با ژنریک چیست؟"],
+                        FollowUps: ["تفاوتش با ژنریک چیست؟", "چطور قید `where T : struct` رفتار IL را عوض می‌کند؟"],
                         ModelAnswer: "Boxing باعث ساخت شیء جدید و کپی بایت‌ها روی Heap می‌شود و متد ژنریک با constraint این هزینه را حذف می‌کند.",
                         Rubric:
                         [
@@ -255,8 +240,8 @@ static class CurriculumTestBuilder
                         new(
                             ScenarioTitle: "کپی دفاعی در ارسال readonly struct با in",
                             MainQuestion: "تفاوت ارسال struct معمولی و readonly struct با کلیدواژهٔ in چیست؟",
-                            Code: "void Handle(in TicketMeta meta) { }",
-                            FollowUps: ["چرا در متد غیر-readonly کپی مخفی رخ می‌دهد؟"],
+                            Code: "void Handle(in OrderSummary meta) { }",
+                            FollowUps: ["چرا در متد غیر-readonly کپی مخفی رخ می‌دهد؟", "چه زمانی `ref readonly` به جای `in` بهتر است؟"],
                             ModelAnswer: "برای struct غیر-readonly کامپایلر هنگام تماس متد، یک کپی دفاعی می‌سازد تا تغییر ناخواسته رخ ندهد؛ در readonly struct ارجاع بدون کپی منتقل می‌شود.",
                             Rubric:
                             [
@@ -313,12 +298,11 @@ static class CurriculumTestBuilder
                     EssentialPrerequisitesNote: "شناخت Heap و نوع مرجعی.",
                     ReviewDeepSummary: "string مرجعی و تغییرناپذیر است؛ StringBuilder بافر درجا ارائه می‌دهد.",
                     RedFlags: ["تصور اینکه += رشته موجود را تغییر می‌دهد"],
-                    ProjectChecklist: ["بررسی تولید خروجی ایمیل و گزارش در پروژه", "جایگزینی += حلقه با StringBuilder در مسیرهای پرتکرار"],
                     Interview: new(
                         ScenarioTitle: "فشار GC در ساخت گزارش متنی",
                         MainQuestion: "چرا الحاق رشته داخل حلقهٔ ۱۰ هزارتایی سرعت را می‌گیرد؟",
                         Code: "string res = \"\";\nfor (int i = 0; i < 10000; i++) res += i;",
-                        FollowUps: ["در چه تعداد الحاق ساده، concat کافی است؟"],
+                        FollowUps: ["در چه تعداد الحاق ساده، concat کافی است؟", "چه زمانی `DefaultInterpolatedStringHandler` بهینه‌تر عمل می‌کند؟"],
                         ModelAnswer: "هر بار شیء جدیدی روی Heap ساخته و کپی می‌شود و پیچیدگی O(n²) و فشار روی Gen0 ایجاد می‌کند.",
                         Rubric:
                         [
@@ -335,7 +319,7 @@ static class CurriculumTestBuilder
                 Title = "متدها، مسیرها و کدهای وضعیت HTTP",
                 Objective = "تشخیص متد ایمن، تکرارپذیر و کد وضعیت مناسب در REST",
                 Summary = "مرور قرارداد پایهٔ HTTP برای طراحی مسیر و کد بازگشتی دقیق.",
-                Example = "app.MapGet(\"/api/tickets/{id:int}\", (int id) => Results.Ok(new { id }));",
+                Example = "app.MapGet(\"/api/orders/{id:int}\", (int id) => Results.Ok(new { id }));",
                 ExampleOutput = "{\"id\":1}",
                 Prerequisites = [],
                 Sessions =
@@ -347,7 +331,7 @@ static class CurriculumTestBuilder
                         Goal = "تفاوت عملیات خواندن، ساخت و جایگزینی کامل",
                         Text = "GET بدون اثر جانبی است و PUT منبع را کامل جایگزین می‌کند.",
                         CommonMistake = "ساخت یا حذف منبع با متد GET",
-                        Practice = new("متد مناسب دریافت فهرست تیکت‌ها را بگو.", "GET /api/tickets", ShowWithActivity: false),
+                        Practice = new("متد مناسب دریافت فهرست سفارش‌ها را بگو.", "GET /api/orders", ShowWithActivity: false),
                         ActivityIds = ["http-method"]
                     },
                     new()
@@ -355,9 +339,9 @@ static class CurriculumTestBuilder
                         ResumeIndex = 1,
                         Title = "مسیر استاندارد REST",
                         Goal = "نام‌گذاری منبع به‌صورت جمع و سلسله‌مراتبی",
-                        Text = "نام منبع در مسیر به‌صورت اسم جمع مثل `/api/tickets` نوشته می‌شود.",
-                        CommonMistake = "استفاده از فعل مثل `/api/getTickets` در URI",
-                        Practice = new("مسیر درست گرفتن یک تیکت را بنویس.", "GET /api/tickets/{id}", ShowWithActivity: true),
+                        Text = "نام منبع در مسیر به‌صورت اسم جمع مثل `/api/orders` نوشته می‌شود.",
+                        CommonMistake = "استفاده از فعل مثل `/api/getOrders` در URI",
+                        Practice = new("مسیر درست گرفتن یک سفارش را بنویس.", "GET /api/orders/{id}", ShowWithActivity: true),
                         ActivityIds = ["http-route"]
                     }
                 ],
@@ -382,12 +366,12 @@ static class CurriculumTestBuilder
                         Kind = "fill-blank",
                         AnswerFormat = "http",
                         Title = "نوشتن درخواست GET",
-                        Prompt = "درخواست دریافت تیکت شماره ۹۰ را در قالب خط HTTP بنویس.",
+                        Prompt = "درخواست دریافت سفارش شماره ۹۰ را در قالب خط HTTP بنویس.",
                         Placeholder = "متد و مسیر مثل GET /api/...",
-                        Hint = "از اسم جمع tickets استفاده کن.",
-                        Solution = "GET /api/tickets/90",
-                        AcceptedAnswers = ["get /api/tickets/90"],
-                        Explanation = "متد GET روی مسیر جمع و شناسه تیکت."
+                        Hint = "از اسم جمع orders استفاده کن.",
+                        Solution = "GET /api/orders/90",
+                        AcceptedAnswers = ["get /api/orders/90"],
+                        Explanation = "متد GET روی مسیر جمع و شناسه سفارش."
                     }
                 ]
             },
@@ -439,12 +423,11 @@ static class CurriculumTestBuilder
                     EssentialPrerequisitesNote: "آشنایی با HTTP status codeها.",
                     ReviewDeepSummary: "ProblemDetails (RFC 9457) ساختار یکدست خطا را با Content-Type: application/problem+json ارائه می‌دهد.",
                     RedFlags: ["برگرداندن 200 OK برای خطای اعتبارسنجی", "ارسال StackTrace در محیط Production"],
-                    ProjectChecklist: ["فعال‌سازی AddProblemDetails در Program.cs سرویس تیکت", "پیکربندی ExceptionHandler بدون نشت StackTrace در Production"],
                     Interview: new(
                         ScenarioTitle: "نشت StackTrace یا کد ۲۰۰ در خطای API",
                         MainQuestion: "چرا نباید در خطای اعتبارسنجی کد ۲۰۰ همراه با پیام خطا برگردانیم؟",
                         Code: "return Ok(new { error = \"Invalid id\" });",
-                        FollowUps: ["چه رسانه‌ای برای ProblemDetails استفاده می‌شود؟"],
+                        FollowUps: ["چه رسانه‌ای برای ProblemDetails استفاده می‌شود؟", "فیلد `traceId` چطور در `CustomizeProblemDetails` اضافه می‌شود؟"],
                         ModelAnswer: "کلاینت، کش و مانیتورینگ 200 را موفقیت تلقی می‌کنند؛ باید کد 400/422 و فرمت RFC 9457 ProblemDetails برگردد.",
                         Rubric:
                         [
@@ -456,6 +439,92 @@ static class CurriculumTestBuilder
 
         var assessments = lessons.ToDictionary(l => l.Id, BuildVariants, StringComparer.Ordinal);
         return new CurriculumSnapshot(courses, lessons, assessments).Validate().RequirePublishedEdition();
+    }
+
+    public static CurriculumSnapshot BuildWithModularChapter()
+    {
+        var baseSnap = Build();
+        var modularLesson = new Lesson
+        {
+            Id = "CSJ18",
+            CourseId = Lesson.CSharpCoreSubject,
+            Phase = 1,
+            PhaseTitle = baseSnap.Lessons.First(l => l.Subject == Lesson.CSharpCoreSubject && l.Phase == 1).PhaseTitle,
+            Title = "اجرای تنبل و بهینه‌سازی کوئری (ShopCore)",
+            Objective = "شناخت Deferred Execution و رفع N+1 با Projection",
+            Summary = "آشنایی عملی با IEnumerable vs IQueryable و آزمایشگاه‌های PRIMM.",
+            Example = "var ids = new[] { 1, 2 }.ToList(); Console.WriteLine(ids.Count);",
+            ExampleOutput = "2",
+            Prerequisites = ["CSJ01"],
+            Sessions =
+            [
+                new()
+                {
+                    ResumeIndex = 0,
+                    SessionType = StudySessionType.Lesson,
+                    EstimatedMinutes = 12,
+                    Title = "اجرای تنبل و Projection",
+                    Goal = "تفکیک اجرای تنبل و مادی‌سازی",
+                    Text = "فیلتر روی IQueryable در SQL اجرا می‌شود و Select اندازه Payload را کم می‌کند.",
+                    CommonMistake = "صدا زدن Count() و ToList() پیاپی روی جریان تنبل"
+                }
+            ],
+            Activities = [],
+            PracticalLabs =
+            [
+                new PracticalLab(
+                    Id: "CSJ18-LAB-01",
+                    SortOrder: 1,
+                    Title: "آزمایشگاه شمارش در ShopCore",
+                    LabTier: LabTier.MicroLab,
+                    LabArchetype: LabArchetype.BugAndFix,
+                    EstimatedMinutes: 15,
+                    LinkedLessonResumeIndices: [0],
+                    IsolatedModulePath: "src/ShopCore.Api/Features/Orders/Enumeration/Endpoint.cs",
+                    RequiredPackagesAndSetup: "dotnet run --project src/ShopCore.Api",
+                    InitialExperimentCode: "var x = new[] { 1, 2 };",
+                    PredictPrompt: "خروجی شمارنده evalCount را پیش‌بینی کن.",
+                    HowToRunAndObserve: "curl /labs/csj18/enumeration",
+                    ExpectedInitialOutput: "evalCount = 4",
+                    FixOrNextMissionAndAcceptanceCriteria: "حذف پیمایش دوباره و استفاده از Projection",
+                    InterviewTrapHandsOnTest: null,
+                    AntiPatternAndWhenNotToUse: null,
+                    FailureModeAndEdgeCase: null,
+                    TradeoffAndTestabilityCheck: null,
+                    ReferenceSolutionSpoiler: "```csharp\nvar ids = new[] { 1 };\n```",
+                    ReadmeLogTemplate: "## CSJ18-LAB-01\n- Fix enumeration trap")
+            ],
+            JobReady = new(
+                IsFoundationPrimer: false,
+                ProblemSolved: "حذف پیمایش چندباره و N+1 در کوئری سفارش‌های ShopCore.",
+                WhenNotToUse: "وقتی Entity باید برای SaveChanges رهگیری شود از AsNoTracking استفاده نکن.",
+                EssentialPrerequisitesNote: "تسلط بر مبانی C# و کلکسیون‌ها",
+                ReviewDeepSummary: "Projection تک‌کوئری و حذف پیمایش تکراری در LINQ.",
+                RedFlags: ["بارگذاری کل جدول قبل از Where", "N+1 در حلقه گزارش", "فراخوانی Count پیاپی"],
+                UsesModularFlow: true,
+                BriefingEstimatedMinutes: 7,
+                InterviewEstimatedMinutes: 20,
+                CoreQuestion: "چگونه از پیمایش تکراری و N+1 در کوئری جلوگیری کنیم؟",
+                BigPicture: "کوئری فقط هنگام Materialize به SQL تبدیل می‌شود.",
+                Interview: new(
+                    ScenarioTitle: "گزارش کند سفارش‌ها در ShopCore",
+                    MainQuestion: "چگونه گزارش کند سفارش‌ها را بدون N+1 اصلاح می‌کنی؟",
+                    Code: "var list = db.Orders.ToList();",
+                    FollowUps: ["چه زمانی AsSplitQuery نیاز به RepeatableRead دارد؟", "چطور از کارایی Covering Index روی `Orders` مطمئن می‌شویم؟"],
+                    ModelAnswer: "با بردن فیلتر و Select روی IQueryable و AsNoTracking تک‌کوئری بساز.",
+                    Rubric:
+                    [
+                        new("تشخیص Materialize زودهنگام", 50, "استفاده از ToList قبل از Where", LinkedLessonResumeIndex: 0, LinkedLabId: "CSJ18-LAB-01"),
+                        new("طراحی Projection و AsNoTracking", 50, "رها کردن N+1", LinkedLessonResumeIndex: 0, LinkedLabId: "CSJ18-LAB-01")
+                    ]))
+        };
+
+        var updatedLessons = baseSnap.Lessons.Append(modularLesson).ToList();
+        var updatedAssessments = new Dictionary<string, StudyQuestion[][]>(baseSnap.StudyAssessments!, StringComparer.Ordinal)
+        {
+            ["CSJ18"] = []
+        };
+        return new CurriculumSnapshot(baseSnap.Courses, updatedLessons, updatedAssessments).Validate().RequirePublishedEdition();
     }
 
     static StudyQuestion[][] BuildVariants(Lesson lesson)

@@ -69,6 +69,14 @@ public sealed class PostgresTestCluster : IAsyncLifetime
         }
     }
 
+    public async Task<string> CreateDatabaseAsync(string database)
+    {
+        await using var admin = NpgsqlDataSource.Create(Connection("postgres", "postgres"));
+        await using var conn = await admin.OpenConnectionAsync();
+        await Execute(conn, $"CREATE DATABASE \"{database.Replace("\"", "")}\"");
+        return Connection(database, "postgres");
+    }
+
     string Connection(string database, string username, string? password = null)
     {
         var builder = new NpgsqlConnectionStringBuilder

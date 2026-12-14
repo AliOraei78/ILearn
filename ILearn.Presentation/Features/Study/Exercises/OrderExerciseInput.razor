@@ -11,11 +11,11 @@
                 <span class="order-actions">
                     <button type="button"
                             disabled="@(Disabled || position == 0)"
-                            aria-label="@($"انتقال مورد {position + 1} به بالا")"
+                            aria-label="@($"انتقال مورد {PersianDates.ToPersianDigits(position + 1)} به بالا")"
                             @onclick="() => OnMove.InvokeAsync((position, -1))">↑</button>
                     <button type="button"
                             disabled="@(Disabled || position == Items.Length - 1)"
-                            aria-label="@($"انتقال مورد {position + 1} به پایین")"
+                            aria-label="@($"انتقال مورد {PersianDates.ToPersianDigits(position + 1)} به پایین")"
                             @onclick="() => OnMove.InvokeAsync((position, 1))">↓</button>
                 </span>
             </li>

@@ -12,10 +12,10 @@ GRANT USAGE, CREATE ON SCHEMA public TO ilearn_app;
 -- Transfer only ILearn tables, preserving existing profiles and progress on older local volumes.
 SELECT format('ALTER TABLE public.%I OWNER TO ilearn_app', tablename)
 FROM pg_tables WHERE schemaname='public' AND tablename IN
- ('profiles','progress','tutor_chat_turns','tutor_chat_threads','player_ai_settings','pending_signups','email_deliveries','password_resets','email_challenges','player_sessions','password_grants','login_failures',
+ ('profiles','progress','tutor_chat_turns','tutor_chat_threads','player_ai_settings','user_lab_progress','user_assessment_attempts','pending_signups','email_deliveries','password_resets','email_challenges','player_sessions','password_grants','login_failures',
   'curriculum_revision','curriculum_courses','curriculum_phases','curriculum_chapters','curriculum_chapter_prerequisites',
-  'curriculum_course_placements','curriculum_chapter_job_ready','curriculum_chapter_interview_scenarios','curriculum_chapter_interview_rubric',
-  'curriculum_sessions','curriculum_activities','curriculum_activity_files','curriculum_session_activities','curriculum_assessment_questions')
+  'curriculum_chapter_job_ready','curriculum_chapter_interview_scenarios','curriculum_chapter_interview_rubric',
+  'curriculum_sessions','curriculum_practical_labs','curriculum_practical_lab_lessons')
 \gexec
 SELECT 'ALTER FUNCTION public.bump_curriculum_revision() OWNER TO ilearn_app'
 WHERE to_regprocedure('public.bump_curriculum_revision()') IS NOT NULL

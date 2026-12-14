@@ -20,7 +20,9 @@ internal static class StudyLinks
         }
         return stage switch
         {
+            StudyStage.ChapterBriefing => "معارفه و نقشهٔ فصل",
             StudyStage.Lesson => "آموزش",
+            StudyStage.PracticalLab => "آزمایشگاه عملی",
             StudyStage.Practice => "تمرین",
             StudyStage.Assessment => "آزمون مستقل",
             StudyStage.Recovery => "تمرین اصلاحی",

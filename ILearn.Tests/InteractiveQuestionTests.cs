@@ -64,15 +64,15 @@ public sealed class InteractiveQuestionTests
     [Fact]
     public void CodeBlankAndTextNormalizeSafelyForCoreTracks()
     {
-        var httpQ = new StudyQuestion("تکمیل مسیر", "مسیر دریافت تیکت را کامل کن.", "GET /api/tickets",
+        var httpQ = new StudyQuestion("تکمیل مسیر", "مسیر دریافت سفارش را کامل کن.", "GET /api/orders",
             "در HTTP فاصله‌های اضافی و حروف بزرگ/کوچک متد نرمال می‌شوند.")
         {
             Kind = "code-blank",
-            AcceptedAnswers = ["get /api/tickets"]
+            AcceptedAnswers = ["get /api/orders"]
         };
 
-        Assert.True(AssessmentGrader.Matches(httpQ, "get   /api/tickets", Lesson.RestApiCoreSubject));
-        Assert.False(AssessmentGrader.Matches(httpQ, "post /api/tickets", Lesson.RestApiCoreSubject));
+        Assert.True(AssessmentGrader.Matches(httpQ, "get   /api/orders", Lesson.RestApiCoreSubject));
+        Assert.False(AssessmentGrader.Matches(httpQ, "post /api/orders", Lesson.RestApiCoreSubject));
 
         var csharpQ = new StudyQuestion("تکمیل کد", "کلیدواژهٔ خواندن فقط‌خواندنی را بنویس.", "readonly",
             "فیلد readonly فقط هنگام ساخت مقدار می‌گیرد.")
@@ -182,17 +182,14 @@ public sealed class InteractiveQuestionTests
         var pack = CurriculumSnapshot.ReadPack(File.ReadAllBytes(packPath));
         pack.Validate();
 
-        Assert.Equal(2, pack.Courses.Count);
-        Assert.Equal([Lesson.CSharpCoreSubject, Lesson.RestApiCoreSubject], pack.Courses.Select(c => c.Id).ToArray());
-        Assert.Equal(50, pack.Lessons.Count);
-        Assert.Equal(119, pack.Lessons.Sum(l => l.Sessions.Length));
-        Assert.Equal(130, pack.Lessons.Sum(l => l.JobReady!.AllInterviews.Count));
-        Assert.Equal(24, pack.Courses.Sum(c => c.PlacementQuestions?.Length ?? 0));
-        Assert.Equal(500, pack.StudyAssessments.Values.Sum(v => v.Sum(q => q.Length)));
-
-        var guidedKinds = pack.Lessons.SelectMany(l => l.Activities).Select(a => a.Kind).ToHashSet(StringComparer.Ordinal);
-        string[] expectedGuided = ["choice", "bug-line", "fill-blank", "order", "match", "repair", "explain", "workshop"];
-        foreach (var kind in expectedGuided)
-            Assert.Contains(kind, guidedKinds);
+        Assert.Equal(3, pack.Courses.Count);
+        Assert.Equal([Lesson.DevFoundationsSubject, Lesson.CSharpCoreSubject, Lesson.RestApiCoreSubject], pack.Courses.Select(c => c.Id).ToArray());
+        Assert.Equal(53, pack.Lessons.Count);
+        Assert.Equal(127, pack.Lessons.Sum(l => l.Sessions.Length));
+        Assert.Equal(137, pack.Lessons.Sum(l => l.JobReady!.AllInterviews.Count));
+        Assert.True(pack.StudyAssessments is null || pack.StudyAssessments.Values.Sum(v => v.Sum(q => q.Length)) == 0);
+        Assert.Equal(136, pack.Lessons.Sum(l => l.PracticalLabs.Length));
+        Assert.All(pack.Lessons, l => Assert.True(l.IsModularV4));
+        Assert.Empty(pack.Lessons.SelectMany(l => l.Activities));
     }
 }

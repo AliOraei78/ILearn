@@ -3,18 +3,34 @@
     var section = Task.Stage == StudyStage.Lesson
         ? chapter.Sessions.ElementAtOrDefault(Task.LessonPosition)
         : null;
+    var lab = Task.Stage == StudyStage.PracticalLab
+        ? chapter.FindLab(Task.LabId)
+        : null;
+    var labSeq = lab is not null ? chapter.GetLabSequenceNumber(lab.Id) : 0;
     var excerpt = section is not null ? LearningText.FirstCodeExcerpt(section.Text) : "";
 }
 <div class="study-folio paper-surface">
     <div class="study-folio-title">
         <bdi>@Task.Topic.Id</bdi>
-        <span>@(section is null ? StageLabel(Task.Stage, Task.Topic) : $"بخش {Task.LessonPosition + 1} از {chapter.Sessions.Length}")</span>
+        <span>@(section is not null
+            ? $"بخش {PersianDates.ToPersianDigits(chapter.ActiveSessionNumber(Task.LessonPosition))} از {PersianDates.ToPersianDigits(chapter.ActiveSessionCount())}"
+            : lab is not null
+                ? $"آزمایشگاه {PersianDates.ToPersianDigits(labSeq)} از {PersianDates.ToPersianDigits(chapter.PracticalLabs.Length)} · {(lab.LabTier == LabTier.CrisisLab ? "CrisisLab" : "MicroLab")}"
+                : StageLabel(Task.Stage, Task.Topic))</span>
     </div>
     @if (excerpt.Length > 0)
     {
         <pre dir="ltr" tabindex="0"><code>@excerpt</code></pre>
     }
-    <p><LearningText Text="@(section?.Goal ?? Task.Topic.Goal)" Inline="true" RichMarkdown="true" /></p>
+    @if (lab is not null)
+    {
+        <p class="muted"><code dir="ltr">@lab.IsolatedModulePath</code></p>
+        <p><LearningText Text="@lab.Title" Inline="true" RichMarkdown="true" /></p>
+    }
+    else
+    {
+        <p><LearningText Text="@(section?.Goal ?? Task.Topic.Goal)" Inline="true" RichMarkdown="true" /></p>
+    }
 </div>
 
 @code {

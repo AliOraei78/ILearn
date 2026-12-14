@@ -26,6 +26,9 @@ static class SqlReaderHelpers
     public static string? NullableString(NpgsqlDataReader row, int ordinal) =>
         row.IsDBNull(ordinal) ? null : row.GetString(ordinal);
 
+    public static int? NullableInt32(NpgsqlDataReader row, int ordinal) =>
+        row.IsDBNull(ordinal) ? null : row.GetInt32(ordinal);
+
     public static string[]? NullableStringArray(NpgsqlDataReader row, int ordinal) =>
         row.IsDBNull(ordinal) ? null : row.GetFieldValue<string[]>(ordinal);
 }

@@ -68,16 +68,19 @@ async function audit(page, base) {
     await page.locator('#profile-name').fill('بازیکن بررسی کارگاه شبانه');
     await page.getByRole('button', { name: 'ساخت پروفایل و شروع' }).click();
     await expect(page).toHaveURL(base + '/study');
+    await expect(page.locator('.study-course-card[data-course-id="dev-foundations"]')).toHaveAttribute('aria-pressed', 'true');
+    await page.locator('.study-course-card[data-course-id="csharp-core"]').click();
+    await page.locator('.study-course-card[data-course-id="dev-foundations"]').click();
     await expect(page.locator('.study-course-card[data-course-id="csharp-core"]')).toHaveAttribute('aria-pressed', 'true');
     await inspect('study-settings', true);
     const dailyMinutes = page.locator('.study-settings .study-budget input').first();
     const saveSettings = page.getByRole('button', { name: 'ذخیرهٔ برنامه' });
     await dailyMinutes.fill('27');
     await page.evaluate(() => {
-        const save = ilearnOffline.saveProgress;
+        const save = ilearnOffline.saveProgressWithStores;
         let failFirstWrite = true;
-        ilearnOffline.saveProgress = json => {
-            if (!failFirstWrite) return save(json);
+        ilearnOffline.saveProgressWithStores = (json, labsJson, attemptsJson) => {
+            if (!failFirstWrite) return save(json, labsJson, attemptsJson);
             failFirstWrite = false;
             return new Promise((_, reject) => {
                 window.rejectSettingsSave = () => {
@@ -96,7 +99,7 @@ async function audit(page, base) {
     await expect(dailyMinutes).toHaveValue('27');
     await saveSettings.click();
     await expect(page.locator('#course-placement-title')).toBeVisible();
-    await page.getByRole('button', { name: 'تازه‌کارم · شروع مستقیم از ابتدا (بدون آزمون)', exact: true }).click();
+    await page.getByRole('button', { name: 'تازه‌کارم · شروع مستقیم از ابتدا', exact: true }).click();
     const nextTask = page.locator('.study-next .primary');
     await expect(nextTask).toBeVisible();
     await expect(page.locator('.study-folio .study-folio-title bdi')).not.toBeEmpty();
@@ -114,24 +117,24 @@ async function audit(page, base) {
     const calendarToday = page.locator('.study-calendar [aria-current=date]');
     const dayDetail = page.locator('.calendar-day-detail');
     await expect(calendarToday).toBeVisible();
-    await expect(dayDetail).toContainText('27 دقیقه');
+    await expect(dayDetail).toContainText('۲۷ دقیقه');
     await page.getByRole('button', { name: 'ماه بعد' }).click();
     await expect(calendarToday).toHaveCount(0);
     await page.getByRole('button', { name: 'ماه جاری' }).click();
     await expect(calendarToday).toBeVisible();
     await page.getByRole('button', { name: 'نمای هفتگی' }).click();
-    await expect(calendarToday).toContainText('27 دقیقه');
+    await expect(calendarToday).toContainText('۲۷ دقیقه');
     await page.getByRole('button', { name: 'هفتهٔ بعد' }).click();
     await expect(calendarToday).toHaveCount(0);
     await page.getByRole('button', { name: 'هفتهٔ جاری' }).click();
     await page.locator('#study-today-minutes').fill('0');
     await page.getByRole('button', { name: 'ذخیرهٔ زمان امروز' }).click();
-    await expect(calendarToday).toContainText('0 دقیقه');
+    await expect(calendarToday).toContainText('۰ دقیقه');
     await page.reload();
     await expect(page.locator('#study-today-minutes')).toHaveValue('0');
     await page.getByRole('button', { name: 'بازگشت به بودجهٔ عادی' }).click();
     await expect(page.locator('#study-today-minutes')).toHaveValue('27');
-    await expect(dayDetail).toContainText('27 دقیقه');
+    await expect(dayDetail).toContainText('۲۷ دقیقه');
     record('navigate Shamsi monthly and weekly calendar and persist or remove the daily override');
 
     await go('/study', '.study-next .primary');

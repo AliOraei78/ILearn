@@ -4,14 +4,31 @@ namespace ILearn.Infrastructure.Curriculum;
 
 static class AssessmentValidator
 {
-    public static void Validate(IReadOnlyList<Lesson> lessons, IReadOnlyDictionary<string, StudyQuestion[][]> assessments)
+    public static void Validate(IReadOnlyList<Lesson> lessons, IReadOnlyDictionary<string, StudyQuestion[][]>? assessments)
     {
-        var lessonIds = lessons.Select(lesson => lesson.Id).ToHashSet(StringComparer.Ordinal);
-        if (!lessonIds.SetEquals(assessments.Keys))
+        if (lessons is null || lessons.Any(l => l is null))
+            throw new InvalidDataException("Curriculum lessons and assessments must be non-null.");
+
+        var map = assessments ?? new Dictionary<string, StudyQuestion[][]>(StringComparer.Ordinal);
+        var lessonById = lessons.ToDictionary(lesson => lesson.Id, StringComparer.Ordinal);
+        var legacyRequiredIds = lessons.Where(l => !l.IsModularV4).Select(l => l.Id).ToHashSet(StringComparer.Ordinal);
+        if (!legacyRequiredIds.IsSubsetOf(map.Keys))
             throw new InvalidDataException("Study assessments must cover every curriculum lesson.");
 
-        foreach (var (id, variants) in assessments)
+        if (!map.Keys.All(lessonById.ContainsKey))
+            throw new InvalidDataException("Study assessments contain unknown chapters.");
+
+        foreach (var (id, variants) in map)
         {
+            if (lessonById.TryGetValue(id, out var lesson) && lesson.IsModularV4)
+            {
+                if (variants is { Length: > 0 })
+                    throw new InvalidDataException($"Modular chapter {id} must not contain legacy assessment questions.");
+                if ((lesson.JobReady?.AllInterviews.Count ?? 0) == 0)
+                    throw new InvalidDataException($"Modular chapter {id} must define at least one interview challenge.");
+                continue;
+            }
+
             if (variants is null || variants.Length < 5 ||
                 variants.Any(variant => variant is null || variant.Length < 2 ||
                     variant.Any(question => question is null || !ValidStudyQuestion(question))) ||

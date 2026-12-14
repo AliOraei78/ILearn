@@ -526,7 +526,7 @@ BAD=مقسوم‌علیه صفر مجاز نیست
 | ۱ (ورود اول) | `AuthorizationFilter` | تایید سیاست دسترسی پیش از هر کار | `RequireAuthorization(...)` |
 | ۲ (پیش از Model Binding) | `ResourceFilter` | کش یا رد فوری پیش از هزینهٔ خواندن JSON | `Middleware` (یا `UseWhen` / `OutputCache` پیش از Endpoint) |
 | **<--- Model Binding --->** | *(تبدیل HTTP به DTO C#)* | خواندن Route / Query / Body | *(پارامترهای Endpoint)* |
-| ۳ (با دسترسی به DTO) | `ActionFilter` | لاگ، اعتبارسنجی یا تغییر آرگومان‌های بایندشده | **`IEndpointFilter`** |
+| ۳ (با دسترسی به DTO) | `IActionFilter` (`ActionFilter`) | لاگ، اعتبارسنجی یا تغییر آرگومان‌های بایندشده | **`IEndpointFilter`** |
 | ۴ (در صورت خطا) | `ExceptionFilter` | مدیریت خطای اکشن (`IExceptionHandler` ترجیح دارد) | `IExceptionHandler` |
 | ۵ (حول پاسخ خروجی) | `ResultFilter` | تغییر شکل پاسخ پیش از ارسال نهایی | **`IEndpointFilter`** |
 
@@ -552,7 +552,7 @@ public sealed class AuditEndpointFilter : IEndpointFilter
 
 ### دام خطرناک در `IEndpointFilter` (شمارهٔ آرگومان بر اساس ترتیب پارامتر است!)
 
-در `IEndpointFilter` اگر به جای جست‌وجو بر اساس نوع (`ctx.Arguments.OfType<T>().FirstOrDefault()`) از ایندکس عددی `context.GetArgument<T>(0)` استفاده کنی، کافی است فردا هم‌تیمی جای دو پارامتر تابع (`(AppDb db, CreateDto dto)`) را جابه‌جا کند تا در زمان اجرا **`InvalidCastException`** بگیری! راه‌حل ایمن همیشه پیدا کردن آرگومان با **`OfType<T>()`** است.
+در `IEndpointFilter` اگر به جای جست‌وجو بر اساس نوع (`ctx.Arguments.OfType<T>().FirstOrDefault()`) از ایندکس عددی `context.GetArgument<T>(0)` استفاده کنی، کافی است فردا هم‌تیمی جای دو پارامتر تابع (`(AppDb db, CreateTicketDto dto)`) را جابه‌جا کند تا در زمان اجرا **`InvalidCastException`** بگیری! راه‌حل ایمن همیشه پیدا کردن آرگومان با **`OfType<T>()`** است.
 
 *(نکتهٔ ساختار: برای اجرای واقعی کد گروهی بالا به `Record` تعریف‌شده در بخش پایین توجه کن.)*""",
             """
@@ -693,7 +693,7 @@ RAJ08 = ra_unit(
     8,
     2,
     "Model Binding، چرخهٔ عمر DI در HTTP و Captive Dependency",
-    "منابع Model Binding ([FromRoute]، [FromQuery]، [FromBody] تک‌جریانی، [FromHeader]، [FromServices]، [AsParameters])؛ چرخهٔ عمر Transient/Scoped/Singleton در هر درخواست؛ Captive Dependency (Scoped داخل Singleton)؛ ValidateScopes و IHttpContextAccessor",
+    "منابع Model Binding ([FromRoute]، [FromQuery]، [FromBody] تک‌جریانی، [FromHeader]، [FromServices]، [AsParameters])؛ چرخهٔ عمر Transient/Scoped/Singleton در هر درخواست؛ Captive Dependency (Scoped داخل Singleton)؛ ValidateScopes، IHttpContextAccessor و الگوهای تنظیمات تایپ‌شده (`IOptions<T>`/`IOptionsSnapshot<T>`/`IOptionsMonitor<T>`)",
     "تسلط کامل بر منبع خواندن پارامترها، تزریق امن وابستگی‌ها بدون نشت یا هم‌زمانی DbContext و حل صحیح نیاز دسترسی به HttpContext",
     "تزریق یک سرویس `Scoped` (مثل `AppDbContext`) درون یک کلاس `Singleton` (مشهور به **Captive Dependency**) یا نوشتن دو `[FromBody]` در یک متد از شناخته‌شده‌ترین پرسش‌های عملی .NET است.",
     prerequisites=["RAJ04", "RAJ07"],
@@ -725,13 +725,16 @@ Caught Captive Dependency: Error while validating the service descriptor 'Servic
         session(
             "قواعد Model Binding در `.NET` و پارامتر ترکیبی `[AsParameters]`",
             "تشخیص منبع خودکار یا صریح پارامترها و پرهیز از تلهٔ خواندن دو بار جریان Request.Body",
-            """### ASP.NET Core چگونه پارامترهای متد Endpoint را پر می‌کند؟
+            """> **به زبان ساده:** تصور کن یک فرم اینترنتی ثبت سفارش را پر می‌کنی؛ بخشی از داده‌ها درون آدرس صفحه است، بخشی روی پاکت (Header) و متن اصلی داخل پاکت JSON؛ ASP.NET Core این تکه‌ها را خودکار برمی‌دارد و تحویل متد C# می‌دهد.
+
+### ASP.NET Core چگونه پارامترهای متد Endpoint را پر می‌کند؟
 
 وقتی درخواست به متد تو می‌رسد، فرآیند **Model Binding** بخش‌های مختلف پیام HTTP را به پارامترهای C# تبدیل می‌کند. هر کدام جای خودشان را دارند:
 
 - **`[FromRoute]`:** از مسیر URL (مثلاً `id` در `/tickets/{id}`) می‌خواند.
 - **`[FromQuery]`:** از انتهای آدرس پس از `?` (مثل `?pageSize=20&status=Open`) می‌خواند.
-- **`[FromBody]`:** از بدنهٔ JSON درخواست می‌خواند. **قانون حیاتی:** بدنهٔ درخواست یک جریان یک‌طرفه (`Stream`) است؛ بنابراین هر متد **حداکثر می‌تواند یک `[FromBody]` داشته باشد**! اگر دو DTO مختلف را با `[FromBody]` کنار هم بگذاری، زمان اجرا خطا می‌دهد (باید آن‌ها را در یک Wrapper DTO ترکیب کنی).
+- **`[FromBody]`:** از بدنهٔ JSON درخواست (`Request.Body`) می‌خواند. **قانون حیاتی:** جریان `Request.Body` یک‌طرفه (`Stream`) است؛ بنابراین هر متد **حداکثر می‌تواند یک `[FromBody]` داشته باشد**! اگر دو DTO مختلف را با `[FromBody]` کنار هم بگذاری، زمان اجرا خطا می‌دهد (باید آن‌ها را در یک Wrapper DTO ترکیب کنی).
+- **هشدار متد `GET` و تابع `fetch`:** متدهای `GET` هرگز نباید `[FromBody]` بپذیرند؛ چون تابع `fetch` در مرورگرها داشتن بدنه در `GET` را ممنوع می‌کند و Proxyها/CDNها آن را حذف می‌نمایند!
 - **`[FromHeader]` / `[FromForm]`:** خواندن از سربرگ‌ها (مثل `Idempotency-Key`) یا فایل و فرم (`multipart/form-data`).
 - **`[FromServices]` / پیش‌فرضِ Minimal API:** تزریق خودکار سرویس‌های ثبت‌شده در DI؛ و ویژگی مدرن **`[AsParameters]`** که چندین پارامتر (Route + Query + Service + Header) را درون یک رکورد یا کلاس تمیز جمع می‌کند تا امضای متد ۳۰ پارامتری نشود!
 
@@ -788,7 +791,7 @@ Status=Open, Tenant=org-9, Size=25
 
 وقتی یک کلاس **`Singleton`** (مثل `BackgroundService` یا سرویس کش سراسری) یک کلاس **`Scoped`** (مثل `AppDbContext`) را در سازنده می‌گیرد، چون `Singleton` هرگز نمی‌میرد آن `DbContext` را تا پایان عمر برنامه پیش خودش **اسیر (Captive)** نگه می‌دارد!
 
-1. یک `DbContext` بین ده‌ها درخواست هم‌زمان شریک و منجر به استثنای تداخل تردها یا نشت اطلاعات کاربر دیگر می‌شود!
+1. یک `DbContext` بین ده‌ها درخواست هم‌زمان شریک شده و پس از بسته شدن درخواست اول، مصرف بعدی دچار استثنای **`ObjectDisposedException`** (استفاده از شیء بسته‌شده)، تداخل تردها یا نشت اطلاعات کاربر دیگر می‌شود!
 2. در حالت `Development` با روشن بودن پیش‌فرض `ValidateScopes` سرور بالا نمی‌آید، اما اگر با سرویس دستی یا تنظیم غیرفعال رها شود فاجعه در Production رخ می‌دهد.
 
 ### دو راه حل استاندارد + تلهٔ `IHttpContextAccessor` + Keyed Services (.NET 8+)
@@ -796,6 +799,16 @@ Status=Open, Tenant=org-9, Size=25
 - **راه‌حل Captive Dependency (`BackgroundService` و `Singleton`):** کلاس‌های پس‌زمینه مثل **`BackgroundService`** طول عمر `Singleton` دارند؛ بنابراین به‌جای تزریق مستقیم `AppDbContext`، رابط **`IServiceScopeFactory`** یا **`IDbContextFactory<AppDbContext>`** را تزریق کن و برای هر چرخه یک `await using var scope = scopeFactory.CreateAsyncScope();` بساز تا سرویس‌های دارای `IAsyncDisposable` (مانند `DbContext`) کاملاً غیرهمگام بسته شوند!
 - **هشدار `ValidateScopes` و `ValidateOnBuild`:** در حالت `Development` دات‌نت `ValidateScopes = true` را خودکار فعال می‌کند، اما اضافه کردن **`ValidateOnBuild = true`** در CI/Staging کمک می‌کند خطای ثبت ناقص سرویس‌ها پیش از اولین ترافیک دیده شود.
 - **هشدار `IHttpContextAccessor`:** درون `BackgroundService` یا `Task.Run` هیچ درخواست HTTP فعالی وجود ندارد پس `HttpContext` برابر **`null`** است! داده‌های لازم (مثل `UserId`) را صریح به‌عنوان پارامتر پاس بده.
+
+### الگوهای خواندن تنظیمات تایپ‌شده: `IOptions<T>`، `IOptionsSnapshot<T>` و `IOptionsMonitor<T>`
+
+به‌جای تزریق مستقیم `IConfiguration["Key"]` در لایه‌های سرویس، از **Options Pattern** همراه با **`.ValidateOnStart()`** استفاده کن:
+
+| نوع تزریقی | طول عمر DI | مشاهدهٔ تغییرات زندهٔ `appsettings.json` | هشدار حیاتی |
+| :--- | :--- | :--- | :--- |
+| `IOptions<T>` | `Singleton` | خیر (فقط یک‌بار هنگام استارت اپ) | سریع؛ مناسب تنظیمات ثابت |
+| `IOptionsSnapshot<T>` | `Scoped` | بله (به ازای هر درخواست HTTP تازه) | هرگز درون `Singleton` تزریق نکن (`Captive Dependency`!) |
+| `IOptionsMonitor<T>` | `Singleton` | بله (`CurrentValue` + رویداد `OnChange`) | امن درون Background Worker / `Singleton` |
 - **سرویس‌های کلیددار (.NET 8/9/10 Keyed Services):** اگر چند پیاده‌سازی برای یک رابط داری (مثلاً SMS و Email برای `INotifier`), به‌جای حل دستی با `IServiceProvider` از `AddKeyedScoped<INotifier, SmsNotifier>("sms")` و صفت `[FromKeyedServices("sms")]` درون پارامتر متد استفاده کن!""",
             """
 using Microsoft.Extensions.DependencyInjection;
@@ -855,7 +868,7 @@ public IActionResult Merge(
         choice_act(
             "raj08-captive-choice",
             "تشخیص و رفع Captive Dependency",
-            "یک سرویس گزارش‌گیر که در `Program.cs` با `AddSingleton<SlaMonitor>()` ثبت شده، باید هر ۵ دقیقه وضعیت تیکت‌ها را از `AppDbContext` بخواند. بهترین راه‌حل بدون خطای DI چیست؟",
+            "یک سرویس گزارش‌گیر که در `Program.cs` با `AddSingleton<OrderMonitorService>()` ثبت شده، باید هر ۵ دقیقه وضعیت تیکت‌ها را از `AppDbContext` بخواند. بهترین راه‌حل بدون خطای DI چیست؟",
             [
                 "`AppDbContext` را هم به `AddSingleton` تغییر دهیم تا طول عمرشان یکی شود",
                 "`IServiceScopeFactory` یا `IDbContextFactory` تزریق و Scope بسازیم",
@@ -944,7 +957,7 @@ public sealed class AuditExporter(AppDbContext db, IHttpContextAccessor accessor
             [
                 "اگر یک Middleware و یک Endpoint هر دو بخواهند داده‌های درخواست را بخوانند، چرا همیشه باید از داشتن دو `[FromBody]` پرهیز کرد و `[AsParameters]` چه کمکی می‌کند؟",
             ],
-            "این دقیقاً **Captive Dependency** است: `AuditExporter` به صورت `Singleton` ثبت شده (یک نمونه در کل عمر اپلیکیشن) اما `AppDbContext` از نوع `Scoped` است (عمرش باید به یک درخواست محدود و Thread-Safe باشد). ASP.NET Core در محیط Development به‌طور پیش‌فرض `ValidateScopes = true` دارد و هنگام استارت جلوی این باگ را می‌گیرد، ولی برای اطمینان کامل باید `ValidateOnBuild = true` هم روشن بماند. راه‌حل درست گرفتن **`IServiceScopeFactory` (یا `IDbContextFactory<AppDbContext>`)** در سازندهٔ Singleton و باز و بسته کردن Scope (`using var scope = factory.CreateScope()`) در هر اجراست. همچنین `IHttpContextAccessor.HttpContext` در کارهای پس‌زمینه یا تردهای جداگانه برابر `null` است چون درخواست HTTP فعالی نیست؛ بنابراین اطلاعات موردنیاز مثل `TenantId` باید صریحاً به متد پاس داده شود. دربارهٔ بخش دوم: بدنهٔ HTTP یک جریان یک‌بارخوان (`Stream`) است پس هر Endpoint فقط یک `[FromBody]` می‌پذیرد؛ برای تمیز نگه داشتن امضای متدهای دارای Route + Query + Service + Header از `[AsParameters]` استفاده می‌کنیم.",
+            "این دقیقاً **Captive Dependency** است: `AuditExporter` به صورت `Singleton` ثبت شده (یک نمونه در کل عمر اپلیکیشن) اما `AppDbContext` از نوع `Scoped` است (عمرش باید به یک درخواست محدود و Thread-Safe باشد). ASP.NET Core در محیط Development به‌طور پیش‌فرض `ValidateScopes = true` دارد و هنگام استارت جلوی این باگ را می‌گیرد، ولی برای اطمینان کامل باید `ValidateOnBuild = true` هم روشن بماند. راه‌حل درست گرفتن **`IServiceScopeFactory` (یا `IDbContextFactory<AppDbContext>`)** در سازندهٔ Singleton و باز و بسته کردن Scope (`using var scope = factory.CreateScope()`) در هر اجراست. همچنین `IHttpContextAccessor.HttpContext` در کارهای پس‌زمینه یا تردهای جداگانه برابر `null` است چون درخواست HTTP فعالی نیست؛ بنابراین اطلاعات موردنیاز مثل `TenantId` باید صریحاً به متد پاس داده شود. دربارهٔ پیگیری‌ها: بدنهٔ HTTP یک جریان یک‌بارخوان (`Stream`) است پس هر Endpoint فقط یک `[FromBody]` می‌پذیرد و با `[AsParameters]` پارامترهای Route/Query/Header تمیز جمع می‌شوند؛ اگر Middleware امنیتی (مثل بررسی HMAC) نیز لازم است بدنه را بخواند، پیش از خواندن باید `Request.EnableBuffering()` بزند و موقعیت Stream را به `0` برگرداند همراه با تعیین سقف اندازه یا `MemoryThreshold` تا از خطر `OOM` جلوگیری شود.",
             [
                 rubric_item("تشریح دقیق Captive Dependency (اسارت Scoped درون Singleton) و اثر مخرب روی DbContext", 40, "پیشنهاد تغییر DbContext به Singleton یا خاموش کردن ValidateScopes در برنامه"),
                 rubric_item("ارائهٔ راه‌حل استاندارد IServiceScopeFactory یا IDbContextFactory + Dispose کردن Scope", 30, "نگه داشتن Scope باز بدون `using` تا ابد"),
@@ -1235,7 +1248,7 @@ PUT If-Match="v-7"       => HTTP 200
 
 1. هنگام ارسال `GET /api/tickets/10`، سرور یک برچسب نسخهٔ منبع (در **SQL Server** ستون `[Timestamp]`/`RowVersion` یا در **PostgreSQL** ستون سیستمی `xmin` با `IsRowVersion()` یا ستون عددی `Version`) درون هدر **`ETag: "8"`** برمی‌گرداند (طبق استاندارد RFC 9110 مقدار ETag در هدر HTTP همیشه میان **گیومهٔ دوتایی `"..."`** می‌آید؛ و برای ویرایش با `If-Match` حتماً **Strong ETag** استفاده کن نه `W/"..."`).
 2. هنگام `PUT` یا `PATCH`، کلاینت با **`Request.GetTypedHeaders().IfMatch`** هدر **`If-Match: "7"`** را می‌فرستد.
-3. سرور پیش از ذخیره نسخهٔ کلاینت را در `OriginalValue` ستون `ConcurrencyToken` می‌نشاند؛ اگر هنگام `SaveChangesAsync()` با خطای **`DbUpdateConcurrencyException`** مواجه شد، کد **`412 Precondition Failed`** (و در نبود هدر **`428 Precondition Required`**) برمی‌گرداند:
+3. سرور پیش از ذخیره نسخهٔ کلاینت را در `OriginalValue` ستون هم‌زمانی (**`IsConcurrencyToken`** با متد `.IsConcurrencyToken()` یا `[Timestamp]`) می‌نشاند؛ اگر هنگام `SaveChangesAsync()` با خطای **`DbUpdateConcurrencyException`** مواجه شد، کد **`412 Precondition Failed`** (و در نبود هدر **`428 Precondition Required`**) برمی‌گرداند:
 
 ```csharp
 db.Entry(ticket).Property(t => t.Version).OriginalValue = clientEtagVersion;
@@ -1299,7 +1312,7 @@ static string MapConcurrencyOutcome(int clientVersion, int dbVersion)
 
 طبق استاندارد HTTP (RFC 9110)، دو نوع برچسب نسخه داریم که رفتار متفاوتی در مقایسه دارند:
 
-- **Strong ETag (مثل `"v7"`):** تضمین می‌کند نمایش منبع **بایت‌به‌بایت یکسان** است. تنها نوع مجاز برای کنترل هم‌زمانی ویرایش در **`If-Match` (`PUT`/`PATCH`/`DELETE`)** همین Strong ETag است!
+- **Strong ETag (مثل `"v7"`):** تضمین می‌کند نمایش منبع **بایت‌به‌بایت یکسان** است و برای دانلود تکه‌ای با هدر **`Range`** و همچنین کنترل هم‌زمانی ویرایش در **`If-Match` (`PUT`/`PATCH`/`DELETE`)** اجباری است!
 - **Weak ETag (با پیشوند `W/` مثل `W/"v7"`):** تنها هم‌ارزی معنایی دارد (مثلاً JSON با فاصله یا فشرده‌سازی Gzip متفاوت). در `GET` همراه **`If-None-Match`** (`304`) پذیرفته می‌شود، اما در **`If-Match` همیشه رد (`412`) می‌شود!**
 - در ASP.NET Core برای پارس و اعمال قاعدهٔ مقایسهٔ سخت‌گیرانه یا ضعیف، از نوع تایپ‌شدهٔ **`EntityTagHeaderValue`** (`etag.Compare(other, useStrongComparison: true)`) به‌جای مقایسهٔ رشته‌ای خام استفاده کن (`GetTypedHeaders().IfMatch`).
 
@@ -1428,7 +1441,7 @@ RAJ11 = ra_unit(
     11,
     2,
     "دام‌های لایهٔ داده، N+1، مسابقهٔ درج یکتا و عبور CancellationToken",
-    "حل مشکل N+1 با DTO Projection؛ AsNoTracking برای مسیرهای خواندنی؛ IQueryable vs IEnumerable (مادی‌سازی زودهنگام)؛ Race Condition در Unique Constraint (چرا AnyAsync تنها کافی نیست -> 409)؛ عبور CancellationToken تا دیتابیس و 499",
+    "حل مشکل N+1 با DTO Projection؛ AsNoTracking برای مسیرهای خواندنی؛ IQueryable vs IEnumerable (مادی‌سازی زودهنگام)؛ ساختار SQL Clustered vs Non-Clustered Index (`Key Lookup`، `INCLUDE`، `Guid.CreateVersion7`)؛ Race Condition در Unique Constraint (چرا AnyAsync تنها کافی نیست -> 409)؛ عبور CancellationToken تا دیتابیس و 499",
     "جلوگیری از سقوط کارایی دیتابیس در API، پایان دادن به رکوردهای تکراری در لحظهٔ ترافیک هم‌زمان و آزادسازی سریع منابع با لغو درخواست",
     "این سه سؤال دائماً کنار هم در مصاحبه‌های بک‌اند می‌آیند: چرا `AnyAsync` جلوی ثبت ایمیل تکراری در دو کلیک هم‌زمان را نمی‌گیرد؟ چطور کوئری `N+1` را با یک Projection حل کنیم؟ و چرا فراموش کردن `CancellationToken` رشتهٔ دیتابیس را اشغال نگه می‌دارد؟",
     prerequisites=["RAJ08", "RAJ09", "RAJ10"],
@@ -1457,39 +1470,44 @@ public sealed record TicketOverviewDto(int Id, string Title, int CommentCount);
 """,
     sessions=[
         session(
-            "حل `N+1` با Projection مستقیم، `AsNoTracking` و دام `IEnumerable` زودهنگام",
-            "حذف کوئری‌های مخفی در حلقه، سبک کردن ردیاب EF Core در GETها و پرهیز از کشیدن کل جدول به رم سرور",
-            """### پیش‌زمینهٔ کوتاه روی EF Core پیش از شروع
+            "مبانی SQL (`JOIN`/`GROUP BY`/`HAVING`)، `EXPLAIN ANALYZE`، ACID و `FromSqlInterpolated`",
+            "خواندن پلن کوئری دیتابیس، شناخت خطاهای هم‌زمانی تراکنش و بستن SQL Injection در کوئری خام کنار نکات EF Core",
+            """### مبانی SQL کاربردی برای مهندس .NET (`JOIN`، `GROUP BY` و `HAVING`)
 
-**EF Core** ابزار ORM دات‌نت است: یعنی کوئری‌های C# (`IQueryable`) را به SQL تبدیل می‌کند و ردیف‌های برگشتی را به کلاس‌های Entity (مثل `Ticket`) می‌نشاند. به‌طور پیش‌فرض **Change Tracker** وضعیت تمام Entityهای خوانده‌شده را در حافظه زیر نظر می‌گیرد تا با `SaveChangesAsync()` تغییرات را بنویسد، و رابطه‌های جدول‌ها (مثل `ticket.Comments`) با ویژگی‌هایی به نام **Navigation Property** مدل می‌شوند.
+در کوئری‌های واقعی بک‌اند، تفکیک عملگرهای اصلی کلیدی است:
 
-### مسئلهٔ `N+1 Query` به زبان ساده
+- **`INNER JOIN` vs `LEFT JOIN`:** اولی تنها ردیف‌های دارای همتا در هر دو جدول را برمی‌گرداند، اما `LEFT JOIN` همهٔ ردیف‌های جدول سمت چپ (مثل سفارش‌های بدون پرداخت) را حفظ می‌کند.
+- **`WHERE` vs `HAVING`:** شرط `WHERE` ردیف‌ها را پیش از دسته‌بندی فیلتر می‌کند، اما `HAVING` شرط را پس از `GROUP BY` روی مجموعه‌ها (مثلاً `HAVING SUM("TotalAmount") > 1000`) می‌سنجد.
 
-فرض کن ۲۰ تیکت از دیتابیس می‌خوانی (۱ کوئری) و سپس درون `foreach` یا Map کردنِ DTO نام کارشناس هر تیکت یا تعداد کامنت‌هایش را از Navigation Property با **Lazy Loading (بارگذاری تنبل: فرستادن پنهانیِ یک کوئری تازه در لحظهٔ خواندن هر ویژگی در C#)** می‌خوانی؛ دیتابیس ناگهان **۲۰ کوئری اضافه (جمعاً ۱ + ۲۰ = ۲۱ کوئری)** اجرا می‌کند! در صفحات با ۱۰۰ تیکت، یک درخواست وب ناگهان ۱۰۱ سفر شبکه‌ای به PostgreSQL می‌زند!
+### خواندن `EXPLAIN ANALYZE` و ناهنجاری‌های ACID
 
-### سه قانون طلایی کوئری‌زدن تمیز در REST API
+- **`EXPLAIN ANALYZE` در PostgreSQL:** پلن واقعی (`actual time` و `rows`) را نشان می‌دهد؛ دیدن `Seq Scan` روی جدول میلیونی یعنی نبود یا استفاده‌نشدن ایندکس، در حالی که `Index Scan` و `Index Only Scan` مستقیم به کلید می‌روند.
+- **ناهنجاری‌های ACID:** `Dirty Read` (خواندن تغییر نهایی‌نشده که در PostgreSQL رخ نمی‌دهد)، `Non-Repeatable Read` (تغییر یک ردیف در خواندن دوم) و `Phantom Read` (تغییر مجموعه ردیف‌های شرط) است؛ پایهٔ `Read Committed` اولی را می‌بندد و **`IsolationLevel.RepeatableRead`** ثبات کامل گزارش را حفظ می‌کند.
 
-1. **Projection مستقیم به DTO (`.Select(...)`):** به‌جای آوردن کل ستون‌های `Ticket` + تمام متن کامنت‌ها با `.Include(...)` فقط برای شمارش آن‌ها، مستقیم بنویس `.Select(t => new TicketRowDto(t.Id, t.Title, t.Comments.Count()))`. هم `N+1` را حذف می‌کند، هم ستون‌های بزرگ اضافی از شبکه نمی‌آیند، و هم **خودکار بدون نیاز به Change Tracking** سبک اجرا می‌شود!
-2. **`AsNoTracking()` و `AsNoTrackingWithIdentityResolution()` + `AsSplitQuery()`:** در `GET`هایی که Entity برمی‌گردانند، `AsNoTracking()` سربار گرفتن تصویر ردیاب (**Snapshot** یعنی کپی مقادیر اولیهٔ فیلدها در حافظه برای مقایسه هنگام ذخیره) را حذف می‌کند؛ اگر دو تیکت به یک `Customer` مشترک اشاره کنند `AsNoTrackingWithIdentityResolution()` از ساخت دو شیء تکراری در حافظه جلوگیری می‌کند و هنگام `.Include(...)` روی دو مجموعهٔ هم‌زمان، **`AsSplitQuery()`** جلوی **ضرب دکارتی (Cartesian Explosion — چندبرابرشدن تکراری سطرها در SQL `JOIN`)** را می‌گیرد!
-3. **خطر تبدیل زودهنگام `IQueryable` به `IEnumerable` (Materialization زودرس):** اگر پیش از فیلتر و `Take(20)` بنویسی `.ToList()` (که کوئری SQL را همان لحظه به لیست واقعی در رم **Materialize** می‌کند) یا به `IEnumerable<T>` بسپاری، فیلترها و صفحه‌بندی به‌جای SQL درون رم سرور اجرا می‌شوند و کل جدول از دیتابیس کشیده می‌شود!""",
+### کوئری خام امن (`FromSqlInterpolated` در برابر `FromSqlRaw`) و مرجع `CSJ18`
+
+اگر در `.NET` ناچار به نوشتن SQL خام هستی، الحاق رشته درون `FromSqlRaw($"... '{status}'")` یک حفرهٔ **SQL Injection** است؛ همیشه از `FromSqlInterpolated($"SELECT ... = {status}")` استفاده کن تا مقادیر به‌صورت پارامتر (`@p0`) ارسال شوند.
+
+برای مرور تله‌های پیشرفتهٔ `EF Core` از فصل `CSJ18` یادآوری می‌شود: به‌جای `.Include()` کامل و بروز کوئری `N+1`، از **`.Select(...)`** مستقیم به DTO استفاده کن و در مسیرهای خواندنی `IQueryable` پیش از `Where`، `Take` و `ToListAsync()` آن را نبند؛ همچنین در نیازهای بدون Tracking جدول `Users` بین `AsNoTracking` و `AsNoTrackingWithIdentityResolution()` و هنگام دو کلکسیون هم‌زمان بین `AsSplitQuery` و تراکنش امن تعادل برقرار کن.""",
             """
-// نمایش فرق بارگذاری کامل با Projection و فیلتر قبل از ToList:
-var querySource = new[] { (Id: 1, State: "Open", Payload: "متن طولانی ۳ مگابایتی..."), (Id: 2, State: "Closed", Payload: "آرشیو") }.AsQueryable();
+// مقایسهٔ ساخت SQL خام پرریسک با رشتهٔ پارامتردار و پروجکشن پیش از ToList:
+string userStatusInput = "Paid' OR '1'='1";
+string unsafeConcatSql = $"SELECT * FROM Orders WHERE Status = '{userStatusInput}'";
+string safeParameterizedSql = "SELECT * FROM Orders WHERE Status = @p0";
 
-// کل متن ۳ مگابایتی اصلاً به DTO نهایی نمی‌آید:
-var lightResult = querySource
-    .Where(x => x.State == "Open")
-    .Select(x => new { x.Id, x.State })
-    .ToList();
+var orders = new[] { (Id: 1, Status: "Open", Payload: "دادهٔ حجیم..."), (Id: 2, Status: "Closed", Payload: "آرشیو") }.AsQueryable();
+var light = orders.Where(x => x.Status == "Open").Select(x => new { x.Id, x.Status }).ToList();
 
-Console.WriteLine($"Count={lightResult.Count}, Item1=({lightResult[0].Id},{lightResult[0].State})");
+Console.WriteLine("UnsafeHasInjectedOr=" + unsafeConcatSql.Contains("OR '1'='1"));
+Console.WriteLine("SafeUsesParameter=" + safeParameterizedSql.Contains("@p0") + $", Count={light.Count}");
 """,
             """
-Count=1, Item1=(1,Open)
+UnsafeHasInjectedOr=True
+SafeUsesParameter=True, Count=1
 """,
-            "فراخوانی `.ToListAsync()` قبل از `.Where(...)` و `.Take(...)` یا لود کردن کل جدول با `.Include()` و سپس پر کردن یک DTO کوچکتر.",
-            "بگو اگر در یک `GET` به‌جای `.Include(t => t.Comments).ToListAsync()` از `.Select(t => new TicketDto(..., t.Comments.Count)).ToListAsync()` استفاده کنیم چه ۳ سود هم‌زمان می‌بریم.",
-            "حذف `N+1`، کاهش چشمگیر حجم شبکه/RAM با خواندن فقط ستون‌های لازم، و حذف سربار Change Tracking روی DTOهای غیرموجودیتی.",
+            "الحاق مستقیم ورودی کاربر در `FromSqlRaw`، بی‌توجهی به `Seq Scan` در `EXPLAIN ANALYZE`، یا فراخوانی `.ToListAsync()` پیش از `.Where(...)` و `.Take(...)` که کل جدول را در حافظه می‌کشد.",
+            "بگو فرق `FromSqlRaw($\"... '{status}'\")` با `FromSqlInterpolated($\"... {status}\")` در SQL ارسالی به PostgreSQL چیست و کدام ناهنجاری بین `Read Committed` و `Repeatable Read` حذف می‌شود.",
+            "اولی متن خام تزریق‌پذیر می‌سازد ولی دومی مقدار را به پارامتر `@p0` می‌بندد؛ `Repeatable Read` هم مانع `Non-Repeatable Read` بین دو `SELECT` یک تراکنش می‌شود.",
             ["raj11-projection-choice"],
             resume_index=0,
             after_text="""اما خطر بعدی درون `POST` است: چرا تقریباً تمام تازه‌کارها در جلوگیری از ثبت رکورد تکراری با `AnyAsync` باگ هم‌زمانی می‌سازند؟""",
@@ -1511,8 +1529,13 @@ await db.SaveChangesAsync(ct);
 ### راه‌حل قطعی Production-Grade
 
 1. **اولین و مهم‌ترین سنگر، دیتابیس است:** همیشه در EF Core روی فیلد یکتا **`HasIndex(u => u.Email).IsUnique()`** بگذار تا غیرممکن باشد دو سطر هم‌زمان درج شوند.
+
+### ساختار `Clustered` vs `Non-Clustered Index`، دام `Key Lookup` و انتخاب Primary Key
+
+- **`Clustered Index`:** ترتیب فیزیکی خودِ سطرهای جدول روی دیسک است (در SQL Server پیش‌فرض Primary Key، در PostgreSQL دستور `CLUSTER`). هر جدول حداکثر **یک** `Clustered Index` دارد؛ بنابراین اگر کلید اصلی را `Guid.NewGuid()` تصادفی بگذاری، درج‌های جدید وسط صفحات B-Tree فرو می‌روند و **Page Fragmentation** می‌سازند — همیشه برای کلید جدید از `long` ترتیبی یا **`Guid.CreateVersion7()`** (.NET 9/10) استفاده کن.
+- **`Non-Clustered Index` + `INCLUDE`:** یک درخت B-Tree جداگانه است که کلید ایندکس و اشاره‌گر به سطر را نگه می‌دارد؛ اگر کوئری ستونی خارج از کلید ایندکس بخواهد (`TotalAmount` در لیست سفارش‌ها)، دیتابیس مجبور به **`Key Lookup`** اضافی روی سطر اصلی می‌شود مگر با `INCLUDE (...)` آن را به **Covering Index** تبدیل کنی.
 2. **گرفتن دقیق خطای یکتایی از دیتابیس و نگاشت به `409 Conflict`:** `AnyAsync` را می‌توان به‌عنوان بررسی سریع اولیه (`Fast-fail` یعنی رد کردن زودهنگام پیش از کار اضافه) نگه داشت، اما حتماً خطای `DbUpdateException` مربوط به نقض کلید یکتا (مانند کد خطای `23505` در PostgreSQL یا `2601/2627` در SQL Server) را با فیلتر استثنا (**`catch (DbUpdateException ex) when (IsUnique(ex))`**) **بگیر و به `409 Conflict` (با ProblemDetails) تبدیل کن**, نه `500`!
-3. **مرز تراکنش و الگوی Transactional Outbox:** هر اکشن نوشتنِ استاندارد، تغییر اصلی را در یک `SaveChangesAsync` اتمیک ببندد و هرگز داخل تراکنش طولانی دیتابیس فراخوانی شبکه (HTTP به سرویس ایمیل یا پیامک!) انجام ندهد؛ چون اتصال‌های آمادهٔ دیتابیس (**Connection Pool**) را اشغال کرده و خطر **Deadlock** (قفل‌شدن متقابل دو تراکنش) می‌سازد؛ اگر ارسال رویداد نباید گم شود، آن را درون **همان تراکنش** در جدول **`Outbox`** بنویس تا Worker پس‌زمینه ارسال کند.""",
+3. **مرز تراکنش، سطح ایزولاسیون و Transactional Outbox:** هر اکشن نوشتنِ استاندارد، تغییر اصلی را در یک `SaveChangesAsync` اتمیک ببندد و هرگز داخل تراکنش طولانی دیتابیس فراخوانی شبکه (مثل `_httpClient.PostAsJsonAsync` به سرویس بیرونی!) انجام ندهد چون `Connection Pool` اشغال شده و **Deadlock** رخ می‌دهد. اگر خواندن چندگانه نباید وسط تراکنش عوض شود از سطح ایزولاسیون **`IsolationLevel.RepeatableRead`** کمک بگیر و پیام رویداد را درون همان تراکنش در جدول **`Outbox`** بنویس تا Worker پس‌زمینه ارسال کند.""",
             """
 // شبیه‌سازی Race Condition بدون قید یکتای دیتابیس در برابر داشتن قید یکتا -> 409:
 var emailIndex = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
@@ -1822,7 +1845,11 @@ if (app.Environment.IsDevelopment())
 
 ### نکتهٔ امنیتی مهم در مصاحبه
 
-باز گذاشتنِ عمومی صفحهٔ Swagger / Scalar و حتی `/openapi/v1.json` در **Production** روی APIهای خصوصی شرکت، نقشهٔ کامل تمام Endpointهای ادمین، DTOها و فیلدهای سیستم را یک‌جا تقدیم مهاجم می‌کند (**Reconnaissance**)! همیشه یا آن را محدود به `app.Environment.IsDevelopment()` کن یا در محیط Staging پشت احراز هویت ادمین بگذار.""",
+باز گذاشتنِ عمومی صفحهٔ Swagger / Scalar و حتی `/openapi/v1.json` در **Production** روی APIهای خصوصی شرکت، نقشهٔ کامل تمام Endpointهای ادمین، DTOها و فیلدهای سیستم را یک‌جا تقدیم مهاجم می‌کند (**Reconnaissance**)! همیشه یا آن را محدود به `app.Environment.IsDevelopment()` کن یا در محیط Staging پشت احراز هویت ادمین بگذار.
+
+### تست روزمرهٔ Endpointها با فایل‌های `.http`
+
+در کنار رابط تعاملی `Scalar`، تیم‌های بک‌اند کنار سورس یک فایل ساده با پسوند **`.http`** (قابل اجرا درون `VS Code`، `Visual Studio` و `Rider`) نگه می‌دارند تا با متغیر `@host` درخواست‌های نمونه و تست سریع رگرسیون مستقیم در گیت و ویرایشگر کنار کد بماند.""",
             """
 using System.Text.Json;
 
@@ -1974,7 +2001,9 @@ Signature valid=True, OldReplay rejected=True, Tampered rejected=True, BadHex sa
         session(
             "آپلود فایل: `IFormFile` در برابر استریم `MultipartReader` و معماری Presigned URLs",
             "پرهیز از پر شدن رم و دیسک با فایل‌های بزرگ، استفاده از S3 Presigned URL و بستن رخنهٔ Path Traversal",
-            """### مشکل `IFormFile` روی فایل‌های بزرگ (تلهٔ رم و Buffering!)
+            """> **به زبان ساده:** اگر کاربری فایل ۵۰۰ مگابایتی می‌فرستد یا گزارشی چند دقیقه طول می‌کشد، نباید رم سرور پر شود یا ارتباط HTTP قفل بماند؛ فایل را مستقیم به انبار ابری بفرست و برای گزارش طولانی رسید پیگیری (`202`) بده.
+
+### مشکل `IFormFile` روی فایل‌های بزرگ (تلهٔ رم و Buffering!)
 
 استفاده از `IFormFile` برای عکس پروفایل ۱ مگابایتی کاملاً ساده و خوب است. اما اگر بگذاری کاربران ویدیو یا ضمیمهٔ ۵۰۰ مگابایتی تیکت را با `IFormFile` بفرستند، ASP.NET Core مجبور است کل فایل را پیش از ورود به متد در حافظه یا فایل موقت دیسک Buffered کند و رشته‌های درخواست (`Thread`/Connection) برای مدت طولانی اشغال می‌مانند!
 
@@ -1988,7 +2017,7 @@ Signature valid=True, OldReplay rejected=True, Tampered rejected=True, BadHex sa
 - **Path Traversal (`../../appsettings.json`):** هرگز از `file.FileName` کاربر برای ذخیره روی دیسک استفاده نکن! همیشه خودت نام یکتا (`Guid.NewGuid() + ".bin"`) تولید کن و فایل‌های آپلودشده را داخل ریشهٔ اجرای برنامه (`wwwroot`) ذخیره و اجرا نکن.
 - **بررسی جادویی بایت‌ها (Magic Bytes):** مهاجم می‌تواند یک فایل مخرب `.exe` یا `.html` را تغییر نام داده و با پسوند `.png` بفرستد؛ فقط به پسوند و `Content-Type` اعتماد نکن و چند بایت ابتدایی فایل را چک کن. هنگام سرو کردن فایل دانلودی نیز هدرهای **`X-Content-Type-Options: nosniff`** و `Content-Disposition: attachment` بگذار تا مرورگر فایل آپلودی را به عنوان HTML/XSS (تزریق و اجرای اسکریپت مخرب در مرورگر) اجرا نکند!
 - **سقف بدنهٔ Kestrel (`MaxRequestBodySize`):** برای کنترل اندازه با صفت `[RequestSizeLimit(10_485_760)]` سقف ۱۰ مگابایت بگذار؛ تنها در مسیرهای استریم مستقیم (`MultipartReader`) از `[DisableRequestSizeLimit]` کنترل‌شده استفاده کن.
-- **دانلود بازه‌ای (`206 Partial Content`):** برای دانلود ویدیو یا فایل بزرگ با `Results.File(..., enableRangeProcessing: true)` امکان Resume و جلو/عقب بردن پخش (`Range` header) فعال می‌شود.""",
+- **دانلود بازه‌ای (`206 Partial Content`) و کنترل دسترسی (`BOLA`):** برای دانلود ویدیو با `Results.File(..., enableRangeProcessing: true)` ادامهٔ دانلود فعال می‌شود؛ همچنین پیش از دانلود مستقیم یا صدور `Presigned URL` حتماً مالکیت و `TenantId` را کنترل کن تا رخنهٔ **`BOLA`** رخ ندهد.""",
             """
 // ایمن‌سازی نام فایل برای جلوگیری از Path Traversal (../../etc/passwd):
 string attackerName = "../../wwwroot/evil.exe";
@@ -2034,9 +2063,10 @@ app.MapGet("/api/reports/jobs/{id}/events", (CancellationToken ct) =>
 
 وقتی سیستم بیرونی (مثل درگاه پرداخت) می‌خواهد خودش هنگام تغییر وضعیت خبرت کند، از **Webhook** استفاده می‌کند. چون این آدرس در اینترنت باز است، از **HMAC (کد اصالت‌سنجی متقارن پیام)** استفاده می‌کنیم: فرستنده و سرور یک راز مشترک (`Secret`) دارند و هش SHA-256 آن را روی متن پیام می‌سازند (در فصل ۱۴ امضای نامتقارن `RS256` را می‌بینی). باید سه لایهٔ زیر رعایت شوند:
 
-1. **امضای متقارن روی `$"{timestamp}.{rawBody}"` (HMAC-SHA256)، خواندن خام بدنه و چرخش کلید بدون قطعی:** ابتدا با **`Request.EnableBuffering()`** و `new StreamReader(Request.Body, leaveOpen: true)` متن بایت‌به‌بایت خام را بخوان و `Request.Body.Position = 0` بگذار (تا JSON تغییر نکند و باز هم قابل Deserialize باشد!). سپس با **`CryptographicOperations.FixedTimeEquals`** روی کلید فعلی یا کلید قبلی (**Dual-Secret Rotation**: اعتبارسنجی موقت هر دو کلید هنگام تعویض بدون قطعی) چک کن تا از **Timing Attack** (حملهٔ تحلیل زمانی برای حدس بایت‌های امضا از روی اختلاف تاخیر پاسخ) در امان باشی!
+1. **امضای متقارن روی `$"{timestamp}.{rawBody}"` (HMAC-SHA256)، خواندن خام بدنه و چرخش کلید بدون قطعی:** ابتدا با **`Request.EnableBuffering()`** و `new StreamReader(Request.Body, leaveOpen: true)` متن بایت‌به‌بایت خام را بخوان و `Request.Body.Position = 0` بگذار (تا JSON تغییر نکند و باز هم قابل Deserialize باشد!). سپس با **`CryptographicOperations.FixedTimeEquals`** روی کلید فعلی یا کلید قبلی چک کن (برخلاف **`SequenceEqual`** که روی اولین بایت ناهمخوان متوقف می‌شود و زمان را لو می‌دهد، و با **Dual-Secret Rotation** هر دو کلید موقع چرخش پذیرفته می‌شوند تا **Timing Attack** خنثی شود).
 2. **ممانعت از Replay Attack:** هدر Timestamp را چک کن (پیام بیش از ۵ دقیقه قدیمی نباشد؛ چون Timestamp داخل خود امضا آمده قابل دستکاری نیست و تکرار درون همین پنجرهٔ ۵ دقیقه‌ای هم با لایهٔ ۳ خنثی می‌شود!).
-3. **پردازش Idempotent با `eventId` و پاسخ سریع `200/202`:** دریافت‌کننده اول رویداد را ذخیره و فوری پاسخ سریع بدهد تا فرستنده دوباره همان Webhook را Retry نکند، و در صورت دریافت تکراری `eventId` عملیات را تکرار نکند.""",
+3. **پردازش Idempotent با `eventId` و پاسخ سریع `200/202`:** دریافت‌کننده اول رویداد را ذخیره و فوری پاسخ سریع بدهد تا فرستنده دوباره همان Webhook را Retry نکند، و در صورت دریافت تکراری `eventId` عملیات را تکرار نکند.
+4. **ثبت قابل‌اعتماد با Transactional Outbox و سطح ایزولاسیون DB:** هنگام تغییر وضعیت سفارش و نیاز به ارسال رویداد بیرونی، پیام رویداد را در همان تراکنش محلی جدول `Outbox` بنویس؛ برای هم‌خوانی تراکنش‌ها سطح ایزولاسیون PostgreSQL/SQL را میان **`Read Committed`** (پیش‌فرض)، **`Repeatable Read`** (جلوگیری از تغییر ردیفِ خوانده‌شده در طول تراکنش) و **`Serializable`** آگاهانه انتخاب کن.""",
             """
 using Microsoft.AspNetCore.Http;
 

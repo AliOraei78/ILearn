@@ -73,10 +73,10 @@
                         <span class="order-text"><LearningText Text="@orderOptions[optionIndex]" Inline="true" RichMarkdown="true" /></span>
                         <span class="order-actions">
                             <button type="button" disabled="@(Disabled || position == 0)"
-                                    aria-label="@($"انتقال مورد {position + 1} به بالا")"
+                                    aria-label="@($"انتقال مورد {PersianDates.ToPersianDigits(position + 1)} به بالا")"
                                     @onclick="() => MoveOrder(item.index, item.question, position, -1)">↑</button>
                             <button type="button" disabled="@(Disabled || position == currentOrder.Length - 1)"
-                                    aria-label="@($"انتقال مورد {position + 1} به پایین")"
+                                    aria-label="@($"انتقال مورد {PersianDates.ToPersianDigits(position + 1)} به پایین")"
                                     @onclick="() => MoveOrder(item.index, item.question, position, 1)">↓</button>
                         </span>
                     </li>

@@ -14,18 +14,28 @@
     }
 </div>
 
+@if (string.Equals(Topic.Id, "CSJ00", StringComparison.Ordinal))
+{
+    <div class="interview-structure-guide beginner-checkin-note" role="note">
+        <strong>شروع بدون استرس (فصل صفر):</strong>
+        <span>این اولین گفت‌وگوی آزمایشی توست؛ نیاز به اصطلاحات پیچیده یا حفظیات نیست — کافی است با زبان سادهٔ خودت بنویسی متد <code>MaxOrMissing</code> برای آرایهٔ خالی چه برمی‌گرداند (<code>null</code>) و چرا برای آرایه‌های تمام‌منفی نباید از <code>0</code> شروع کند.</span>
+    </div>
+}
 <div class="interview-structure-guide muted" role="note">
-    <strong>ساختار پاسخ حرفه‌ای:</strong>
-    <span>@(Topic.Path == Lesson.RestApiCoreSubject
-        ? "۱) قرارداد HTTP و ریشهٔ مسئله · ۲) رفتار Pipeline / امنیت و داده · ۳) Trade-offها · ۴) راه‌حل استاندارد ASP.NET Core"
-        : "۱) ریشهٔ خطا یا مسئله · ۲) رفتار CLR / Runtime · ۳) Trade-offها · ۴) راه‌حل استاندارد .NET")</span>
+    <strong>@(Topic.Source.JobReady?.IsFoundationPrimer == true ? "چارچوب سادهٔ پاسخ:" : "ساختار پاسخ حرفه‌ای:")</strong>
+    <span>@(Topic.Source.JobReady?.IsFoundationPrimer == true
+        ? "۱) هدف و رفتار کد یا درخواست HTTP · ۲) حالت خاص (ورودی خالی / منفی یا خطا) · ۳) مثال و جمع‌بندی کوتاه"
+        : Topic.Path == Lesson.RestApiCoreSubject
+            ? "۱) قرارداد HTTP و ریشهٔ مسئله · ۲) رفتار Pipeline / امنیت و داده · ۳) Trade-offها · ۴) راه‌حل استاندارد ASP.NET Core"
+            : "۱) ریشهٔ خطا یا مسئله · ۲) رفتار CLR / Runtime · ۳) Trade-offها · ۴) راه‌حل استاندارد .NET")</span>
 </div>
 
 <div class="interview-answer-fields">
     <label for="@MainInputId">@MainLabel</label>
     <textarea id="@MainInputId" rows="6" maxlength="6000" disabled="@Disabled"
               value="@MainAnswer"
-              @onchange="e => MainAnswerChanged.InvokeAsync(e.Value?.ToString() ?? string.Empty)"
+              @oninput="HandleMainInput"
+              @onchange="HandleMainInput"
               placeholder="@MainPlaceholder"></textarea>
 
     @for (var i = 0; i < Challenge.FollowUps.Length; i++)
@@ -36,7 +46,9 @@
                 سؤال پیگیری (Follow-up) @PersianDates.ToPersianDigits(idx + 1): <LearningText Text="@Challenge.FollowUps[idx]" Inline="true" RichMarkdown="true" />
             </label>
             <textarea id="@($"{FollowUpIdPrefix}-{idx}")" rows="3" maxlength="3000" disabled="@Disabled"
-                      @bind="FollowUpAnswers[idx]"
+                      value="@(idx < FollowUpAnswers.Length ? FollowUpAnswers[idx] : string.Empty)"
+                      @oninput="e => HandleFollowUpInput(idx, e)"
+                      @onchange="e => HandleFollowUpInput(idx, e)"
                       placeholder="@FollowUpPlaceholder"></textarea>
         </div>
     }
@@ -48,18 +60,18 @@
 }
 
 <div class="toolbar">
-    <button type="button" class="primary" disabled="@Disabled" aria-busy="@(EvaluatingAi ? "true" : "false")" @onclick="OnEvaluateAi">
-        @AiButtonText
-    </button>
-    <button type="button" disabled="@Disabled" @onclick="OnToggleRubric">
+    <button type="button" class="primary" disabled="@Disabled" @onclick="OnToggleRubric">
         @RubricToggleText
+    </button>
+    <button type="button" disabled="@Disabled" aria-busy="@(EvaluatingAi ? "true" : "false")" @onclick="OnEvaluateAi">
+        @AiButtonText (اختیاری)
     </button>
     @ExtraActions
 </div>
 
 @if (ShowRubric)
 {
-    var preview = InterviewSimulatorService.GradeOfflineRubric(Challenge, MetMask, RedFlagMask, IsPrimaryScenario, RepeatFoundationPractice);
+    var preview = InterviewSimulatorService.GradeOfflineRubric(Challenge, MetMask, RedFlagMask, IsPrimaryScenario, RepeatFoundationPractice, PassThreshold);
     <section class="interview-offline-rubric" aria-label="@RubricAriaLabel">
         <details class="interview-model-answer">
             <summary>@ModelSummaryText</summary>
@@ -100,7 +112,7 @@
 
         <div class="rubric-score-bar" role="status">
             <span>@ScoreBarLabel <strong>@PersianDates.ToPersianDigits(preview.Score) از ۱۰۰</strong></span>
-            <span>@GetScoreStatusText(preview.Score, preview.TriggeredRedFlags.Length)</span>
+            <span>@EffectiveScoreStatus(preview.Score, preview.TriggeredRedFlags.Length)</span>
         </div>
 
         <div class="toolbar">
@@ -144,6 +156,23 @@
     [Parameter] public string SubmitOfflineLabel { get; set; } = "ثبت نتیجهٔ ارزیابی آفلاین";
     [Parameter] public bool IsPrimaryScenario { get; set; } = true;
     [Parameter] public bool RepeatFoundationPractice { get; set; }
-    [Parameter] public Func<int, int, string> GetScoreStatusText { get; set; } = static (score, flags) => score >= 80 && flags == 0 ? "✓ قبول" : "نیازمند مرور";
+    [Parameter] public int PassThreshold { get; set; } = InterviewEvaluationResult.DefaultPassScore;
+    [Parameter] public Func<int, int, string>? GetScoreStatusText { get; set; }
     [Parameter] public EventCallback OnSubmitOffline { get; set; }
+    [Parameter] public EventCallback<(int Index, string Value)> OnFollowUpChanged { get; set; }
+
+    Task HandleMainInput(ChangeEventArgs e) =>
+        MainAnswerChanged.InvokeAsync(e.Value?.ToString() ?? string.Empty);
+
+    Task HandleFollowUpInput(int index, ChangeEventArgs e)
+    {
+        var value = e.Value?.ToString() ?? string.Empty;
+        if (index >= 0 && index < FollowUpAnswers.Length)
+            FollowUpAnswers[index] = value;
+        return OnFollowUpChanged.InvokeAsync((index, value));
+    }
+
+    string EffectiveScoreStatus(int score, int flags) => GetScoreStatusText is not null
+        ? GetScoreStatusText(score, flags)
+        : score >= PassThreshold && flags == 0 ? "✓ قبول" : "نیازمند مرور";
 }

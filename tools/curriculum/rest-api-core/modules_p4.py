@@ -96,7 +96,7 @@ GET /api/tickets/mine (private, no-store)   => Cached on CDN? False (Safe!)
 
 ### سه قابلیت کلیدی `OutputCache` و مقایسهٔ داخل‌حافظه vs **Redis (`AddStackExchangeRedisOutputCache`)**
 
-1. **ابطال هوشمند بر اساس Tag (`EvictByTagAsync`):** تمام دسته‌بندی‌ها و لیست‌های کش‌شده را با تگ `"tickets"` ذخیره می‌کنی؛ به محض ثبت تیکت تازه در `POST` با یک خط **`await cache.EvictByTagAsync("tickets", ct)`** کل لیست‌های کش‌شده فوری باطل می‌شوند!
+1. **ابطال هوشمند بر اساس Tag (`IOutputCacheStore.EvictByTagAsync`):** تمام دسته‌بندی‌ها و لیست‌های کش‌شده را با تگ `"tickets"` ذخیره می‌کنی؛ به محض ثبت تیکت تازه در `POST` با یک خط **`await cache.EvictByTagAsync("tickets", ct)`** کل لیست‌های کش‌شده فوری باطل می‌شوند!
 2. **محافظت در برابر Cache Stampede (هجوم هم‌زمان):** اگر کش منقضی شود و هم‌زمان ۱٬۰۰۰ درخواست برسد، `OutputCache` قفل هوشمند می‌زند تا فقط **یک درخواست** به دیتابیس برود و بقیهٔ ۹۹۹ تای دیگر همان پاسخ تولیدشده را بگیرند!
 3. **ایمنی پیش‌فرض در برابر `Authorization` و کلید تفکیک (`OutputCachePolicyBuilder` vs `IOutputCachePolicy`):** اگر درخواستی `Authorization` یا کوکی داشته باشد `OutputCache` کش نمی‌کند. روی مسیر عمومی با `OutputCachePolicyBuilder` همیشه پارامترهای Query را سفیدلیست کن (`SetVaryByQuery("status", "pageSize")`؛ هرگز `"*"` نگذار چون مهاجم با `?rand=1,2,3` حافظهٔ کش را پر و منفجر می‌کند — **Cache Exhaustion DoS**!). برای مسیر چندسازمانیِ احرازشده، پیاده‌سازی سفارشی `IOutputCachePolicy` درون `VaryByValues["tenant_id"]` می‌نویسد و با `AddStackExchangeRedisOutputCache` در چند پاد مشترک می‌شود:
 
@@ -310,11 +310,12 @@ Without Stampede Protection: 4 callers => 4 redundant DB hits!
 
 1. **کش دو-لایهٔ خودکار (L1 + L2):** هر بار درخواست می‌رسد ابتدا با سرعت نانوثانیه در حافظهٔ محلی (**L1 — `IMemoryCache`**) می‌گردد؛ اگر نبود سراغ کش مشترک (**L2 — Redis**) می‌رود و اگر نبود تابع کارخانه (Factory) را اجرا می‌کند! (اگر اصلاً Redis نصب نکنی هم فقط با L1 کار می‌کند و وقتی Redis اضافه کنی خودکار توزیع‌شده می‌شود!)
 2. **محافظت توکارِ Cache Stampede (Request Coalescing):** اگر ۱٬۰۰۰ درخواست هم‌زمان روی یک کلید منقضی‌شده برسند، `HybridCache.GetOrCreateAsync(...)` تضمین می‌کند درون هر پروسس فقط **یک بار** دیتابیس صدا زده شود و بقیه منتظر همان `ValueTask` بمانند!
-3. **ابطال بر پایهٔ Tag + کپی ایمن شیء:** می‌توانی هنگام ساخت `tags: ["ticket:42"]` بدهی تا با `RemoveByTagAsync("ticket:42")` ابطال شود؛ همچنین `HybridCache` به‌طور پیش‌فرض اشیا را ایزوله/کپی می‌کند، و تنها وقتی نوع مرجع یا `record` تو **`sealed` باشد و صفت `[ImmutableObject(true)]`** بگیرد (نه واسط‌هایی مثل `IReadOnlyList`) بدون کپی اضافه در L1 به اشتراک می‌گذارد تا کش هرگز فاسد نشود!
+3. **ابطال بر پایهٔ Tag و Zero-Copy ایمن در L1:** با `tags: ["ticket:42"]` می‌توانی گروهی را با `RemoveByTagAsync("ticket:42")` ابطال کنی؛ در **`HybridCacheOptions`** می‌توان سقف اندازه (`MaximumPayloadBytes` و **`MaximumKeyLength`** مثلاً ۵۱۲ کاراکتر) را قفل کرد، و اگر کلاس/رکورد تو **`sealed`** باشد و صفت **`[ImmutableObject(true)]`** بگیرد (برخلاف واسط `IReadOnlyList`) بدون کپی اضافه (**Zero-Copy**) در L1 شریک می‌شود بی‌آنکه کش دستکاری گردد!
 
 ```csharp
 builder.Services.AddHybridCache(o => {
     o.MaximumPayloadBytes = 1024 * 1024; // جلوگیری از ذخیرهٔ آبجکت غول‌پیکر در L1/L2 (پیش‌فرض ۱ مگابایت)
+    o.MaximumKeyLength = 512;
     o.DefaultEntryOptions = new HybridCacheEntryOptions {
         Expiration = TimeSpan.FromMinutes(10),        // L2 (Redis)
         LocalCacheExpiration = TimeSpan.FromSeconds(30) // L1 کوتاه تا اختلاف بین پادها ناچیز باشد!
@@ -327,11 +328,10 @@ builder.Services.AddHybridCache(o => {
 // خروجی ساختار: هم‌زمان سریع (L1 ۳۰ ثانیه)، مشترک (L2 ۱۰ دقیقه) و مقاوم در برابر Cache Stampede
 ```
 
-### تلهٔ **Cache Penetration** (کلید ناموجود `id=-999`) و **Cache Avalanche (بهمن کش)**
+### سه تلهٔ کلیدی کش: **Penetration**، **Avalanche** و **Breakdown**
 
-- **Cache Penetration و تلهٔ `null` در `HybridCache`:** اگر مهاجم مدام `GET /api/tickets/99999999` بفرستد فشار مستقیم به DB می‌خورد. دقت کن **`HybridCache.GetOrCreateAsync` در `.NET 9/10` اگر Factory مقدار `null` برگرداند، همان `null` را به اندازهٔ کل `Expiration` تنظیم‌شده (مثلاً ۱۰ دقیقه!) کش می‌کند** و فلگ داخلی برای تغییر خودکار TTL پس از اجرا ندارد!
-- **Negative Caching کوتاه‌عمر (مثلاً ۱۵ ثانیه):** پس برای آنکه رکورد ناموجود ۱۰ دقیقه کش نشود، یا هنگام ساخت رکورد تازه در `POST` با `RemoveAsync(key)` ابطالش کن، یا اگر `Miss` کوتاه می‌خواهی ابتدا با `HybridCacheEntryFlags.DisableUnderlyingData` کش را بخوان و سپس در صورت وجود با TTL ۱۰ دقیقه و در نبود با **`SetAsync(..., Expiration = 15s)`** جداگانه بنویس!
-- **Cache Avalanche (بهمن کش) و Race حذف کش پس از DB:** اگر ۱۰٬۰۰۰ کلید همه با یک `TTL` دقیق (مثلاً راس ۶۰ دقیقه) با هم ست شوند، راس یک ساعت بعد کل سیستم یک‌جا خالی می‌شود و دیتابیس سقوط می‌کند؛ همیشه مقدار کوچکی تصادفی (**TTL Jitter**، مثلاً ۵ تا ۱۰٪) اضافه کن. همچنین هنگام تغییر داده در DB همیشه ترتیب **اول Update در دیتابیس -> سپس Remove از کش** را رعایت کن نه برعکس!""",
+- **Cache Penetration و تلهٔ `null` در `HybridCache`:** اگر مهاجم مدام `GET /api/tickets/99999999` بفرستد فشار مستقیم به DB می‌خورد (کلید اصلاً نیست). دقت کن **`HybridCache.GetOrCreateAsync` اگر Factory مقدار `null` برگرداند، همان `null` را به اندازهٔ کل `Expiration` تنظیم‌شده کش می‌کند**؛ پس با خواندن اولیه با `DisableUnderlyingData` و `SetAsync(..., Expiration = 15s)` فقط ۱۵ ثانیه کش منفی بگذار!
+- **Cache Breakdown (انقضای یک کلید داغ) vs Cache Avalanche (بهمن جمعی):** در **Breakdown** انقضای یک تک‌کلید بسیار داغ باعث هجوم صدها ترد روی یک کوئری می‌شود که `GetOrCreateAsync` (Coalescing) حلش می‌کند؛ اما در **Avalanche** ده هزار کلید هم‌زمان روی یک TTL ثابت منقضی می‌شوند و DB می‌افتد — برای مقابله حتماً **TTL Jitter** تصادفی اضافه کن و موقع تغییر داده همیشه اول DB را Update و سپس کش را Remove کن!""",
             """
 // نشان دادن تنظیم کوتاه‌تر L1 (حافظهٔ محلی) نسبت به L2 (Redis) برای کاهش ناهماهنگی بین کانتینرها:
 var l2Ttl = TimeSpan.FromMinutes(10);
@@ -484,24 +484,14 @@ Factory BaseAddress=https://payments.example.local/, Pooled=True, IndependentWra
         session(
             "`new HttpClient()` (`TIME_WAIT`) در برابر `static HttpClient` (Stale DNS) و `IHttpClientFactory`",
             "فهم عمیق مدیریت سوکت‌ها در سیستم‌عامل و DNS Rotation با SocketsHttpHandler و IHttpClientFactory",
-            """### چهار مفهوم شبکه پیش از شروع
+            """### مدیریت `HttpClient` بدون `Socket Exhaustion` و `Stale DNS` (مرجع پایه: `CSJ22`)
 
-- **اتصال TCP و حالت `TIME_WAIT`:** برای ارسال HTTP یک کانال TCP روی سیستم‌عامل باز می‌شود؛ هنگام بستن ناگهانی، پورت تا ۱–۴ دقیقه در حالت قرنطینهٔ `TIME_WAIT` می‌ماند تا بسته‌های سرگردان شبکه تمام شوند.
-- **DNS:** مترجم نام دامنه (مثلاً `api.bank.com`) به آدرس IP عددی سرور مقصد.
-- **Typed Client و `DelegatingHandler`:** کلاس C# اختصاصی مثل `PaymentClient` با یک `HttpClient` تزریق‌شده، که می‌تواند رهگیرهای میانی (`DelegatingHandler` — معادل Middleware برای درخواست‌های خروجی) روی خود داشته باشد.
+- **اتصال TCP، `TIME_WAIT` و `SocketException`:** در `CSJ22` دیدی چرا ساخت `new HttpClient()` در هر درخواست پورت‌های TCP را در قرنطینهٔ `TIME_WAIT` تمام کرده (`Socket Exhaustion`) و `static HttpClient` ساده تغییر **DNS** را نمی‌بیند (`Stale DNS`).
+- **Typed Client و `DelegatingHandler`:** کلاس اختصاصی مثل `PaymentClient` با `HttpClient` تزریق‌شده، که می‌تواند رهگیرهای خروجی (`DelegatingHandler`) داشته باشد.
 
-### اشتباه اول: ساختن `using var client = new HttpClient()` داخل متد یا حلقه!
+### راه‌حل استاندارد در ASP.NET Core: `IHttpClientFactory` و `SocketsHttpHandler`
 
-کلاس `HttpClient` رابط `IDisposable` را پیاده کرده، پس خیلی‌ها مثل `SqlConnection` آن را داخل بلوک `using` می‌گذارند! **فاجعه:** وقتی `HttpClient` Dispose می‌شود، سوکت TCP زیرین بلافاصله آزاد نمی‌شود بلکه تا ~۲۴۰ ثانیه در سیستم‌عامل در حالت **`TIME_WAIT`** قفل می‌ماند! تحت بار ترافیک واقعی، تمام پورت‌های خروجی سرور تمام می‌شوند و خطای **`SocketException` (Socket Exhaustion)** کل API را از کار می‌اندازد!
-
-### اشتباه دوم: ساختن یک `private static readonly HttpClient` برای کل عمر اپ!
-
-خب اگر یکی بسازیم و Dispose نکنیم مشکل `TIME_WAIT` حل می‌شود؛ اما دام جدیدی می‌سازد: **`HttpClient` ارتباطِ TCP را باز نگه می‌دارد و DNS را دوباره نمی‌پرسد (Stale DNS)**! اگر آدرس IP سرویسِ مقصد در Load Balancer یا Cloud عوض شود، برنامهٔ تو تا زمان ری‌استارت روی IP قدیمیِ مرده گیر می‌افتد!
-
-### راه‌حل استاندارد در .NET: `IHttpClientFactory` و `PooledConnectionLifetime`
-
-1. **`builder.Services.AddHttpClient(...)`:** خودش **Poolِ هندلرها (`HttpMessageHandler`)** را با عمر پیش‌فرض ۲ دقیقه مدیریت و چرخش می‌دهد؛ در این حالت حتی ساخت و `Dispose` کردن خود شیء سبکِ `HttpClient` هم هیچ سوکتی را در `TIME_WAIT` نمی‌اندازد!
-2. **جایگزین سبکِ مدرن روی `static`:** اگر جایی حتماً `HttpClient` ایستا نگه داشتی، هندلر **`SocketsHttpHandler`** را با **`PooledConnectionLifetime = TimeSpan.FromMinutes(2)`** به آن بده تا خودش ارتباط‌ها را بدون باگ DNS بچرخاند.""",
+در پروژه‌های وب به‌جای `using var client = new HttpClient()` از **`builder.Services.AddHttpClient(...)`** یا `SocketsHttpHandler` با **`PooledConnectionLifetime = TimeSpan.FromMinutes(2)`** استفاده کن تا Pool سوکت‌ها مشترک بماند و چرخش دوره‌ای اتصال، DNS را همیشه تازه نگه دارد.""",
             """
 // محاسبهٔ ترافیک پورت‌های TIME_WAIT در الگوی غلط `using (new HttpClient())`:
 int callsPerSecond = 200;
@@ -529,16 +519,16 @@ With 'using new HttpClient()' at 200/s => 24000 sockets stuck in TIME_WAIT (Exha
 
 اما **`IHttpClientFactory` هندلر زیرین (`DelegatingHandler`) را درون یک DI Scope خصوصیِ ۲ دقیقه‌ای** (کاملاً جدا از `HttpContext.RequestServices`!) نگه می‌دارد؛ پس اگر در سازندهٔ `DelegatingHandler` یک سرویس **`Scoped`** (مثل `AppDbContext` یا `ITenantContext`) بگیری دچار **Captive Dependency** یا خواندن دادهٔ ناهمسان می‌شوی (اطلاعات درخواست را در صورت نیاز روی `HttpRequestMessage.Options` بفرست!).
 
-همچنین هنگام استفاده از `AddStandardResilienceHandler` حتماً **`client.Timeout = Timeout.InfiniteTimeSpan`** بگذار تا تایم‌اوت ۱۰۰ ثانیه‌ای پیش‌فرض `HttpClient` با `TotalRequestTimeout` مسابقه ندهد!
+همچنین هنگام استفاده از `AddStandardResilienceHandler` حتماً **`client.Timeout = Timeout.InfiniteTimeSpan`** بگذار تا تایم‌اوت ۱۰۰ ثانیه‌ای پیش‌فرض `HttpClient` با بودجهٔ سلسله‌مراتبی **`AttemptTimeout < TotalRequestTimeout < ControllerTimeout < GatewayTimeout`** (همراه **`UseRequestTimeouts`** روی کنترلر در فصل ۲۴) تداخل نکند!
 
 ### تاب‌آوری مدرن با **Polly v8 (`AddStandardResilienceHandler`)**
 
 وقتی سرویسی بیرونی کند شده، اگر تمام رشته‌های تو ۳۰ ثانیه منتظر بمانند، خرابی از آن سرویس به کل تیکتینگ تو سرایت می‌کند (**Cascading Failure**)! پکیج `Microsoft.Extensions.Http.Resilience` (بر پایهٔ **Polly v8**) پنج لایه محافظت (بعلاوهٔ **Bulkhead / Concurrency Limiter** برای محدودکردن حداکثر تماس هم‌زمان به سرویس کُند تا همهٔ تردهای سرور حبس نشوند) را می‌آورد:
 
 1. **Rate Limiter** (اختیاری روی کلاینت خروجی)
-2. **Total Request Timeout** (مثلاً حداکثر ۱۰ ثانیه بودجهٔ کل، شامل همهٔ Retryها!)
-3. **Retry با Exponential Backoff + Jitter:** فاصلهٔ تلاش‌ها تصاعدی و همراه کمی تصادفی‌سازی (**Jitter**) زیاد می‌شود تا هزار کلاینت دقیقاً روی یک ثانیه دوباره حمله نکنند (**Thundering Herd**)! (برای درخواست‌های خواندنیِ **`GET`**، Polly v8 حتی الگوی **Hedging** هم دارد که اگر درخواست اول کند شد، درخواست کمکی بفرستد تا **Tail Latency** — یعنی تاخیر صدک‌های کندِ انتهایی مثل `p99` — کم شود!)
-4. **Circuit Breaker (مدارشکن با ۳ وضعیت):** در وضعیت عادی **`Closed`** ترافیک عبور می‌کند؛ اگر مثلاً ۵۰٪ درخواست‌ها خطا دادند مدار **`Open`** می‌شود و ۳۰ ثانیه فوری Fail-Fast می‌کند تا به سرویس مقصد فرصت بهبود بدهد؛ پس از این زمان به **`Half-Open`** می‌رود و یک تک‌درخواست آزمایشی می‌فرستد تا در صورت موفقیت دوباره **`Closed`** شود.
+2. **Total Request Timeout** (مثلاً حداکثر ۳ تا ۵ ثانیه بودجهٔ کل، کوچکتر از مهلت کنترلر و `GatewayTimeout`!)
+3. **Retry با Exponential Backoff + Jitter و `AddStandardHedgingHandler`:** فاصلهٔ تلاش‌ها تصاعدی و همراه تصادفی‌سازی (**Jitter**) زیاد می‌شود تا هزار کلاینت روی یک ثانیه حمله نکنند (**Thundering Herd**)! برای درخواست‌های خواندنیِ `GET` نیز با **`AddStandardHedgingHandler`** هنگام کندی پاسخ اول، درخواست کمکی می‌فرستد تا `p99` پایین بماند!
+4. **Circuit Breaker (`options.CircuitBreaker`):** در وضعیت **`Closed`** ترافیک عبور می‌کند؛ پس از عبور از حداقل نمونهٔ آماری (**`MinimumThroughput`**، مثلاً ۱۰۰ درخواست) و بالا رفتن نرخ خطا، مدار **`Open`** شده فوری خطا برمی‌گرداند و بعد در **`Half-Open`** یک آزمایش می‌فرستد تا پس از سلامت دوباره **`Closed`** شود.
 5. **Attempt Timeout:** مهلت هر تک‌تلاش (مثلاً ۳ ثانیه).""",
             """
 // نمایش محاسبهٔ تاخیر Retry با Exponential Backoff + Jitter و بودجهٔ کل زمان:
@@ -849,7 +839,7 @@ public sealed class PostgresFixture : IAsyncLifetime
 // خروجی ساختار: تست‌ها با PostgreSQL واقعی و قیدهای SQL واقعی بدون کثیف کردن محیط محلی اجرا می‌شوند
 ```
 
-- **ماتریس ۵تایی تست برای هر Endpoint مهم:** ۱) مسیر موفق (`200/201`)، ۲) خطای ورودی و چک `application/problem+json` (`400/422`)، ۳) نبود توکن (`401`)، ۴) حملهٔ BOLA بین دو کاربر/سازمان و نقش نادرست (`404/403`)، و ۵) تضاد یکتایی یا `If-Match` منقضی (`409/412`).""",
+- **ماتریس ۵تایی تست و جداسازی موازی:** ۱) مسیر موفق (`200/201`)، ۲) خطای ورودی، **`System.Text.Json`** و `application/problem+json` (`400/422`)، ۳) نبود توکن (`401`)، ۴) حملهٔ BOLA بین کاربران (`404/403`)، و ۵) تضاد یکتایی یا `If-Match` (`409/412`). برای اجرای موازی بی‌خطر، هر تست داده‌اش را با **`TenantId`** / `Guid` یکتا بسازد یا بین تست‌ها با `Respawn` پاک کند.""",
             """
 // چک‌های کلیدی که تنها روی دیتابیس واقعی (Testcontainers/SQL) معتبرند:
 string[] realDbBehaviors =
@@ -1062,6 +1052,48 @@ app.MapHealthChecks("/health/ready", new HealthCheckOptions { Predicate = r => r
 
 ```output
 // خروجی ساختار: تفکیک تگ‌های live و ready جلوی ری‌استارت زنجیره‌ای پادها را در قطعی DB می‌گیرد
+```
+
+### بسته‌بندی تولیدی با `Dockerfile` چندمرحله‌ای، `compose.yaml` و خط لولهٔ CI
+
+در استقرار واقعی `.NET 10`، ساخت ایمیج سبک با **Multi-stage Build** (مرحلهٔ `sdk` برای Build و تصویر کوچک `aspnet:10.0-chiseled` همراه `USER app` بدون کامپایلر و روت) و هماهنگی با PostgreSQL سالم در `compose.yaml` کنار تست خودکار **GitHub Actions CI** انجام می‌شود:
+
+```dockerfile
+FROM mcr.microsoft.com/dotnet/sdk:10.0 AS build
+WORKDIR /src
+COPY ShopCore.Api/*.csproj ./ShopCore.Api/
+RUN dotnet restore ShopCore.Api/ShopCore.Api.csproj
+COPY . .
+RUN dotnet publish ShopCore.Api/ShopCore.Api.csproj -c Release -o /app/publish
+
+FROM mcr.microsoft.com/dotnet/aspnet:10.0-chiseled AS runtime
+WORKDIR /app
+USER app
+COPY --from=build /app/publish .
+ENTRYPOINT ["dotnet", "ShopCore.Api.dll"]
+```
+
+```yaml
+# compose.yaml (کوتاه‌شده برای توسعه/پیش‌تولید) + CI (ci.yml)
+services:
+  postgres:
+    image: postgres:17-alpine
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres"]
+      interval: 5s
+      retries: 5
+  api:
+    build: .
+    depends_on:
+      postgres:
+        condition: service_healthy
+```
+
+```yaml
+# GitHub Actions: Restore -> Build (هشدارها خطا) -> Test
+- run: dotnet restore
+- run: dotnet build --no-restore -warnaserror
+- run: dotnet test --no-build
 ```""",
             """
 using Microsoft.AspNetCore.Builder;
@@ -1093,7 +1125,7 @@ ForwardedHeaders configured cleanly: Limit=1, Flags=XForwardedFor, XForwardedPro
 در ASP.NET Core، ابزار استاندارد صنعتی **OpenTelemetry** (بدون قفل شدن به یک شرکت خاص) به‌صورت بومی روی **`ActivitySource`** و **`Meter`** دات‌نت نشسته و سه داده می‌سازد:
 
 1. **Traces (ردگیری توزیع‌شده و Head vs Tail Sampling):** مسیر یک درخواست را از API تیکتینگ به SQL و سرویس بیرونی (`HttpClient`) با سربرگ **`traceparent` (W3C)** دنبال می‌کند: در **Head Sampling** همان لحظهٔ شروع درخواست به‌شکل تصادفی مثلاً ۱۰٪ ردیابی انتخاب می‌شود، ولی با **Tail Sampling** (در OpenTelemetry Collector پس از پایان کل مسیر) می‌توانی **۱۰۰٪ خطاها و کندترین درخواست‌ها** را نگه داری و تنها درصد کمی از درخواست‌های سالم را ذخیره کنی!
-2. **Structured Logs (`ILogger` Message Templates + `[LoggerMessage]`):** همیشه به جای `$"Ticket {id}"` از الگوی **`logger.LogInformation("Ticket {TicketId} created", id)`** یا سورس‌جنراتور پرسرعت زیر استفاده کن تا فیلدها بدون Alloc اضافی درون **Elasticsearch / Loki** (موتورهای ذخیره و جست‌وجوی لاگ) و همراه با `TraceId`/`SpanId` ثبت شوند (هرگز توکن یا **PII — اطلاعات شخصی قابل شناسایی مثل ایمیل، موبایل و کدملی** لاگ نکن):
+2. **Structured Logs (`ILogger` Message Templates + `[LoggerMessage]`):** همیشه به جای `$"Ticket {id}"` از الگوی **`logger.LogInformation("Ticket {TicketId} created", id)`** یا سورس‌جنراتور پرسرعت زیر استفاده کن تا فیلدها بدون Alloc اضافی درون **Elasticsearch / Loki** و همراه با `TraceId`/`SpanId` ثبت شوند (هرگز **PII** یا فیلدهای محرمانه مثل **`req.Password`** و **`authHeader`** را لاگ نکن):
 
 ```csharp
 [LoggerMessage(Level = LogLevel.Information, Message = "Ticket {TicketId} created")]
@@ -1264,13 +1296,20 @@ API عمومی موبایل و وب + کش CDN/ETag => REST (HTTP/JSON) (کش ا
 | معیار تصمیم‌گیری | **REST (HTTP + JSON)** | **gRPC (HTTP/2 + Protobuf)** | **GraphQL (تک Endpoint)** |
 | --- | --- | --- | --- |
 | خوانایی و سادگی دیباگ | عالی (متن JSON، curl، مرورگر) | باینری و ناخوانا بدون ابزار `.proto`؛ نیازمند gRPC-Web در مرورگر | متنی (JSON)، ولی معمولاً تک-آدرسه با متد `POST` |
-| کش استاندارد HTTP/CDN | **عالی!** (`ETag`, `304`, `Cache-Control`, URI یکتا) | ضعیف در کش CDN مرورگری | **سخت!** چون اغلب درخواست‌ها `POST /graphql` هستند |
+| کش استاندارد HTTP/CDN | **عالی!** (`ETag`, `304`, `Cache-Control`, URI یکتا) | ضعیف در کش CDN مرورگری | **سخت!** چون اغلب درخواست‌ها `POST /graphql` هستند (مگر با **`Persisted Queries`** روی `GET`) |
 | سرعت و حجم در میکروسرویس | خوب | **فوق‌العاده سریع و سبک** (Binary Protobuf + Multiplexing روی HTTP/2 و Streaming دوطرفه) | خوب، ولی در سرور خطر حملهٔ کوئری‌های عمیق و **`N+1`** دارد (نیازمند `DataLoader` و محدودیت Depth!) |
 | Over/Under-Fetching | ممکن است فیلد اضافی بفرستد یا دو Request بخواهد | قرارداد دقیق پیام با `.proto` | **بهترین برای UIهای گراف‌مانند:** کلاینت دقیقاً فیلدهای دلخواهش را می‌خواهد |
 
 ### بهترین ترکیب در دنیای واقعی + مرز **API Gateway** با سرویس‌ها
 
-در اکثر معماری‌های واقعی بک‌اند `.NET` ترکیب هوشمند **REST در لبه (API Gateway برای احراز هویت/TLS/RateLimit عمومی و کلاینت موبایل و وب)** + **gRPC در ارتباطات داخلی پرفشار بین میکروسرویس‌ها** بهترین کارایی را می‌دهد — با این قید که مجوزهای ظریف مالکیت رکورد (**BOLA/BFLA**) همیشه درون خودِ هر سرویس بماند!""",
+در اکثر معماری‌های واقعی بک‌اند `.NET` ترکیب هوشمند **REST در لبه (API Gateway برای احراز هویت/TLS/RateLimit عمومی و کلاینت موبایل و وب)** + **gRPC در ارتباطات داخلی پرفشار بین میکروسرویس‌ها** بهترین کارایی را می‌دهد — با این قید که مجوزهای ظریف مالکیت رکورد (**BOLA/BFLA**) همیشه درون خودِ هر سرویس بماند!
+
+### نقشهٔ ۳۰ دقیقه‌ای طراحی سیستم در مصاحبه (System Design Playbook)
+
+- **۰ تا ۴ دقیقه (مرزبندی و مقیاس):** پرسیدن تعداد کاربر هم‌زمان (RPS)، نسبت خواندن به نوشتن، نیاز ثبات قوی (پرداخت) در برابر نهایی (`Eventual Consistency`) و SLO تاخیر.
+- **۵ تا ۱۲ دقیقه (قرارداد و مدل داده):** تعریف Endpointهای REST سطح ۲، جداول اصلی PostgreSQL، کلیدها (`Guid.CreateVersion7()`) و ایندکس ترکیبی برای `Keyset Pagination`.
+- **۱۳ تا ۲۴ دقیقه (گلوگاه و مقیاس‌پذیری):** افزودن `HybridCache` (L1+L2 ضد Stampede)، **`Transactional Outbox`** برای تماس‌های نامطمئن بیرونی و `RateLimiter`.
+- **۲۵ تا ۳۰ دقیقه (تاب‌آوری و مشاهده‌پذیری):** بررسی Timeout بودجه‌ای (`Polly v8`)، تفکیک `/health/live` و `/health/ready` و ردگیری با `OpenTelemetry`.""",
             """
 // نمونه شاخص‌های کنترلی برای امن‌سازی GraphQL در برابر کوئری تودرتوی مخرب vs کش‌پذیری REST:
 int maxGraphQlDepth = 5;
@@ -1300,7 +1339,7 @@ GraphQL requires MaxDepth=5 & DataLoader; REST natively supports HTTP Cache=True
 
 1. **`AddRequestTimeouts(...)` و `UseRequestTimeouts()`:** فراخوانی خالی `AddRequestTimeouts()` مقدار `DefaultPolicy` را `null` می‌گذارد (هنگام اتصال Debugger در حالت Debug اعمال Timeout برای راحتی دیباگ موقتاً متوقف می‌شود) و **ماهیتاً مشارکتی (Cooperative) از طریق `HttpContext.RequestAborted` است**؛ پس متدهای EF Core و HttpClient حتماً باید `CancellationToken` را چک کنند!
 2. **`AddResponseCompression` و `Providers`:** به‌صورت پیش‌فرض هر دو `Brotli` و `Gzip` ثبت می‌شوند (`EnableForHttps = false`)؛ اما به محض اینکه خودت `o.Providers.Add<BrotliCompressionProvider>()` بنویسی لیست پیش‌فرض کنار می‌رود، پس حتماً **`GzipCompressionProvider`** را هم در ادامه اضافه کن!
-3. **Graceful Shutdown + `preStop` در Kubernetes (`K8s`):** هنگام حذف پاد، K8s **به‌صورت ناهم‌زمان** هم `SIGTERM` می‌فرستد و هم **`EndpointSlice`/`kube-proxy`** (فهرست و مسیریاب شبکهٔ داخلی کلاستر برای هدایت ترافیک به پادهای سالم) را آپدیت می‌کند؛ بنابراین **خواب ۵–۱۰ ثانیه‌ای در هوک `preStop`** (فرمان پیش از توقف کانتینر) فرصت می‌دهد تا Load Balancer ترافیک جدید به پاد در حال مرگ نفرستد (`502` نشود!)، و **`terminationGracePeriodSeconds` (سقف کل مهلت انتظار قبل از کشتن اجباری کانتینر با `SIGKILL`) باید بزرگ‌تر از `preStop + ShutdownTimeout` باشد:**
+3. **Graceful Shutdown + `stoppingToken` + `preStop` در Kubernetes (`K8s`):** هنگام حذف پاد، K8s **به‌صورت ناهم‌زمان** هم `SIGTERM` می‌فرستد (تا متدهای `BackgroundService` از طریق **`stoppingToken`** و درخواست‌های جاری با آرامش تمام شوند) و هم **`EndpointSlice`/`kube-proxy`** را آپدیت می‌کند؛ بنابراین **خواب ۵–۱۰ ثانیه‌ای در هوک `preStop`** فرصت می‌دهد Load Balancer ترافیک جدید نفرستد (`502` نشود!)، و `terminationGracePeriodSeconds` باید بزرگ‌تر از `preStop + ShutdownTimeout` باشد:
 
 ```csharp
 builder.Services.AddResponseCompression(o => {
@@ -1328,7 +1367,11 @@ builder.Services.Configure<HostOptions>(o => o.ShutdownTimeout = TimeSpan.FromSe
 7. **حفاظت اسرار و Start خطاشناس:** نبود رمز در Git و اعمال `.ValidateDataAnnotations().ValidateOnStart()`؛ بستن `/openapi` و `/scalar` در Production.
 8. **کش و کلاینت خروجی تاب‌آور:** `OutputCache` با Tag و `HybridCache` ضد Stampede + `IHttpClientFactory` و Polly v8 (`DisableForUnsafeHttpMethods`).
 9. **تست یکپارچگی واقعی:** پوشش ماتریس `201/400/401/404/409/412` با `WebApplicationFactory<Program>` و **Testcontainers PostgreSQL**.
-10. **استقرار ابری و مشاهده‌پذیری:** `UseForwardedHeaders` با `KnownProxies`، جداسازی `/health/live` از `/health/ready` با `.AllowAnonymous().DisableRateLimiting()`، `Graceful Shutdown` + `preStop` و **OpenTelemetry** (لاگ بدون PII و متریک‌های Low Cardinality)!""",
+10. **استقرار ابری و مشاهده‌پذیری:** `UseForwardedHeaders` با `KnownProxies`، جداسازی `/health/live` از `/health/ready` با `.AllowAnonymous().DisableRateLimiting()`، `Graceful Shutdown` + `preStop` و **OpenTelemetry** (لاگ بدون PII و متریک‌های Low Cardinality)!
+
+### چارچوب پاسخ‌دهی مصاحبهٔ رفتاری با روش **STAR**
+
+در سوالات رفتاری («سخت‌ترین باگ تولیدی یا تعارض فنی که حل کردی چه بود؟») از چهار گام **STAR** با دادهٔ عددی واقعی بگو: **Situation** (کندی گزارش سفارش‌ها هنگام اوج فروش)، **Task** (کاهش تاخیر زیر ۲۰۰ms بدون قطعی سرویس)، **Action** (یافتن کوئری `N+1` با پروفایل و تبدیل به Projection + ایندکس پوششی)، **Result** (کاهش تاخیر `p95` از ۲.۴ ثانیه به ۹۰ میلی‌ثانیه).""",
             """
 using Microsoft.AspNetCore.Builder;
 using Microsoft.Extensions.DependencyInjection;

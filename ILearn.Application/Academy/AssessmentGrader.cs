@@ -4,7 +4,7 @@ namespace ILearn.Application.Academy;
 
 public static class AssessmentGrader
 {
-    public static StudyAttempt Grade(StudyTopic topic, StudyTopicProgress state, StudyQuestion[] questions, DateOnly date)
+    public static StudyAttempt Grade(StudyTopic topic, StudyTopicProgress state, StudyQuestion[] questions, DateOnly date, int? passThreshold = null)
     {
         if (questions.Length == 0)
             throw new InvalidOperationException("برای این مرحله سؤال تازهٔ تأییدشده موجود نیست.");
@@ -14,7 +14,7 @@ public static class AssessmentGrader
         var wrong = questions.Where((question, index) => !Matches(question, state.Draft[index], topic.Path)).ToArray();
         var score = (questions.Length - wrong.Length) * 100 / questions.Length;
         var weak = wrong.Select(question => question.Skill).Distinct().ToArray();
-        return new StudyAttempt(state.Stage, date, [.. state.Draft], score, weak);
+        return new StudyAttempt(state.Stage, date, [.. state.Draft], score, weak, PassThreshold: passThreshold);
     }
 
     public static StudyRubricItem[] BuildRubric(StudyTopic topic, StudyQuestion[] questions) =>

@@ -4,7 +4,18 @@ public class StudyTimeTests
 {
     static readonly DateOnly Today = new(2026, 11, 20);
     static readonly StudyTime Engine = new();
-    static readonly StudyPlanner Planner = new([new StudyTopic("CSJ01", Lesson.CSharpCoreSubject, "حافظه", "هدف", [], _ => [], new() { Id = "CSJ01", CourseId = Lesson.CSharpCoreSubject, Title = "حافظه", Sessions = [new() { Text = "متن آزمایشی", Practice = new("تمرین", "معیار") }], Activities = [] }, 0)]);
+    static readonly StudyPlanner Planner = new([
+        new StudyTopic("CSJ01", Lesson.CSharpCoreSubject, "حافظه", "هدف", [], _ => [new("s1", "p1", "0", "f1", ["a", "b"])], new()
+        {
+            Id = "CSJ01",
+            CourseId = Lesson.CSharpCoreSubject,
+            Title = "حافظه",
+            Sessions = Enumerable.Range(0, 6)
+                .Select(i => new LessonSession { ResumeIndex = i, Title = $"بخش {i + 1}", Text = new string('آ', 3200), EstimatedMinutes = 10, Practice = new("تمرین", "معیار") })
+                .ToArray(),
+            Activities = []
+        }, 1)
+    ]);
 
     [Fact]
     public void NewLearnerAndFastCompletionAloneDoNotProduceIncrease()

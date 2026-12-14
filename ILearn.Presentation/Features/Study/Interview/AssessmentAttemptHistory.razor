@@ -1,0 +1,60 @@
+@if (Attempts.Count > 0)
+{
+    var chronological = Attempts
+        .OrderBy(a => a.CreatedAt)
+        .ThenBy(a => a.Id)
+        .ToArray();
+    var deltas = new Dictionary<Guid, int>();
+    for (var i = 1; i < chronological.Length; i++)
+        deltas[chronological[i].Id] = chronological[i].Score - chronological[i - 1].Score;
+
+    var ordered = chronological.Reverse().Take(MaxItems).ToArray();
+    <details class="chapter-simulator-details">
+        <summary>تاریخچهٔ ثبت‌شدهٔ تلاش‌های ارزیابی (@PersianDates.ToPersianDigits(Attempts.Count) مورد)</summary>
+        <ul>
+            @foreach (var attempt in ordered)
+            {
+                var studyDate = attempt.StudyDate ?? DateOnly.FromDateTime(attempt.CreatedAt.ToLocalTime().DateTime);
+                var clockText = PersianDates.ToPersianDigits(attempt.CreatedAt.ToLocalTime().ToString("HH:mm"));
+                var hasDelta = deltas.TryGetValue(attempt.Id, out var delta) && delta != 0;
+                <li>
+                    <bdi>@DateLabel(studyDate) · @clockText</bdi> ·
+                    <strong>@AttemptModeLabel(attempt.AttemptMode)</strong> ·
+                    @EvalModeLabel(attempt.EvaluationMode) ·
+                    @PersianDates.ToPersianDigits(attempt.Score) / @PersianDates.ToPersianDigits(attempt.PassThreshold)
+                    @if (hasDelta)
+                    {
+                        <span class="badge @(delta > 0 ? "is-done" : "is-weak")">
+                            (<bdi dir="ltr">@(delta > 0 ? "+" : "")@PersianDates.ToPersianDigits(delta)</bdi>)
+                        </span>
+                    }
+                    · @(attempt.Passed ? "قبول ✓" : "ردشده")
+                    @if (attempt.MissedCriteria.Length > 0)
+                    {
+                        <span class="muted"> — معیارهای نیازمند مرور: <LearningText Text="@string.Join("، ", attempt.MissedCriteria)" Inline="true" RichMarkdown="true" /></span>
+                    }
+                </li>
+            }
+        </ul>
+    </details>
+}
+
+@code {
+    [Parameter] public IReadOnlyList<UserAssessmentAttempt> Attempts { get; set; } = [];
+    [Parameter] public int MaxItems { get; set; } = 10;
+
+    static string AttemptModeLabel(AssessmentAttemptMode mode) => mode switch
+    {
+        AssessmentAttemptMode.Official => "مصاحبهٔ رسمی فصل",
+        AssessmentAttemptMode.Review => "مرور زمان‌بندی‌شده",
+        AssessmentAttemptMode.TestOut => "عبور سریع (Test-Out)",
+        AssessmentAttemptMode.BlindMock => "مصاحبهٔ آزمایشی کور",
+        AssessmentAttemptMode.Practice => "تمرین تکمیلی (اختیاری)",
+        _ => "ارزیابی"
+    };
+
+    static string EvalModeLabel(string mode) =>
+        string.Equals(mode, "ai", StringComparison.OrdinalIgnoreCase)
+            ? "ارزیابی AI"
+            : "Rubric آفلاین";
+}

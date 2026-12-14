@@ -51,7 +51,9 @@ Signed JWT segments=3, SigLen=43
         session(
             "احراز هویت (`401`) در برابر دسترسی (`403`) و کالبد واقعی JWT",
             "تشخیص فرق امضای دیجیتال با رمزنگاری، خواندن ۳ بخش JWT و ممنوعیت گذاشتن اسرار درون Claimها",
-            """### تفاوت AuthN و AuthZ به زبان دقیق HTTP
+            """> **به زبان ساده:** احراز هویت یعنی «کارت شناسایی‌ات را نشان بده» (`401`)، اما مجوز یعنی «با اینکه می‌شناسمت، کلید این اتاق را نداری» (`403`). توکن JWT فقط یک کارت امضاشده با مهر دیجیتال است و محتوای روی آن پنهان نیست!
+
+### تفاوت AuthN و AuthZ به زبان دقیق HTTP
 
 - **احراز هویت (Authentication — کد `401 Unauthorized`):** «تو کی هستی؟» کلاینت هیچ توکنی نفرستاده یا توکن جعلی/منقضی است (در ASP.NET Core این کار در `UseAuthentication()` انجام و نتیجه در `HttpContext.User` نوشته می‌شود).
 - **مجوز دسترسی (Authorization — کد `403 Forbidden`):** «می‌شناسمت که علی هستی، اما نقشِ تو اجازهٔ حذف تیکت ندارد!»
@@ -71,7 +73,16 @@ Signed JWT segments=3, SigLen=43
 | الگوریتم | کلید ساخت و اعتبارسنجی | کاربرد درست در معماری |
 | --- | --- | --- |
 | **`HS256` (Symmetric)** | یک **کلید مخفی مشترک** هم برای ساخت و هم برای بررسی | ساده برای یک سرویس واحد؛ خطرناک بین چند میکروسرویس چون هر سرویسی که کلید را دارد می‌تواند خودش توکن جعل کند! |
-| **`RS256/ES256` (Asymmetric)** | ساخت توکن با **Private Key** (فقط در Auth Server) و بررسی با **Public Key / `/.well-known/jwks.json`** در سرویس‌های دیگر | استاندارد میکروسرویس‌ها و OIDC (OpenID Connect؛ احراز هویت روی OAuth 2.0 که در فصل ۱۵ می‌بینی)؛ هنگام **Key Rotation** کلید عمومی جدید با `kid` تازه در **JWKS (`JSON Web Key Set`: سند عمومی کلیدهای تایید امضا)** منتشر می‌شود تا بدون قطعی نشست جایگزین شود |""",
+| **`RS256/ES256` (Asymmetric)** | ساخت توکن با **Private Key** (فقط در Auth Server) و بررسی با **Public Key / `/.well-known/jwks.json`** در سرویس‌های دیگر | استاندارد میکروسرویس‌ها و OIDC (OpenID Connect؛ احراز هویت روی OAuth 2.0 که در فصل ۱۵ می‌بینی)؛ هنگام **Key Rotation** کلید عمومی جدید با `kid` تازه در **JWKS (`JSON Web Key Set`: سند عمومی کلیدهای تایید امضا)** منتشر می‌شود تا بدون قطعی نشست جایگزین شود |
+
+- **نگهداری امن رمز عبور کاربران پیش از صدور JWT:** پیش از صدور توکن هنگام ثبت‌نام و ورود، هرگز رمز عبور کاربر را نه خام نگه دار و نه با هش سریع `SHA-256`؛ همیشه از **`PasswordHasher<TUser>`** در ASP.NET Core Identity یا توابع کُندِ دارای نمک مانند **`Argon2id`** / **`BCrypt`** استفاده کن تا حملهٔ کشف رمز آفلاین با GPU خنثی شود.
+
+### انتخاب سریع بین Cookie Auth و JWT Bearer
+
+| سازوکار احراز هویت | بهترین جایگاه استفاده | خطر اصلی و محافظت لازم |
+| --- | --- | --- |
+| **Cookie (`HttpOnly; SameSite`)** | مرورگر وب هم‌دامنه یا الگوی BFF (سایت اصلی) | در برابر XSS امن‌تر است (`HttpOnly`)؛ نیاز به حفاظت **CSRF** (`SameSite` / Antiforgery) دارد |
+| **JWT Bearer (`Authorization: Bearer`)** | اپلیکیشن موبایل، شریک تجاری و میکروسرویس‌های Stateless | مستعد **XSS** در `localStorage` و دشواری ابطال پیش از انقضا (کوتاه‌عمر + `jti`)؛ نیاز به CSRF ندارد |""",
             """
 // هشدار مصاحبه: تفاوت رمزنگاری (Encryption) با امضای دیجیتال (Signing):
 var claimsInToken = new Dictionary<string, string>
@@ -99,7 +110,7 @@ Safe claims count=3, ContainsSecret=False
             "پیکربندی سخت‌گیرانهٔ JwtBearerOptions در .NET و پیشگیری از پذیرش توکن منقضی یا جعلی",
             """### پیش‌فرض خطرناک در `JwtBearer`: داستان ۵ دقیقهٔ `ClockSkew`!
 
-در ASP.NET Core، پارامتر `TokenValidationParameters.ClockSkew` به صورت پیش‌فرض برابر **`TimeSpan.FromMinutes(5)`** است (برای جبران اختلاف ساعت سرورها).
+در پیکربندی **`JwtBearerOptions`** در ASP.NET Core، پارامتر `TokenValidationParameters.ClockSkew` به صورت پیش‌فرض برابر **`TimeSpan.FromMinutes(5)`** است (برای جبران اختلاف ساعت سرورها).
 
 **باگ واقعی مصاحبه:** برنامه‌نویسی Access Token با عمر کوتاهِ **۲ دقیقه** می‌سازد و فکر می‌کند بعد از ۲ دقیقه کاربر بیرون می‌افتد، اما تا **۷ دقیقه (`2 + 5`)** توکن همچنان معتبر می‌ماند! همیشه `ClockSkew = TimeSpan.FromSeconds(15)` (یا **`TimeSpan.Zero`** اگر سرورها با **NTP (`Network Time Protocol`: پروتکل همگام‌سازی ساعت سرورها)** هم‌ساعتند تا دقیق‌ترین برش انقضا حاصل شود) بگذار.
 
@@ -357,7 +368,7 @@ Victim next rotate with rt2 ok=False (Forced re-login)
 
 ### جریان‌های استاندارد در مصاحبه
 
-1. **Authorization Code + PKCE (`Proof Key for Code Exchange`: اثبات مالکیت کد میانی در گردش اوآث — استاندارد امروزی برای SPA و موبایل):** جریان منسوخ **Implicit Flow** توکن را در آدرس مرورگر لو می‌داد؛ با **PKCE** حتی با سرقت `code` بدون `code_verifier` توکن صادر نمی‌شود.
+1. **Authorization Code + PKCE (`Proof Key for Code Exchange`: اثبات مالکیت کد میانی در گردش اوآث — استاندارد امروزی برای SPA و موبایل):** جریان منسوخ **Implicit Flow** توکن را در آدرس مرورگر لو می‌داد؛ با **PKCE** حتی با سرقت `code` بدون `code_verifier` توکن صادر نمی‌شود و سرور هویت باید نشانی بازگشت (**`redirect_uri`**) را دقیق و بدون کاراکتر آزاد تایید کند تا کد به سایت مهاجم هدایت نگردد.
 2. **Client Credentials Flow (ارتباط ماشین-به-ماشین M2M):** وقتی سرویس A (بدون کاربر انسانی) از سرویس B داده می‌خواهد، مستقیم با درخواست فرم زیر توکن سرویسی می‌گیرد:
 
 ```http
@@ -406,7 +417,9 @@ PKCE S256 challenge length=43 (Verifier stays client-side until token exchange)
 
 ### Refresh Token Rotation، Reuse Detection و Grace Period
 
-هر بار کلاینت با `rt-1` درخواست Refresh می‌دهد، سرور `rt-1` را باطل و Access Token تازه + **`rt-2` جدید** را در همان خانوادهٔ نشست (`FamilyId`) برمی‌گرداند. اگر مهاجم با `rt-1` مصرف‌شده برگردد، **Reuse Detection کل خانواده (`FamilyId`) را می‌سوزاند**. (نکتهٔ عملی: برای تب‌های هم‌زمان مرورگر، کلاینت با یک قفل صف تنها یک Refresh می‌زند و سرور می‌تواند یک **Grace Period** خیلی کوتاه مثلاً ۵ ثانیه‌ای در حافظه بگذارد).""",
+هر بار کلاینت با `rt-1` درخواست Refresh می‌دهد، سرور `rt-1` را باطل و Access Token تازه + **`rt-2` جدید** را در همان خانوادهٔ نشست (`FamilyId`) برمی‌گرداند. اگر مهاجم با `rt-1` مصرف‌شده برگردد، **Reuse Detection کل خانواده (`FamilyId`) را می‌سوزاند**.
+
+**مدیریت تب‌های هم‌زمان:** برای جلوگیری از مسابقه بین دو تب هم‌زمان، فرانت‌اند با **`BroadcastChannel`** یا قفل تک‌درخواستی تنها یک Refresh می‌فرستد و سرور می‌تواند یک **Grace Period** خیلی کوتاه مثلاً ۵ ثانیه‌ای در حافظه بگذارد.""",
             """
 using Microsoft.AspNetCore.Http;
 
@@ -510,7 +523,7 @@ localStorage.setItem("refresh_token", staticLongLivedRt);
             [
                 "تفاوت دقیق `OAuth 2.0` و `OIDC` چیست و برای دسترسی سرویس پرداخت به سرویس تیکتینگ (بدون کاربر) کدام Flow مناسب است؟",
             ],
-            "قرار دادن Refresh Token در `localStorage` یعنی با کوچک‌ترین آسیب‌پذیری **XSS**، اسکریپت مهاجم می‌تواند توکن ۳۰ روزه را بدزدد و از راه دور ماه‌ها جای کاربر لاگین بماند! دو اصلاح کلیدی لازم است: ۱) نگهداری Refresh Token درون یک کوکی با **`HttpOnly; Secure; SameSite=Strict`** (تا جاوااسکریپت اصلاً به آن دسترسی نداشته باشد) و محدود کردن Path به `/api/auth/refresh` و نگه داشتن Access Token با عمر کوتاه (۵–۱۵ دقیقه) در حافظه (یا الگوی کامل **BFF**)؛ همچنین در دیتابیس تنها **هش Refresh Token** ذخیره شود. ۲) پیاده‌سازی **Refresh Token Rotation + Reuse Detection**: هر بار Refresh Token (`rt-1`) مصرف شد، باطل شده و توکن تازه (`rt-2`) درون یک `FamilyId` مشترک صادر می‌شود. به محض اینکه مهاجم یا قربانی با یک توکن ازپیش‌مصرف‌شده (`rt-1`) درخواست دهد، سرور **Reuse Detection** را تشخیص داده، **تمام خانواده (`FamilyId`) را Revoke می‌کند** و با `401` وادار به ورود مجدد می‌شوند. دربارهٔ OAuth/OIDC: OAuth 2.0 مجوزدهی (Authorization) و OIDC احراز هویت (Authentication + ID Token) است؛ ارتباط مستقیم سرور-به-سرور بدون کاربر از **Client Credentials Flow** استفاده می‌کند.",
+            "قرار دادن Refresh Token در `localStorage` یعنی با کوچک‌ترین آسیب‌پذیری **XSS**، اسکریپت مهاجم می‌تواند توکن ۳۰ روزه را بدزدد و از راه دور ماه‌ها جای کاربر لاگین بماند! دو اصلاح کلیدی لازم است: ۱) نگهداری Refresh Token درون یک کوکی با **`HttpOnly; Secure; SameSite=Strict`** (و ترجیحاً پیشوند امن **`__Host-`** بدون Domain و با `Path=/api/auth/refresh` همراه با یک هدر سفارشی یا توکن **Anti-Forgery** برای مسدودکردن `CSRF` در `POST /auth/refresh`) و نگه داشتن Access Token با عمر کوتاه (۵–۱۵ دقیقه) در حافظه (یا الگوی کامل **BFF**)؛ همچنین در دیتابیس تنها **هش Refresh Token** ذخیره شود. ۲) پیاده‌سازی **Refresh Token Rotation + Reuse Detection**: هر بار Refresh Token (`rt-1`) مصرف شد، باطل شده و توکن تازه (`rt-2`) درون یک `FamilyId` مشترک صادر می‌شود. به محض اینکه مهاجم یا قربانی با یک توکن ازپیش‌مصرف‌شده (`rt-1`) درخواست دهد، سرور **Reuse Detection** را تشخیص داده، **تمام خانواده (`FamilyId`) را Revoke می‌کند** و با `401` وادار به ورود مجدد می‌شوند. دربارهٔ OAuth/OIDC: OAuth 2.0 مجوزدهی (Authorization) و OIDC احراز هویت (Authentication + ID Token) است؛ ارتباط مستقیم سرور-به-سرور بدون کاربر از **Client Credentials Flow** استفاده می‌کند.",
             [
                 rubric_item("تشخیص آسیب‌پذیری XSS در `localStorage` و انتقال به کوکی `HttpOnly; Secure; SameSite=Strict` (یا BFF) + هش کردن در DB", 35, "ادعای اینکه localStorage به‌اندازه کوکی HttpOnly در برابر XSS امن است"),
                 rubric_item("تشریح دقیق Refresh Token Rotation + Reuse Detection و ابطال کامل `FamilyId`", 40, "فقط عوض کردن توکن بدون ثبت خانواده یا باطل نکردن کل خانواده در تکرار"),
@@ -684,7 +697,7 @@ Console.WriteLine(fetched is null ? "404 Not Found (Blocked BOLA + prevented ID 
 
 1. **`Guid` یا `UUIDv7` تصادفی** به‌جای `1, 2, 3` ترتیبی روی منابع بیرونی (اما یادت باشد **UUID هرگز جای Authorization را نمی‌گیرد** — صرفاً پیش‌بینی آسان را سخت می‌کند!).
 2. **`HasQueryFilter(...)` در `OnModelCreating` + نام‌گذاری فیلتر در EF Core 10:** برای منزوی کردن خودکار داده‌های هر شرکت می‌نویسیم; **تلهٔ مرگبار Closure:** هرگز پیش از لامبدا ننویس `var tid = _tenantProvider.CurrentTenantId`! چون `OnModelCreating` فقط **یک بار** در کش مدل اجرا می‌شود و اولین Tenant برای همیشه قفل می‌گردد! همیشه مستقیماً ویژگی روی `this` (`_tenantProvider.CurrentTenantId`) را درون لامبدا بگذار.
-3. **EF Core 10 Named Query Filters و PostgreSQL RLS (`Row-Level Security` — امنیت سطح سطر):** در `.NET 10 / EF Core 10` می‌توانی به هر فیلتر نام بدهی: `.HasQueryFilter("TenantFilter", ...)` کنار `.HasQueryFilter("SoftDelete", ...)` تا `.IgnoreQueryFilters(["SoftDelete"])` فقط فیلتر حذف منطقی را بردارد و قفل سازمان (`TenantFilter`) هرگز باز نشود! کنار آن **PostgreSQL RLS** (`CREATE POLICY`) و ضد **SSRF** IPv4/IPv6 نیز لایهٔ نهایی‌اند.
+3. **EF Core 10 Named Query Filters و آپدیت دسته‌ای (`ExecuteUpdateAsync`):** در `.NET 10 / EF Core 10` می‌توانی به هر فیلتر نام بدهی تا `.IgnoreQueryFilters(["SoftDelete"])` قفل سازمان (`TenantFilter`) را برندارد! همچنین عملیات دسته‌ای سریع مانند **`.ExecuteUpdateAsync(...)`** به‌طور خودکار `HasQueryFilter` را در SQL اعمال می‌کند؛ بنابراین هرگز بدون فیلتر Tenant و تنها با چک DTO دسترسی را رها نکن. کنار آن **PostgreSQL RLS** (`CREATE POLICY`) و ضد **SSRF** نیز لایهٔ نهایی‌اند.
 
 ```csharp
 // در DbContext برای اعمال فیلتر خودکار چندمستأجری در تمام کوئری‌های EF Core (ایمن از بستار Closure!):
@@ -1136,7 +1149,9 @@ Request #3: 429 Too Many Requests | Retry-After=60s
         session(
             "محدودسازی نرخ (`AddRateLimiter` در `.NET`)، چهار الگوریتم و کلید پارتیشن درست",
             "انتخاب میان Fixed، Sliding، Token Bucket و Concurrency و جلوگیری از مسدود کردن ده‌ها کاربر بی‌گناه پشت یک IP شرکتی (NAT)",
-            """### دفاع در برابر مصرف بی‌رویهٔ منابع (**OWASP API4**): Rate Limit + `413`
+            """> **به زبان ساده:** محدودسازی نرخ (`Rate Limiting`) مثل نوبت‌دهی در بانک است؛ اگر کسی بخواهد در یک ثانیه هزار بار درخواست بفرستد یا بستهٔ غول‌پیکر بفرستد، سرور قبل از اشغال منابع ردش می‌کند.
+
+### دفاع در برابر مصرف بی‌رویهٔ منابع (**OWASP API4**): Rate Limit + `413`
 
 بدون **Rate Limiting (محدودسازی نرخ درخواست)** و سقف اندازهٔ درخواست، مهاجم با چند ثانیه ارسال رگبار به `/login` (حملهٔ Brute Force) یا فرستادن یک بدنهٔ JSON ۵۰۰ مگابایتی، سرور را از کار می‌اندازد!
 
@@ -1147,14 +1162,14 @@ Request #3: 429 Too Many Requests | Retry-After=60s
 | الگوریتم | نحوهٔ کارکرد به زبان ساده | بهترین جای استفاده |
 | --- | --- | --- |
 | **Fixed Window** | مثلاً ۱۰۰ درخواست در هر دقیقهٔ ساعتی (ساده ولی مرز دقیقه خطر **Burst ۲ برابری** در ثانیه ۵۹ و ثانیه ۰۱ دارد!) | مسیرهای عمومی ساده |
-| **Sliding Window** | پنجره را به چند تکه (Segment) تقسیم می‌کند تا پرش مرزی از بین برود | جلوگیری از دور زدن سقف در مرز دقیقه |
+| **Sliding Window (`SlidingWindowRateLimiter`)** | پنجره را به چند تکه (Segment) تقسیم می‌کند تا پرش مرزی از بین برود | جلوگیری از دور زدن سقف در مرز دقیقه |
 | **Token Bucket (`AddTokenBucketLimiter` / `TokenBucket`)** | سطل توکن با نرخ ثابت پر می‌شود؛ هم **جهش کوتاه‌مدت مجاز (`Burst`)** را راه می‌دهد هم نرخ میانگین را کنترل می‌کند | APIهای تجاری عمومی، Webhook، تیکتینگ |
 | **Concurrency Limiter** | اجازهٔ هم‌زمانی مثلاً فقط ۱۰ درخواست *در لحظه* روی عملیات سنگین | تولید PDF، گزارش سنگین یا عملیات پرمصرف CPU |
 
 ### دام معروف Partition Key: NAT، پیش‌فرض `503` (!)، و کش توزیع‌شده در Redis
 
-- **NAT (ترجمهٔ نشانی شبکه):** ده‌ها کارمند یک سازمان یا هزاران گوشی موبایل پشت یک IP خروجی مشترک شبکه می‌شوند؛ پس اگر روی `/api/tickets` فقط بر اساس IP محدودیت بگذاری، **یک کاربر شلوغ کل سازمان را قفل می‌کند!** کلید مسیر احرازشده باید `UserId`/`TenantId`/`ApiKey` باشد.
-- **تلهٔ مهم `.NET` — پیش‌فرض `RejectionStatusCode` برابر `503` است نه `429`!** اگر یادت برود **`options.RejectionStatusCode = StatusCodes.Status429TooManyRequests`** و رویداد `OnRejected` را برای هدر `Retry-After` تنظیم کنی، کاربر `503` بدون هدر انتظار می‌گیرد!
+- **NAT (ترجمهٔ نشانی شبکه):** ده‌ها کارمند یک سازمان یا هزاران گوشی موبایل پشت یک IP خروجی مشترک شبکه می‌شوند؛ پس اگر روی `/api/tickets` فقط بر اساس **`HttpContext.Connection.RemoteIpAddress`** محدودیت بگذاری، **یک کاربر شلوغ کل سازمان را قفل می‌کند!** کلید مسیر احرازشده باید `UserId`/`TenantId`/`ApiKey` باشد.
+- **تلهٔ مهم `.NET` — پیش‌فرض `RejectionStatusCode` برابر `503` است نه `429`!** اگر یادت برود تنظیمات **`RateLimitOptions`** را (با **`QueueLimit = 0`** برای رد فوری بدون انباشت صف در حافظه) همراه **`options.RejectionStatusCode = StatusCodes.Status429TooManyRequests`** و رویداد `OnRejected` برای هدر `Retry-After` ست کنی، کاربر `503` بدون هدر انتظار می‌گیرد یا رم زیر صف درخواست پر می‌شود!
 - **سلامت پاد در Kubernetes (`/health/live` و `/health/ready`) و کش توزیع‌شده (Redis):** هر **پاد (Pod — یک نمونهٔ مستقل سرویس روی Kubernetes)** پراب سلامت `/health/live` (نشانهٔ زنده بودن پروسس) و `/health/ready` (آمادگی دریافت ترافیک) دارد که باید `.DisableRateLimiting()` داشته باشند تا در شلوغی با `429` ری‌استارت نشوند! بعلاوه نرخ‌شمار بومی درون RAM هر پاد می‌شمارد (با ۵ پاد سقف ۵ برابر می‌شود)، پس برای سقف دقیق سراسری از Gateway یا **Redis** استفاده کن:
 
 ```csharp
@@ -1211,7 +1226,9 @@ Anonymous login POST partition     => anon-ip:198.51.100.2
 - **`Cache-Control: no-store`:** برای پاسخ‌های حاوی اطلاعات شخصی، مالی یا توکن (در فصل ۱۹ عمیق می‌بینیم).
 - **حذف سربرگ `Server: Kestrel`:** با `builder.WebHost.ConfigureKestrel(o => o.AddServerHeader = false);` نوع وب‌سرور را به رایگان تبلیغ نکن!
 
-### مدیریت اسرار (`UserSecrets`, Env Vars, Key Vault)، `API Keys` / `mTLS` و Fail-Fast
+### ترتیب اولویت پیکربندی در .NET (Configuration Precedence) و مدیریت اسرار
+
+در `.NET` تنظیمات بعدی مقدار قبلی را بازنویسی می‌کنند (از ضعیف‌ترین به قوی‌ترین): `appsettings.json` -> `appsettings.{Environment}.json` -> **`dotnet user-secrets`** (فقط Development) -> **Environment Variables** (با دو خط زیرین مثل `Jwt__SigningKey`) -> آرگومان‌های خط فرمان.
 
 - **قانون مطلق:** هرگز Connection String، رمز عبور یا کلید `API Key` را درون `appsettings.json` در Git یا داخل Query String نشانی (`?apiKey=...` که در لاگ Proxy و مرورگر می‌ماند!) نگذار! در محیط توسعه از `dotnet user-secrets`، در سرور از **Env Vars / Key Vault**، برای تایید **API Keyهای کلاینت‌ها** از نگهداری **هش SHA-256/HMAC** در DB (همراه نمایش فقط پیشوند مثل `tk_live_9f...`)، و برای ارتباط بسیار حساس B2B از گواهی دوطرفه **mTLS** استفاده کن.
 - **اعتبارسنجی هنگام Start (`ValidateOnStart` + `IValidateOptions<T>`):** متد `ValidateOnStart()` هنگام بوت هاست واقعی (`app.Run()` / `StartAsync()`) اجرا می‌شود (در دموی کنسولیِ بدون هاستِ پایین با خواندن `.Value` آن را تحریک کرده‌ایم). در کنار `ValidateDataAnnotations().ValidateOnStart()` می‌توانی قوانین بین‌فیلدی را با **`IValidateOptions<T>`** کنترل کنی!""",

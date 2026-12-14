@@ -178,7 +178,9 @@ progress::-webkit-progress-bar { background: var(--line); }
 progress::-webkit-progress-value { background: var(--accent); }
 progress::-moz-progress-bar { background: var(--accent); }
 
-.code, pre { direction: ltr; text-align: left; font-family: var(--code-font); unicode-bidi: isolate; }
+.code, pre { font-family: var(--code-font); unicode-bidi: isolate; }
+.code, pre:not([dir="auto"]) { direction: ltr; text-align: left; }
+pre[dir="auto"] { text-align: start; }
 pre {
     max-width: 100%;
     margin-block: 8px 14px;
@@ -249,7 +251,8 @@ pre code { font: inherit; }
     padding: 6px 10px;
     border-inline-start: 3px solid var(--accent);
     background: var(--inset);
-    border-radius: 0 var(--radius) var(--radius) 0;
+    border-start-end-radius: var(--radius);
+    border-end-end-radius: var(--radius);
     color: var(--muted);
     white-space: pre-line;
 }

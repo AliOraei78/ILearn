@@ -318,7 +318,7 @@
                 if (string.IsNullOrWhiteSpace(model))
                     model = models[0];
                 if (announce)
-                    ollamaNote = $"{models.Length} مدل از Ollama دریافت شد.";
+                    ollamaNote = $"{PersianDates.ToPersianDigits(models.Length)} مدل از Ollama دریافت شد.";
             }
             else
             {

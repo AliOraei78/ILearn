@@ -40,13 +40,19 @@ async function auditWidth(browser, base, width, selected, sections) {
             await page.evaluate(path => Blazor.navigateTo(path), url);
             await expect(page).toHaveURL(base + url);
             await expect(page.locator('[aria-labelledby="chapter-preview-title"] h3').first()).not.toBeEmpty();
-            await expect(page.getByText(`بخش ${portion.position} از ${portion.count}`, { exact: true })).toBeVisible();
-            await expect(practice).toBeVisible();
-            await practice.locator('details').evaluateAll(details => details.forEach(el => { el.open = true; }));
+            const toFa = value => String(value).replace(/\d/g, d => '۰۱۲۳۴۵۶۷۸۹'[d]);
+            await expect(page.getByText(`بخش ${toFa(portion.position)} از ${toFa(portion.count)}`, { exact: true })).toBeVisible();
+            if (portion.isModular) {
+                await expect(practice).toHaveCount(0);
+                await expect(page.locator('.chapter-hub-panel').first()).toBeVisible();
+            } else {
+                await expect(practice).toBeVisible();
+                await practice.locator('details').evaluateAll(details => details.forEach(el => { el.open = true; }));
+            }
             await inspect(page, portion, width);
             inspected[width] = (inspected[width] ?? 0) + 1;
         }
-        for (const unit of selected.filter(unit => ['CSJ00', 'CSJ01', 'CSJ02', 'CSJ10', 'CSJ15', 'CSJ24', 'RAJ00', 'RAJ01', 'RAJ12', 'RAJ24'].includes(unit.Id))) {
+        for (const unit of selected.filter(unit => ['CSJ00', 'CSJ01', 'CSJ02', 'CSJ10', 'CSJ15', 'CSJ18', 'CSJ24', 'RAJ00', 'RAJ01', 'RAJ12', 'RAJ24'].includes(unit.Id))) {
             const url = `/study?section=paths&unit=${unit.Id}`;
             await page.evaluate(path => Blazor.navigateTo(path), url);
             await expect(page.locator('[data-study-unit]')).toHaveAttribute('data-study-unit', unit.Id);
@@ -71,7 +77,8 @@ async function auditWidth(browser, base, width, selected, sections) {
         unit: unit.Id,
         part: part.ResumeIndex,
         position: index + 1,
-        count: unit.Sessions.length
+        count: unit.Sessions.length,
+        isModular: !!unit.JobReady?.UsesModularFlow
     })));
     assert.ok(sections.length, 'No matching teaching sections');
     const browser = await chromium.launch({ channel: 'chrome', headless: true });

@@ -2,9 +2,16 @@ namespace ILearn.Application.Academy;
 
 public static class StudyScheduleSettings
 {
-    public const int DefaultEmergencyMinutes = 2;
+    public const int DefaultEmergencyMinutes = 10;
     public const int MinEmergencyMinutes = 1;
     public const int MaxEmergencyMinutes = 120;
+    public const int MinPassThresholdPercent = 50;
+    public const int MaxPassThresholdPercent = 100;
+
+    public static int EffectivePassThreshold(StudySettings? settings) =>
+        settings is { PassThresholdPercent: >= MinPassThresholdPercent and <= MaxPassThresholdPercent }
+            ? settings.PassThresholdPercent
+            : InterviewEvaluationResult.DefaultPassScore;
 
     public static int EffectiveEmergencyMinutes(StudySettings? settings) =>
         settings is { EmergencyMinutes: >= MinEmergencyMinutes and <= MaxEmergencyMinutes }
@@ -29,7 +36,9 @@ public static class StudyScheduleSettings
 
     public static int FallbackStageMinutes(StudyStage stage) => stage switch
     {
+        StudyStage.ChapterBriefing => 7,
         StudyStage.Lesson => 4,
+        StudyStage.PracticalLab => 15,
         StudyStage.Practice or StudyStage.Recovery => 3,
         _ => 2
     };
@@ -47,6 +56,9 @@ public static class StudyScheduleSettings
         ValidateMinutes(settings.DailyMinutes);
         if (settings.EmergencyMinutes == 0) settings.EmergencyMinutes = DefaultEmergencyMinutes;
         ValidateEmergencyMinutes(settings.EmergencyMinutes);
+        if (settings.PassThresholdPercent == 0) settings.PassThresholdPercent = InterviewEvaluationResult.DefaultPassScore;
+        if (settings.PassThresholdPercent is < MinPassThresholdPercent or > MaxPassThresholdPercent)
+            throw new ArgumentException("حد نصاب قبولی باید بین ۵۰ تا ۱۰۰ درصد باشد.");
         if (settings.GrowthLimit is { } limit) ValidateMinutes(limit);
         foreach (var minutes in settings.WeekdayMinutes.Values) ValidateMinutes(minutes);
         if (settings.Goal.Length > 250 || settings.LongTermGoal.Length > 250)
@@ -65,8 +77,14 @@ public static class StudyScheduleSettings
         var validPathSet = validPaths.ToHashSet(StringComparer.Ordinal);
         var keptPaths = settings.Paths.Where(validPathSet.Contains).Distinct(StringComparer.Ordinal).ToArray();
         var unknownTopics = study.Topics.Keys.Where(id => !validTopicIds.Contains(id)).ToArray();
+        var unknownLabs = study.LabProgress
+            .Where(kv => !kv.Value.CompletedOnce && !string.IsNullOrWhiteSpace(kv.Value.ChapterId) && !validTopicIds.Contains(kv.Value.ChapterId))
+            .Select(kv => kv.Key)
+            .ToArray();
+        var removedAttempts = study.AssessmentAttempts.RemoveAll(a => !validTopicIds.Contains(a.ChapterId));
 
-        if (keptPaths.Length == settings.Paths.Length && keptPaths.Length > 0 && unknownTopics.Length == 0)
+        if (keptPaths.Length == settings.Paths.Length && keptPaths.Length > 0 &&
+            unknownTopics.Length == 0 && unknownLabs.Length == 0 && removedAttempts == 0)
             return false;
 
         if (keptPaths.Length != settings.Paths.Length || keptPaths.Length == 0)
@@ -74,6 +92,9 @@ public static class StudyScheduleSettings
 
         foreach (var topicId in unknownTopics)
             study.Topics.Remove(topicId);
+
+        foreach (var labId in unknownLabs)
+            study.LabProgress.Remove(labId);
 
         if (unknownTopics.Length > 0)
         {

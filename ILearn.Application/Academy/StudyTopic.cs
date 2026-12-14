@@ -12,7 +12,8 @@ public sealed record StudyTopic(
 {
     public int TotalVariants => AssessmentVariants > 0 ? AssessmentVariants + 2 : 0;
 
-    public bool CanAssess(int attempts) => AssessmentVariants > 0;
+    public bool CanAssess(int attempts) =>
+        AssessmentVariants > 0 || (Source.JobReady?.AllInterviews.Count > 0);
 
     public int AssessmentCycle(int attempts) =>
         AssessmentVariants > 0 && attempts >= AssessmentVariants ? attempts / AssessmentVariants : 0;

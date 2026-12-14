@@ -71,6 +71,9 @@ async function audit(page, base) {
 
     // 1. Settings: verify Core-only selection (zero legacy picker cards or archive notice)
     await expect(page.locator('.study-reference-picker')).toHaveCount(0);
+    await expect(page.locator('.study-course-card[data-course-id="dev-foundations"]')).toHaveAttribute('aria-pressed', 'true');
+    await page.locator('.study-course-card[data-course-id="csharp-core"]').click();
+    await page.locator('.study-course-card[data-course-id="dev-foundations"]').click();
     await expect(page.locator('.study-course-card[data-course-id="csharp-core"]')).toHaveAttribute('aria-pressed', 'true');
     await expect(page.locator('.study-settings-archive-note')).toHaveCount(0);
     await expect(page.locator('#game-navigation a[href*="section=reference"]')).toHaveCount(0);
@@ -78,32 +81,32 @@ async function audit(page, base) {
     record('settings hides legacy archive controls and renders Core paths cleanly');
 
     // 2. Configure Core track with 60-min budget -> verify projected multi-step daily schedule (through CSJ00 and CSJ01 simulator)
-    await page.locator('.study-preset-btn', { hasText: '60 دقیقه' }).click();
+    await page.locator('.study-preset-btn', { hasText: '۶۰ دقیقه' }).click();
     await page.getByRole('button', { name: 'ذخیرهٔ برنامه', exact: true }).click();
     await expect(page.locator('#course-placement-title')).toBeVisible();
-    await page.getByRole('button', { name: 'تازه‌کارم · شروع مستقیم از ابتدا (بدون آزمون)', exact: true }).click();
+    await page.getByRole('button', { name: 'تازه‌کارم · شروع مستقیم از ابتدا', exact: true }).click();
     await expect(page.locator('#study-today-title')).toBeVisible();
     const plannedItemsCount = await page.locator('.study-day-panels .study-list > li').count();
     assert.ok(plannedItemsCount >= 4, `Expected multi-step daily projection (>=4 follow-up items), got ${plannedItemsCount}`);
-    await expect(page.locator('.study-day-panels')).toContainText('بخش 2 از 4');
-    await expect(page.locator('.study-day-panels')).toContainText('تمرین');
-    await expect(page.locator('.study-day-panels')).toContainText('شبیه‌ساز مصاحبه');
+    await expect(page.locator('.study-next')).toContainText('معارفه');
+    await expect(page.locator('.study-day-panels')).toContainText('آموزش');
+    await expect(page.locator('.study-day-panels')).toContainText('آزمایشگاه');
     await inspect('today-projected-plan', true);
-    record('priority-first multi-step daily schedule projection fills daily budget across primer and interview simulator');
+    record('priority-first multi-step daily schedule projection fills daily budget across primer and PRIMM labs');
 
     // 3. Open session resume after pause on tight 2-minute budget (no lockout)
     await page.goto(base + '/study?section=calendar');
     await page.locator('#study-today-minutes').fill('2');
     await page.getByRole('button', { name: 'ذخیرهٔ زمان امروز', exact: true }).click();
     await page.goto(base + '/study?section=paths&unit=CSJ00');
-    await page.getByRole('button', { name: 'شروع درس', exact: true }).click();
-    await expect(page.locator('#study-session-title')).toContainText('آموزش');
+    await page.locator('li[data-study-unit="CSJ00"]').getByRole('button', { name: /^(?:شروع رسمی|ادامهٔ رسمی|ادامهٔ معارفه|شروع درس)/ }).click();
+    await expect(page.locator('#study-session-title')).toContainText('معارفه');
     await page.waitForTimeout(1200);
     await page.getByRole('button', { name: 'بازگشت / ذخیره و ادامه در زمان دیگر', exact: true }).click();
     await expect(page).toHaveURL(base + '/study');
     await expect(page.locator('.study-next .primary')).toHaveText('ادامه');
     await page.locator('.study-next .primary').click();
-    await expect(page.locator('#study-session-title')).toContainText('آموزش');
+    await expect(page.locator('#study-session-title')).toContainText('معارفه');
     await page.getByRole('button', { name: 'بازگشت / ذخیره و ادامه در زمان دیگر', exact: true }).click();
     await expect(page.locator('#study-today-title')).toBeVisible();
     record('open session resumes cleanly after pause without budget lockout');
@@ -112,7 +115,7 @@ async function audit(page, base) {
     await page.goto(base + '/study?section=calendar');
     await page.locator('#study-today-minutes').fill('0');
     await page.getByRole('button', { name: 'ذخیرهٔ زمان امروز', exact: true }).click();
-    await expect(page.locator('.calendar-day-detail')).toContainText('0 دقیقه');
+    await expect(page.locator('.calendar-day-detail')).toContainText('۰ دقیقه');
     await page.goto(base + '/study');
     await expect(page.locator('.study-empty-diagnosis')).toContainText('روز آزاد');
     await page.locator('.study-empty-diagnosis button', { hasText: 'خارج از بودجه' }).click();
@@ -124,7 +127,7 @@ async function audit(page, base) {
     // 5. Complete Chapter Hub on CSJ00 (Summary, Topics, Example, ExampleOutput, Practice/Exam Hub)
     await page.goto(base + '/study?section=lesson&unit=CSJ00');
     await expect(page.locator('#chapter-preview-title')).toBeVisible();
-    const outlineBox = page.locator('details.session-outline');
+    const outlineBox = page.locator('details.session-outline', { hasText: 'خلاصهٔ فصل' });
     await expect(outlineBox).toBeVisible();
     await outlineBox.locator('summary').click();
     await expect(outlineBox).toContainText('سرفصل‌های این فصل');
@@ -133,85 +136,66 @@ async function audit(page, base) {
     await expect(outlineBox.locator('pre code').first()).toBeVisible();
 
     const hubPanel = page.locator('.chapter-hub-panel');
-    await expect(hubPanel).toBeVisible();
-    await expect(hubPanel.getByRole('button', { name: 'تمرین هدایت‌شدهٔ فصل (آزاد)' })).toBeVisible();
-    await expect(hubPanel.getByRole('button', { name: /خودآزمایی آزاد/ })).toBeVisible();
+    await expect(hubPanel.first()).toBeVisible();
+    await expect(page.locator('.study-main')).toContainText('CSJ00-LAB-01');
+    await expect(page.locator('.study-main')).toContainText('آزمایشگاه عملی (PRIMM)');
 
     await expect(page.locator('.chapter-hub-footer a')).toBeVisible();
     await inspect('chapter-hub-csj00', true);
 
     // Pager moves to section 2
     await page.locator('.study-part-pager a', { hasText: 'بخش بعدی' }).click();
-    await expect(page.getByText('بخش 2 از 4', { exact: true })).toBeVisible();
-    record('chapter hub renders summary, topics, example/output, section pager, assessment hub, and path link');
+    await expect(page.getByText('بخش ۲ از ۴', { exact: true })).toBeVisible();
+    record('chapter hub renders summary, topics, example/output, section pager, PRIMM lab hub, and path link');
 
-    // 6. Direct Free Practice & Free Self-Test on LOCKED, NON-ACTIVE-PATH chapter (RAJ01) on 0-min rest day
+    // 6. Direct Test-Out peek on LOCKED, NON-ACTIVE-PATH chapter (RAJ01) on 0-min rest day leaves RAJ01 state unmutated
     const beforeFreeTopics = await page.evaluate(async () => JSON.parse(await ilearnOffline.read('progress')).Study.Topics);
     await page.goto(base + '/study?section=lesson&unit=RAJ01');
     await expect(page.locator('#chapter-preview-title')).toBeVisible();
-    await page.getByRole('button', { name: 'تمرین هدایت‌شدهٔ فصل (آزاد)', exact: true }).click();
-    await expect(page.locator('#study-free-title')).toBeVisible();
-    await expect(page.locator('.tutor-launcher')).toBeVisible(); // AI tutor allowed in free practice
-    await page.getByRole('button', { name: 'راهنمای بعدی', exact: true }).click();
-    await expect(page.locator('.study-session .feedback')).toBeVisible();
-    await solveQuestions(page, content.StudyAssessments.RAJ01[0]);
-    await page.getByRole('button', { name: 'ثبت و بررسی پاسخ', exact: true }).click();
-    await expect(page.getByRole('region', { name: 'بازخورد پاسخ‌ها' })).toBeVisible();
-    await expect(page.locator('.study-main .feedback').first()).toContainText('100 از ۱۰۰');
+    await page.getByRole('button', { name: 'عبور سریع · ورود مستقیم به مصاحبه (Test-Out)', exact: true }).first().click();
+    await expect(page.locator('#interview-sim-title')).toBeVisible();
+    await expect(page.locator('.tutor-launcher')).toHaveCount(0); // AI tutor locked during official interview/Test-Out
+    await page.getByRole('button', { name: 'بازگشت به برنامهٔ امروز', exact: true }).click();
     assert.deepEqual(await page.evaluate(async () => JSON.parse(await ilearnOffline.read('progress')).Study.Topics), beforeFreeTopics);
-    await inspect('free-practice-raj01', true);
+    record('Test-Out peek on locked non-active chapter locks tutor and leaves progress unmutated when left');
 
-    // Direct URL for free self-test quiz on RAJ01 (locked, outside paths, 0-min budget)
-    await page.goto(base + '/study?section=quiz&unit=RAJ01');
-    await expect(page.locator('#study-free-title')).toBeVisible();
-    await expect(page.locator('.tutor-launcher')).toHaveCount(0); // AI tutor locked in self-test
-    await expect(page.getByRole('button', { name: 'راهنمای بعدی' })).toHaveCount(0);
-    await solveQuestions(page, content.StudyAssessments.RAJ01[0]);
-    await page.getByRole('button', { name: 'ثبت و بررسی پاسخ', exact: true }).click();
-    await expect(page.getByRole('region', { name: 'بازخورد پاسخ‌ها' })).toBeVisible();
-    assert.deepEqual(await page.evaluate(async () => JSON.parse(await ilearnOffline.read('progress')).Study.Topics), beforeFreeTopics);
-    record('free practice and strict self-test work on locked/non-active chapters without mutating official topic progress');
-
-    // 7. Mastered chapter with due review: accessible from Paths, Calendar, Progress, and Chapter Hub + User Answer in Rubric
+    // 7. Mastered chapter with due review: accessible from Paths, Calendar, and Progress
     const todayIso = await page.evaluate(() => {
         const d = new Date();
         return [d.getFullYear(), d.getMonth() + 1, d.getDate()].map(n => String(n).padStart(2, '0')).join('-');
     });
-    const csj01Exam = content.StudyAssessments.CSJ01[2];
-    await page.evaluate(async ({ todayIso, q0, q1 }) => {
+    await page.evaluate(async ({ todayIso }) => {
         const p = JSON.parse(await ilearnOffline.read('progress'));
         p.Study.Overrides = {};
-        p.Study.Topics.CSJ00 = { Stage: 4, Mastered: true, Attempts: [], Sessions: [] };
+        p.Study.Topics.CSJ00 = { Stage: 4, Mastered: true, EverMastered: true, Attempts: [], Sessions: [] };
         p.Study.Topics.CSJ01 = {
             Stage: 4,
             Mastered: true,
+            EverMastered: true,
             ReviewOn: todayIso,
             ReviewStep: 0,
-            Attempts: [{
-                Stage: 2,
+            InterviewAttempts: [{
                 Date: todayIso,
-                Answers: [q0.Answer, q1.Answer],
-                Score: 100,
-                WeakSkills: [],
-                Rubric: [
-                    { Skill: q0.Skill, Answer: q0.Answer, Feedback: q0.Feedback, Reference: q0.Options ? q0.Options[Number(q0.Answer)] : q0.Answer, Kind: q0.Kind || (q0.Options ? 'choice' : 'number') },
-                    { Skill: q1.Skill, Answer: q1.Answer, Feedback: q1.Feedback, Reference: q1.Options ? q1.Options[Number(q1.Answer)] : q1.Answer, Kind: q1.Kind || (q1.Options ? 'choice' : 'number') }
-                ]
+                MainAnswer: 'struct داخل class درون شیء کلاس روی Managed Heap ذخیره می‌شود و Boxing فقط هنگام تبدیل به object یا interface رخ می‌دهد.',
+                FollowUpAnswers: ['با ژنریک محدود به IEquatable از Boxing جلوگیری می‌کنیم.'],
+                Score: 95,
+                Passed: true,
+                EvaluationMode: 'offline-rubric',
+                Summary: 'پوشش کامل معیارهای حافظه و جلوگیری از Boxing.',
+                MetCriteria: ['تشخیص مکان واقعی فیلد struct', 'معرفی Generic constraint بدون Boxing'],
+                MissedCriteria: [],
+                DetectedRedFlags: [],
+                NextHint: 'عالی بود',
+                ScenarioIndex: 0
             }],
             Sessions: []
         };
         await ilearnOffline.write('progress', JSON.stringify(p));
-    }, { todayIso, q0: csj01Exam[0], q1: csj01Exam[1] });
+    }, { todayIso });
 
-    // Paths must show both 'شروع مرور رسمی' and 'آزمون مجدد آزاد' on mastered Core chapter with due review
+    // Paths must show 'شروع مرور رسمی' on mastered Core chapter with due review
     await page.goto(base + '/study?section=paths&unit=CSJ01');
     await expect(page.getByRole('button', { name: 'شروع مرور رسمی', exact: true })).toBeVisible();
-    await expect(page.getByRole('button', { name: 'آزمون مجدد آزاد', exact: true })).toBeVisible();
-
-    // Mastered chapter free self-test exposes ALL independent exam variants
-    await page.getByRole('button', { name: 'آزمون مجدد آزاد', exact: true }).click();
-    await expect(page.locator('.study-variant-picker button')).toHaveCount(content.StudyAssessments.CSJ01.length - 2);
-    await expect(page.locator('.tutor-launcher')).toHaveCount(0);
 
     // Calendar shows clickable 'شروع مرور' button on today's detail panel and weekly cell
     await page.goto(base + '/study?section=calendar');
@@ -219,15 +203,13 @@ async function audit(page, base) {
     await page.getByRole('button', { name: 'نمای هفتگی' }).click();
     await expect(page.locator('.study-calendar.is-weekly [aria-current=date] button.calendar-review-btn')).toBeVisible();
 
-    // Progress shows due reviews section AND user's own given answer inside مرور پاسخ‌نامه
+    // Progress shows due reviews section and interview attempt summary
     await page.goto(base + '/study?section=progress');
     await expect(page.locator('.study-due-reviews')).toBeVisible();
     await page.locator('.study-main details > summary', { hasText: 'CSJ01' }).first().click();
-    await page.locator('details > summary', { hasText: 'مرور پاسخ‌نامه' }).first().click();
-    await expect(page.locator('.study-attempt')).toContainText('پاسخ تو');
-    await expect(page.locator('.study-attempt')).toContainText('پاسخ مرجع');
+    await expect(page.locator('.study-attempt').first()).toContainText('شبیه‌ساز مصاحبه');
     await inspect('progress-and-due-reviews', true);
-    record('mastered chapter due reviews & free exam retake work across Paths, Calendar, Progress, and Chapter Hub');
+    record('mastered chapter due reviews work across Paths, Calendar, and Progress with interview history');
 }
 
 (async () => {

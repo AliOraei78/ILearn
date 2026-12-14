@@ -13,11 +13,17 @@
         <span class="workspace-nav-label">یادگیری</span>
         @foreach (var (key, url, label) in AcademyLinks)
         {
-            var selected = AcademyView == key || (AcademyView, key) is ("session", "today") or ("lesson" or "free", "paths");
+            var selected = AcademyView == key || (AcademyView, key) is ("session", "today") or ("lesson", "paths");
             <a href="@url" class="@(selected ? "active" : null)" aria-current="@(selected ? "page" : null)" @onclick="Close">@label</a>
         }
+        <span class="workspace-nav-label">ابزارهای تمرین</span>
+        <button type="button" class="workspace-nav-action" @onclick="OpenStarterRepo">
+            راه‌اندازی مخزن پایه (Starter Repo)
+        </button>
     </nav>
 </aside>
+
+<StarterRepoGuideModal @bind-Open="showStarterRepo" />
 
 @code {
     [Parameter] public string? AcademyView { get; set; }
@@ -33,9 +39,16 @@
     ];
 
     bool open;
+    bool showStarterRepo;
     ElementReference toggle;
 
     void Close() => open = false;
+
+    void OpenStarterRepo()
+    {
+        open = false;
+        showStarterRepo = true;
+    }
 
     async Task CloseWithEscape(KeyboardEventArgs args)
     {

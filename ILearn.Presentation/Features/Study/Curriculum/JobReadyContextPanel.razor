@@ -72,28 +72,6 @@
         </section>
     }
 
-    @if (Meta.ProjectChecklist.Length > 0)
-    {
-        <section class="job-ready-checklist" aria-label="چک‌لیست پروژه تیکتینگ">
-            <h4>چک‌لیست کاربردی روی پروژهٔ واقعی تیکتینگ (ASP.NET Core Ticketing System)</h4>
-            <p class="muted">پس از مطالعه، این موارد را روی پروژهٔ تیکتینگ واقعی خودت بررسی یا ریفکتور کن و تیک بزن:</p>
-            <div class="job-ready-checklist-items">
-                @for (var i = 0; i < Meta.ProjectChecklist.Length; i++)
-                {
-                    var itemIdx = i;
-                    var isChecked = State?.CheckedProjectItems.Contains(itemIdx) == true;
-                    <label class="study-option job-ready-check-item @(isChecked ? "is-checked" : null)">
-                        <input type="checkbox"
-                               disabled="@(Busy || !OnToggleChecklist.HasDelegate)"
-                               checked="@isChecked"
-                               @onchange="() => OnToggleChecklist.InvokeAsync(itemIdx)" />
-                        <span><LearningText Text="@Meta.ProjectChecklist[itemIdx]" Inline="true" RichMarkdown="true" /></span>
-                    </label>
-                }
-            </div>
-        </section>
-    }
-
     @if (ShowSimulatorJump && Meta.Interview is not null && OnJumpToSimulator.HasDelegate)
     {
         <div class="toolbar job-ready-simulator-cta">
@@ -112,6 +90,5 @@
     [Parameter] public bool Busy { get; set; }
     [Parameter] public bool ShowSimulatorJump { get; set; } = true;
     [Parameter] public EventCallback<TopicStudyMode> OnSetMode { get; set; }
-    [Parameter] public EventCallback<int> OnToggleChecklist { get; set; }
     [Parameter] public EventCallback OnJumpToSimulator { get; set; }
 }

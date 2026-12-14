@@ -291,7 +291,7 @@ def _patch_csj17(csj17: dict) -> None:
     s1["Text"] = must_replace(
         s1["Text"],
         "### دو نکتهٔ کلیدی تولیدی در صفحه‌بندی و مرز Repository",
-        "### ویرایش و حذف گروهی سمت سرور با `ExecuteUpdateAsync` / `ExecuteDeleteAsync`\n\nوقتی می‌خواهی ۱٬۰۰۰ تیکت قدیمی را ببندی، هرگز همه‌شان را با `ToListAsync` وارد رم نکن؛ در EF Core از `.ExecuteUpdateAsync(...)` و `.ExecuteDeleteAsync(...)` مستقیم روی `IQueryable` استفاده کن تا یک دستور `UPDATE` / `DELETE` مستقیم در SQL اجرا شود و `ChangeTracker` دور زده شود (فقط حواست باشد به تغییر وضعیتِ این عملیات در همان ردیف‌های داخل حافظهٔ همین `DbContext` فعلی اعمال نمی‌شود).\n\n### دو نکتهٔ کلیدی تولیدی در صفحه‌بندی و مرز Repository",
+        "### ویرایش و حذف گروهی سمت سرور با `ExecuteUpdateAsync` / `ExecuteDeleteAsync`\n\nوقتی می‌خواهی ۱٬۰۰۰ سفارش لغوشدهٔ قدیمی را ببندی، هرگز همه‌شان را با `ToListAsync` وارد رم نکن؛ در EF Core از `.ExecuteUpdateAsync(...)` و `.ExecuteDeleteAsync(...)` مستقیم روی `IQueryable` استفاده کن تا یک دستور `UPDATE` / `DELETE` مستقیم در SQL اجرا شود و `ChangeTracker` دور زده شود (فقط حواست باشد به تغییر وضعیتِ این عملیات در همان ردیف‌های داخل حافظهٔ همین `DbContext` فعلی اعمال نمی‌شود).\n\n### دو نکتهٔ کلیدی تولیدی در صفحه‌بندی و مرز Repository",
         "CSJ17.S2.BulkOpsCallout",
     )
 

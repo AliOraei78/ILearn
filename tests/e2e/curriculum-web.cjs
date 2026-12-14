@@ -58,23 +58,28 @@ const publish = path.resolve(process.env.ILEARN_QA_WEB_ROOT || 'artifacts/curric
         await page.getByLabel('تکرار رمز تازه', { exact: true }).fill('Curriculum-local-QA-2026!');
         await click('ذخیره رمز');
         await expect(page).toHaveURL(/\/study$/);
+        await expect(page.locator('.study-course-card[data-course-id="dev-foundations"]')).toHaveAttribute('aria-pressed', 'true');
+        await page.locator('.study-course-card[data-course-id="csharp-core"]').click();
+        await page.locator('.study-course-card[data-course-id="dev-foundations"]').click();
         await expect(page.locator('.study-course-card[data-course-id="csharp-core"]')).toHaveAttribute('aria-pressed', 'true');
         await click('ذخیرهٔ برنامه');
         await expect(page.locator('#course-placement-title')).toBeVisible();
-        await click('تازه‌کارم · شروع مستقیم از ابتدا (بدون آزمون)');
+        await click('تازه‌کارم · شروع مستقیم از ابتدا');
         await expect.poll(() => sql(`SELECT p.data->'Study'->'Settings'->>'DailyMinutes' FROM progress p JOIN profiles a ON a.id = p.profile_id WHERE a.email = '${email}'`)).toBe('15');
 
         await page.goto(base + '/study?section=paths&unit=CSJ00');
-        await page.getByRole('button', { name: /^(?:شروع درس|شروع رسمی)/ }).click();
-        const practice = page.locator('details.study-question').filter({ hasText: 'تمرین کوتاه' });
-        await practice.locator('summary').first().click();
-        await expect(practice.getByText('پاسخ و معیار بررسی', { exact: true })).toHaveCount(0);
-        await practice.locator('textarea').fill('برنامه بدون خطا اجرا شد.');
-        await practice.getByRole('button', { name: 'ذخیره و دیدن پاسخ مرجع' }).click();
-        await expect(practice.getByText('پاسخ و معیار بررسی', { exact: true })).toBeVisible();
-        await expect.poll(() => sql(`SELECT p.data->'Study'->'Topics'->'CSJ00'->'GuidedResponses'->'section-practice/0'->>'Checked'
-            FROM progress p JOIN profiles a ON a.id = p.profile_id WHERE a.email = '${email}'`)).toBe('true');
+        await page.locator('li[data-study-unit="CSJ00"]').getByRole('button', { name: /^(?:شروع درس|شروع رسمی|ادامهٔ رسمی|ادامهٔ معارفه)/ }).click();
+        await expect(page.locator('.chapter-briefing')).toBeVisible();
         await click('بازگشت / ذخیره و ادامه در زمان دیگر');
+        await expect(page.locator('#study-today-title')).toBeVisible();
+        await page.goto(base + '/study?section=lesson&unit=CSJ00');
+        await page.getByRole('button', { name: /^(?:شروع آزمایش|اجرای آزمایشگاه|ادامهٔ آزمایش)/ }).first().click();
+        await expect(page.locator('.is-primm-predict textarea')).toBeVisible();
+        await page.locator('.is-primm-predict textarea').fill('حدس می‌زنم خروجی مجموع عددها چاپ شود');
+        await page.locator('.lab-checkpoints input[type="checkbox"]').first().check();
+        await click('بازگشت / ذخیره و ادامه در زمان دیگر');
+        await expect(page.locator('#study-today-title')).toBeVisible();
+        await expect.poll(() => sql(`SELECT u.predict_answer FROM user_lab_progress u JOIN profiles a ON a.id = u.profile_id WHERE a.email = '${email}' AND u.lab_id = 'CSJ00-LAB-01'`)).toBe('حدس می‌زنم خروجی مجموع عددها چاپ شود');
         for (const removed of ['/interview?question=C053-02', '/code-room', '/lobby?lesson=CSJ00&view=intro']) {
             const resp = await page.goto(base + removed);
             assert.equal(resp?.status(), 404, `Expected 404 for removed route ${removed}`);

@@ -51,10 +51,13 @@ const server = require('./offline-server.cjs');
         await page.locator('#profile-name').fill('آزمون ذخیرهٔ آموزشی');
         await page.getByRole('button', { name: 'ساخت پروفایل و شروع' }).click();
         await expect(page).toHaveURL(/\/study$/);
+        await expect(page.locator('.study-course-card[data-course-id="dev-foundations"]')).toHaveAttribute('aria-pressed', 'true');
+        await page.locator('.study-course-card[data-course-id="csharp-core"]').click();
+        await page.locator('.study-course-card[data-course-id="dev-foundations"]').click();
         await expect(page.locator('.study-course-card[data-course-id="csharp-core"]')).toHaveAttribute('aria-pressed', 'true');
         await page.getByRole('button', { name: 'ذخیرهٔ برنامه', exact: true }).click();
         await expect(page.locator('#course-placement-title')).toBeVisible();
-        await page.getByRole('button', { name: 'تازه‌کارم · شروع مستقیم از ابتدا (بدون آزمون)', exact: true }).click();
+        await page.getByRole('button', { name: 'تازه‌کارم · شروع مستقیم از ابتدا', exact: true }).click();
         await expect(page.getByRole('heading', { name: /^امروز/ })).toBeVisible();
 
         const exports = /\/curriculum\.(pack|version)(?:\?|$)/;
@@ -87,322 +90,177 @@ const server = require('./offline-server.cjs');
         await expect(page.locator('.lesson-reading h3').first()).toContainText('Boxing');
         console.log('PASS direct Core lesson session navigation renders cleanly');
 
-        const csj00Workshop = firstChapter.Activities.find(activity => activity.Id === 'workshop');
-        assert.match(csj00Workshop.Hint, /TryGetValue/);
-        await page.goto(base + '/study?section=lesson&unit=CSJ00&session=2');
-        const workshop = page.locator('details.study-question[data-activity-kind="workshop"]').filter({ hasText: csj00Workshop.Title });
-        await workshop.locator('summary').first().click();
-        await expect(workshop.getByText(/GetStatus\(statuses, 101\)/).first()).toBeVisible();
-        await expect(workshop.getByText('پاسخ و معیار بررسی', { exact: true })).toHaveCount(0);
-        await workshop.getByText('راهنما', { exact: true }).click();
-        await expect(workshop.getByText('TryGetValue', { exact: false }).first()).toBeVisible();
-        await workshop.locator('textarea').fill(csj00Workshop.SolutionCode);
-        await workshop.getByRole('button', { name: 'مقایسه با پاسخ مرجع' }).click();
-        await expect(workshop.getByText('پاسخ و معیار بررسی', { exact: true })).toBeVisible();
-        console.log('PASS workshop guidance, starter contract preview, and free reference comparison');
-
-        const activity = firstChapter.Activities.find(item => item.Kind === 'choice' && firstChapter.Sessions[0].ActivityIds.includes(item.Id));
-        assert.ok(activity);
+        assert.equal(firstChapter.Activities.length, 0);
+        assert.equal(content.Courses.some(c => (c.PlacementQuestions?.length || 0) > 0), false);
+        assert.equal(content.StudyAssessments ?? null, null);
+        assert.equal(content.Lessons.reduce((n, l) => n + (l.PracticalLabs?.length || 0), 0), 136);
         await page.goto(base + '/study?section=lesson&unit=CSJ00&session=0');
-        const options = page.locator(`input[name="guided-${activity.Id}"]`);
-        const free = page.locator('details.study-question').filter({ has: options });
-        await free.locator('summary').first().click();
-        const check = free.getByRole('button', { name: 'بررسی انتخاب' });
-        await expect(check).toBeDisabled();
-        const beforePractice = await page.evaluate(() => ilearnOffline.read('progress'));
-        await expect(free.getByText('پاسخ و معیار بررسی', { exact: true })).toHaveCount(0);
-        const wrong = activity.Options.findIndex((_, index) => !activity.Answers.includes(String(index)));
-        await options.nth(wrong).check();
-        await check.click();
-        const wrongHintSnippet = activity.OptionHints[wrong].replace(/`/g, '').slice(0, 18);
-        await expect(free.getByRole('status')).toContainText(wrongHintSnippet);
-        await expect(free.locator('details').filter({
-            has: page.getByText('پاسخ و معیار بررسی', { exact: true })
-        })).not.toHaveAttribute('open');
-        for (const answer of activity.Answers) await options.nth(Number(answer)).check();
-        await check.click();
-        await expect(free.getByRole('status')).toHaveText('درست بود.');
-        assert.equal(await page.evaluate(() => ilearnOffline.read('progress')), beforePractice);
-        console.log('PASS free choice practice gives diagnostic feedback without changing progress');
+        await expect(page.locator('.lesson-part-practice')).toHaveCount(0);
+        await expect(page.locator('.study-main')).toContainText('CSJ00-LAB-01');
+        await expect(page.locator('.study-main')).toContainText('CSJ00-LAB-02');
+        console.log('PASS pure Modular v4 pack (53 chapters, 136 PRIMM labs, 0 MCQs) renders cleanly');
 
         const chapter = base + '/study?section=paths&unit=CSJ00';
-        const startLesson = () => page.getByRole('button', { name: /^(?:شروع درس|شروع رسمی(?: \(خارج از برنامهٔ روزانه\))?|ادامهٔ آموزش(?: \(خارج از برنامهٔ روزانه\))?)$/ }).click();
         const saved = () => page.evaluate(async () => JSON.parse(await ilearnOffline.read('progress')).Study.Topics.CSJ00);
-        const transfer = firstChapter.Activities.find(item => item.Id === 'primer-class-stack-choice');
-        assert.ok(transfer.ContentVersion > 0);
-        for (let part = 0; part < 4; part++) {
-            if (part === 3) {
-                await page.evaluate(async ({ actId, priorVersion }) => {
-                    const progress = JSON.parse(await ilearnOffline.read('progress'));
-                    progress.Study.Topics.CSJ00.GuidedResponses[actId] = {
-                        Draft: '', Choices: ['1'], Checked: true, ContentVersion: priorVersion
-                    };
-                    await ilearnOffline.write('progress', JSON.stringify(progress));
-                }, { actId: transfer.Id, priorVersion: transfer.ContentVersion - 1 });
-            }
-            await page.goto(chapter);
-            await startLesson();
-            if (part === 0) {
-                const practice = page.locator('details.study-question').filter({ hasText: 'تمرین کوتاه' });
-                const draft = 'Console.WriteLine(5 + 2);';
-                await practice.locator('summary').first().click();
-                await expect(practice.getByText('پاسخ و معیار بررسی', { exact: true })).toHaveCount(0);
-                await expect(practice.getByRole('button', { name: 'ذخیره و دیدن پاسخ مرجع' })).toBeDisabled();
-                await practice.locator('textarea').fill(draft);
-                await page.getByRole('button', { name: 'بازگشت / ذخیره و ادامه در زمان دیگر', exact: true }).click();
-                await expect(page).toHaveURL(/\/study$/);
-                await page.goto(chapter);
-                await startLesson();
-                await practice.locator('summary').first().click();
-                await expect(practice.locator('textarea')).toHaveValue(draft);
-                await practice.getByRole('button', { name: 'ذخیره و دیدن پاسخ مرجع' }).click();
-                await expect(practice.getByText('پاسخ و معیار بررسی', { exact: true })).toBeVisible();
-                await expect.poll(async () => (await saved()).GuidedResponses['section-practice/0']?.Checked).toBe(true);
-                console.log('PASS section practice captures the attempt before showing reference and restores draft');
-            }
-            if (part === 3) {
-                const exercise = page.locator(`details.study-question`).filter({ has: page.locator(`input[name="guided-${transfer.Id}"]`) });
-                await exercise.locator('summary').first().click();
-                const verify = exercise.getByRole('button', { name: 'بررسی انتخاب' });
-                await expect(verify).toBeDisabled();
-                await exercise.locator(`input[name="guided-${transfer.Id}"][value="${transfer.Answers[0]}"]`).check();
-                await verify.click();
-                await expect(exercise.getByRole('status')).toHaveText('درست بود.');
-                await expect.poll(async () => (await saved()).GuidedResponses[transfer.Id]?.ContentVersion).toBe(transfer.ContentVersion);
-                console.log('PASS revised exercise ignores older saved selection and stores new answer version');
-            }
-            await page.getByRole('button', { name: part === 3 ? 'پایان آموزش' : 'پایان این بخش', exact: true }).click();
-            await expect(page).toHaveURL(/\/study$/);
-        }
 
-        const normText = value => value.replace(/`/g, '').replace(/\s+/g, ' ').trim();
-        async function solveQuestions(questions, wrong = false) {
-            for (const [index, question] of questions.entries()) {
-                const field = page.locator('fieldset.study-question').nth(index);
-                const kind = question.Kind || (question.Options ? 'choice' : 'number');
-                if (kind === 'choice') {
-                    const answer = wrong ? String((Number(question.Answer) + 1) % question.Options.length) : question.Answer;
-                    await field.locator(`input[value="${answer}"]`).check();
-                } else if (kind === 'multi-choice') {
-                    const correctSet = question.Answer.split(',');
-                    if (wrong) {
-                        const wrongIdx = String((Number(correctSet[0]) + 1) % question.Options.length);
-                        await field.locator(`input[value="${wrongIdx}"]`).check();
-                    } else {
-                        for (const ans of correctSet) await field.locator(`input[value="${ans}"]`).check();
-                    }
-                } else if (kind === 'bug-line') {
-                    const lineCount = (question.Code || '').split(/\r?\n/).length;
-                    const answer = wrong ? String((Number(question.Answer) % lineCount) + 1) : question.Answer;
-                    await field.locator(`input[value="${answer}"]`).check();
-                } else if (kind === 'order') {
-                    await expect(field.locator('.order-item .order-text').first()).toBeVisible({ timeout: 15000 });
-                    if (wrong) {
-                        await field.getByRole('button', { name: 'تأیید همین ترتیب', exact: true }).click();
-                    } else {
-                        const wanted = question.Answer.split(',').map(i => normText(question.Options[Number(i)]));
-                        for (let targetPos = 0; targetPos < wanted.length; targetPos++) {
-                            while (true) {
-                                const texts = await field.locator('.order-item .order-text').allInnerTexts();
-                                const currentPos = texts.findIndex(t => normText(t) === wanted[targetPos]);
-                                assert.ok(currentPos >= targetPos, `Assessment order item missing: ${wanted[targetPos]}`);
-                                if (currentPos === targetPos) break;
-                                await field.getByRole('button', { name: `انتقال مورد ${currentPos + 1} به بالا`, exact: true }).click();
-                            }
-                        }
-                    }
-                } else if (kind === 'code-fix') {
-                    await field.locator('textarea').fill(wrong ? 'INVALID_SYNTAX();' : question.Answer);
+        // Complete CSJ00 ChapterBriefing, Lessons 0..1, test leave/resume PRIMM checkpoint draft in IndexedDB on CSJ00-LAB-01, then complete CSJ00 + Interview
+        await page.goto(chapter);
+        await page.locator('li[data-study-unit="CSJ00"]').getByRole('button', { name: /^(?:شروع رسمی|ادامهٔ رسمی|ادامهٔ معارفه|شروع درس)/ }).click();
+        await expect(page.locator('.chapter-briefing')).toBeVisible();
+        await page.getByRole('button', { name: 'شروع درس اول فصل', exact: true }).click();
+        await expect(page.locator('.chapter-briefing')).toHaveCount(0);
+
+        let guard = 0, testedLabLeave = false;
+        while (guard++ < 20) {
+            if (await page.locator('#interview-sim-title').isVisible().catch(() => false))
+                break;
+            if (await page.locator('.practical-lab').isVisible().catch(() => false)) {
+                const draftText = 'پیش‌بینی تقسیم صحیح int روی decimal در قیمت تخفیف ShopCore';
+                const logDraft = 'بررسی CSJ00Lab01Tests در ShopCore انجام شد';
+                if (!testedLabLeave) {
+                    testedLabLeave = true;
+                    await expect(page.locator('.lab-primm-locked')).toBeVisible();
+                    await page.locator('.is-primm-predict textarea').fill(draftText);
+                    await expect(page.locator('.lab-primm-locked')).toHaveCount(0);
+                    await expect(page.locator('.lab-primm-stage.is-investigate')).toBeVisible();
+                    await expect(page.locator('.lab-primm-stage.is-modify')).toBeVisible();
+                    await expect(page.locator('.lab-primm-stage.is-make')).toBeVisible();
+                    await page.locator('.lab-checkpoints input[type="checkbox"]').first().check();
+                    await page.locator('.lab-field textarea').last().fill(logDraft);
+                    await page.getByRole('button', { name: 'بازگشت / ذخیره و ادامه در زمان دیگر', exact: true }).click();
+                    await expect(page).toHaveURL(/\/study$/);
+                    // Resume from Today (regular or empty-diagnosis bonus/continue) and verify IndexedDB restored Predict + Checkpoint + ReadmeLog
+                    await page.locator('.study-next button.primary, .study-empty-diagnosis button.primary').first().click();
+                    await expect(page.locator('.is-primm-predict textarea')).toHaveValue(draftText);
+                    await expect(page.locator('.lab-field textarea').last()).toHaveValue(logDraft);
                 } else {
-                    await field.locator('input, textarea').first().fill(wrong ? 'INVALID_INPUT' : question.Answer);
+                    await page.locator('.is-primm-predict textarea').fill(draftText);
+                }
+                const labHeading = await page.locator('#study-session-title').innerText();
+                for (const cb of await page.locator('.lab-checkpoints input[type="checkbox"]').all())
+                    await cb.check();
+                await page.getByRole('button', { name: 'تکمیل آزمایشگاه و ادامه', exact: true }).click();
+                await expect.poll(async () =>
+                    (await page.locator('#interview-sim-title').isVisible().catch(() => false)) ||
+                    (await page.locator('#study-today-title').isVisible().catch(() => false)) ||
+                    ((await page.locator('#study-session-title').innerText().catch(() => '')) !== labHeading)
+                ).toBe(true);
+            } else {
+                const nextLessonBtn = page.getByRole('button', { name: 'پایان این درس و گام بعد', exact: true });
+                if (await nextLessonBtn.isVisible().catch(() => false)) {
+                    const partBefore = await page.locator('.lesson-reading h3').first().innerText().catch(() => '');
+                    await nextLessonBtn.click();
+                    await expect.poll(async () =>
+                        (await page.locator('#study-today-title').isVisible().catch(() => false)) ||
+                        (await page.locator('.practical-lab').isVisible().catch(() => false)) ||
+                        (await page.locator('#interview-sim-title').isVisible().catch(() => false)) ||
+                        ((await page.locator('.lesson-reading h3').first().innerText().catch(() => '')) !== partBefore)
+                    ).toBe(true);
+                } else {
+                    await page.locator('.study-next button.primary, .study-empty-diagnosis button.primary').first().click();
                 }
             }
         }
+        assert.ok(testedLabLeave, 'Expected CSJ00-LAB-01 leave/resume checkpoint cycle to run');
 
-        const bank = content.StudyAssessments.CSJ00;
-        async function answerStage(label, expectedQuestions, wrong = false, targetUrl = chapter, candidateBank = null) {
-            await page.goto(targetUrl);
-            const continueBtn = page.getByRole('button', { name: new RegExp('^ادامهٔ ' + label + '(?: \\(خارج از برنامهٔ روزانه\\))?$') });
-            await expect(continueBtn).toBeVisible({ timeout: 15000 });
-            await continueBtn.click();
-            let questions = expectedQuestions;
-            if (candidateBank) {
-                const firstFieldText = normText(await page.locator('fieldset.study-question').first().innerText());
-                const matched = candidateBank.find(v => firstFieldText.includes(normText(v[0].Prompt.split('\n')[0])));
-                if (matched) questions = matched;
-            }
-            await solveQuestions(questions, wrong);
-            await page.getByRole('button', { name: 'ثبت پاسخ', exact: true }).click();
-            const review = page.getByRole('region', { name: 'بازخورد پاسخ‌ها' });
-            await expect(review).toBeVisible({ timeout: 15000 });
-            if (!wrong) await expect(page).toHaveURL(/\/study$/);
-            await expect(review.locator('details')).toHaveCount(questions.length);
-            await expect(review.locator('details[open]')).toHaveCount(wrong ? questions.length : 0);
-            return review;
-        }
-
-        // First fail CSJ00[0] practice to verify OptionHints diagnostic feedback, then pass CSJ00[1] (choice + bug-line)
-        const practiceReview = await answerStage('تمرین', bank[0], true, chapter, bank);
-        const firstWrongIdx = (Number(bank[0][0].Answer) + 1) % bank[0][0].Options.length;
-        await expect(practiceReview).toContainText(normText(bank[0][0].OptionHints[firstWrongIdx]).slice(0, 20));
-        await answerStage('تمرین', bank[1], false, chapter, bank);
-
-        // CSJ00 Stage 2 serves Closed-Book Coding Interview Simulator -> complete offline rubric to earn Mastery
-        await page.goto(chapter);
-        await page.getByRole('button', { name: /^ادامهٔ شبیه‌ساز مصاحبه(?: \(خارج از برنامهٔ روزانه\))?$/ }).click();
         await expect(page.locator('#interview-sim-title')).toBeVisible({ timeout: 15000 });
-        await page.locator('#sim-main-CSJ00').fill('آرایهٔ خالی را بررسی می‌کنم و مقدار بیشینه را با عنصر اول مقداردهی می‌کنم.');
+        await page.locator('#sim-main-CSJ00').fill('از decimal برای قیمت و TryGetValue برای خواندن ایمن دیکشنری استفاده می‌کنم.');
         const followUpAreas = page.locator('.interview-followup-field textarea');
         for (let fi = 0; fi < await followUpAreas.count(); fi++)
             await followUpAreas.nth(fi).fill('پاسخ دقیق به سؤال تکمیلی مصاحبه برای ثبت تسلط.');
-        await page.getByRole('button', { name: 'ارزیابی آفلاین با چک‌لیست Rubric (بدون اینترنت)', exact: true }).click();
+        await page.getByRole('button', { name: 'نمایش معیارهای پاسخ استاندارد و خودارزیابی (آفلاین)', exact: true }).click();
         for (const criterion of await page.locator('.rubric-check input').all())
             await criterion.check();
         await page.locator('.interview-offline-rubric .toolbar button.primary').click();
         await expect.poll(async () => (await saved()).Mastered).toBe(true);
-        console.log('PASS OptionHints feedback, bug-line practice, closed-book interview simulator, and CSJ00 mastery');
+        console.log('PASS Modular v4 briefing, PRIMM lab draft restore from IndexedDB, closed-book interview, and CSJ00 mastery');
 
-        // Verify independent quiz variants (code-blank on CSJ00[2] and code-fix on CSJ00[3]) via free retake
-        await page.goto(chapter);
-        await page.getByRole('button', { name: 'آزمون مجدد آزاد', exact: true }).click();
-        for (const variantIdx of [0, 1]) {
-            const pickVariantBtn = page.locator('.study-variant-picker button').nth(variantIdx);
-            await pickVariantBtn.click();
-            await solveQuestions(bank[2 + variantIdx], false);
-            await page.getByRole('button', { name: 'ثبت و بررسی پاسخ', exact: true }).click();
-            await expect(page.locator('.study-main .feedback').first()).toContainText('100 از ۱۰۰');
-        }
-        console.log('PASS independent assessment variants (code-blank and code-fix) grade deterministically');
-
-        // Seed CSJ01 mastered to verify official CSJ02 guided order exercise and workshop textarea draft resume
+        // Seed CSJ01 mastered to verify CSJ02 Modular v4 navigation and non-premature mastery
         await page.evaluate(async () => {
             const progress = JSON.parse(await ilearnOffline.read('progress'));
-            progress.Study.Topics.CSJ01 = { Stage: 4, Mastered: true, Attempts: [], Sessions: [] };
+            progress.Study.Topics.CSJ01 = { Stage: 4, Mastered: true, EverMastered: true, Attempts: [], Sessions: [] };
             await ilearnOffline.write('progress', JSON.stringify(progress));
         });
-        const csj02 = content.Lessons.find(x => x.Id === 'CSJ02');
         const csj02Url = base + '/study?section=paths&unit=CSJ02';
         await page.goto(csj02Url);
-        await startLesson();
-        await page.getByRole('button', { name: 'پایان این بخش', exact: true }).click();
-        await expect(page).toHaveURL(/\/study$/);
-        await page.goto(csj02Url);
-        await startLesson();
-
-        const orderActivity = csj02.Activities.find(a => a.Kind === 'order');
-        const guidedOrder = page.locator('details.study-question[data-activity-kind="order"]').filter({ hasText: orderActivity.Title }).first();
-        await guidedOrder.locator('summary').first().click();
-        for (let targetPos = 0; targetPos < orderActivity.Answers.length; targetPos++) {
-            const wantText = normText(orderActivity.Options[Number(orderActivity.Answers[targetPos])]);
-            while (true) {
-                const texts = await guidedOrder.locator('.order-item .order-text').allInnerTexts();
-                const currentPos = texts.findIndex(t => normText(t) === wantText);
-                assert.ok(currentPos >= targetPos, `Order item not found at >= ${targetPos}: ${wantText}`);
-                if (currentPos === targetPos) break;
-                await guidedOrder.getByRole('button', { name: `انتقال مورد ${currentPos + 1} به بالا`, exact: true }).click();
-            }
-        }
-        await guidedOrder.getByRole('button', { name: 'بررسی پاسخ', exact: true }).click();
-        await expect(guidedOrder.getByRole('status')).toHaveText('درست بود.');
-        const savedCsj02 = () => page.evaluate(async () => JSON.parse(await ilearnOffline.read('progress')).Study.Topics.CSJ02);
-        await expect.poll(async () => (await savedCsj02()).GuidedResponses[orderActivity.Id]?.Checked).toBe(true);
-
-        const csj02Workshop = csj02.Activities.find(a => a.Kind === 'workshop');
-        const guidedWorkshop = page.locator('details.study-question[data-activity-kind="workshop"]').filter({ hasText: csj02Workshop.Title }).first();
-        await guidedWorkshop.locator('summary').first().click();
-        await guidedWorkshop.locator('textarea').fill(csj02Workshop.SolutionCode);
-        await guidedWorkshop.getByRole('button', { name: 'ذخیره و دیدن پاسخ مرجع', exact: true }).click();
-        await expect.poll(async () => (await savedCsj02()).GuidedResponses[csj02Workshop.Id]?.Checked).toBe(true);
-        const editedDraft = 'public sealed record TenantTicketKey(string Tenant, int TicketId);';
-        await guidedWorkshop.locator('textarea').fill(editedDraft);
-        await page.getByRole('button', { name: 'بازگشت / ذخیره و ادامه در زمان دیگر', exact: true }).click();
-        await expect(page).toHaveURL(/\/study$/);
-        await page.goto(csj02Url);
-        await startLesson();
-        await guidedWorkshop.locator('summary').first().click();
-        await expect(guidedWorkshop.locator('textarea')).toHaveValue(editedDraft);
-        assert.equal((await savedCsj02()).Mastered, false);
-        console.log('PASS study session order exercise and workshop textarea draft resume from IndexedDB');
-
-        // Verify remaining guided interactive kinds (match, bug-line, fill-blank, repair, explain)
-        const testGuidedKind = async (lessonId, sessionIndex, kind, solve) => {
-            const ch = content.Lessons.find(x => x.Id === lessonId);
-            const act = ch.Activities.find(x => x.Kind === kind && ch.Sessions[sessionIndex].ActivityIds.includes(x.Id));
-            assert.ok(act, `Missing guided ${kind} in ${lessonId}[${sessionIndex}]`);
-            await page.goto(base + `/study?section=lesson&unit=${lessonId}&session=${sessionIndex}`);
-            const box = page.locator(`details.study-question[data-activity-kind="${act.Kind}"]`).first();
-            await box.locator('summary').first().click();
-            await solve(box, act);
-        };
-        await testGuidedKind('CSJ02', 0, 'match', async (box, act) => {
-            for (const pair of act.Answers) {
-                const [r] = pair.split(':');
-                await box.locator(`#match-${act.Id}-${r}`).selectOption(pair);
-            }
-            await box.getByRole('button', { name: 'بررسی پاسخ', exact: true }).click();
-            await expect(box.getByRole('status')).toHaveText('درست بود.');
-        });
-        await testGuidedKind('CSJ01', 1, 'bug-line', async (box, act) => {
-            await box.locator(`input[name="guided-${act.Id}"][value="${act.Answers[0]}"]`).check();
-            await box.getByRole('button', { name: 'بررسی پاسخ', exact: true }).click();
-            await expect(box.getByRole('status')).toHaveText('درست بود.');
-        });
-        await testGuidedKind('CSJ01', 0, 'fill-blank', async (box, act) => {
-            await box.locator('input').fill(act.Solution);
-            await box.getByRole('button', { name: 'بررسی پاسخ', exact: true }).click();
-            await expect(box.getByRole('status')).toHaveText('درست بود.');
-        });
-        await testGuidedKind('CSJ03', 0, 'repair', async (box, act) => {
-            await box.getByRole('button', { name: 'شروع از کد مسئله', exact: true }).click();
-            await expect(box.locator('textarea')).toHaveValue(act.Code);
-            await box.locator('textarea').fill(act.SolutionCode);
-            await box.getByRole('button', { name: 'مقایسه با پاسخ مرجع', exact: true }).click();
-            await expect(box.getByRole('status')).toContainText('هم‌خوانی دارد');
-        });
-        await testGuidedKind('CSJ01', 1, 'explain', async (box, act) => {
-            await box.locator('textarea').fill(act.Solution);
-            await box.getByRole('button', { name: 'مقایسه با پاسخ مرجع', exact: true }).click();
-            await expect(box.getByText('پاسخ و معیار بررسی', { exact: true })).toBeVisible();
-        });
-        console.log('PASS guided match, bug-line, fill-blank, repair, and explain exercises render and grade deterministically');
-
-        // Verify multi-choice (CSJ05[0]) and order (CSJ16[0]) assessment kinds via free practice
-        for (const [unitId, qs] of [['CSJ05', content.StudyAssessments.CSJ05[0]], ['CSJ16', content.StudyAssessments.CSJ16[0]]]) {
-            await page.goto(base + `/study?section=practice&unit=${unitId}`);
-            await expect(page.locator('.study-session')).toContainText(unitId, { timeout: 15000 });
-            await expect(page.locator('fieldset.study-question').first()).toBeVisible({ timeout: 15000 });
-            await solveQuestions(qs, false);
-            await page.getByRole('button', { name: 'ثبت و بررسی پاسخ', exact: true }).click();
-            await expect(page.getByRole('region', { name: 'بازخورد پاسخ‌ها' })).toBeVisible({ timeout: 15000 });
-            await expect(page.locator('.study-main .feedback').first()).toContainText('100 از ۱۰۰');
-        }
-        console.log('PASS multi-choice and order question kinds grade cleanly end-to-end');
+        await page.locator('li[data-study-unit="CSJ02"]').getByRole('button', { name: /^(?:شروع رسمی|ادامهٔ رسمی|ادامهٔ معارفه|شروع درس)/ }).click();
+        await expect(page.locator('.chapter-briefing')).toBeVisible();
+        await page.getByRole('button', { name: 'شروع درس اول فصل', exact: true }).click();
+        await expect(page.locator('.chapter-briefing')).toHaveCount(0);
+        const csj02State = await page.evaluate(async () => JSON.parse(await ilearnOffline.read('progress')).Study.Topics.CSJ02);
+        assert.equal(csj02State.Mastered, false);
+        assert.equal(csj02State.BriefingCompleted, true);
+        console.log('PASS CSJ02 Modular v4 progression persists cleanly without premature mastery');
 
         // Verify zero archive links and Core Paths exposes only csharp-core & rest-api-core
         await expect(page.locator('#game-navigation a[href*="section=reference"]')).toHaveCount(0);
         await page.goto(base + '/study?section=paths');
         await expect(page.locator('#study-path-filter')).toBeVisible({ timeout: 30000 });
         const actualPaths = await page.locator('#study-path-filter option').evaluateAll(els => els.map(e => e.value));
-        assert.deepEqual(actualPaths, ['csharp-core', 'rest-api-core']);
+        assert.deepEqual(actualPaths, ['dev-foundations', 'csharp-core', 'rest-api-core']);
+        await page.locator('#study-path-filter').selectOption('dev-foundations');
+        await expect(page.locator('li[data-study-unit="DEV00"]')).toBeVisible();
         await page.locator('#study-path-filter').selectOption('csharp-core');
         await expect(page.locator('li[data-study-unit="CSJ01"]')).toBeVisible();
         await page.locator('#study-path-filter').selectOption('rest-api-core');
         await expect(page.locator('li[data-study-unit="RAJ01"]')).toBeVisible();
-        console.log('PASS Core paths expose only csharp-core and rest-api-core without archive navigation');
+        console.log('PASS Core paths expose dev-foundations, csharp-core, and rest-api-core without archive navigation');
 
         const longerAnswer = 'پاسخ تشریحی '.repeat(20);
-        await page.evaluate(async answer => {
-            const progress = JSON.parse(await ilearnOffline.read('progress'));
-            const topic = progress.Study.Topics.CSJ00;
+        const seedLab = {
+            ChapterId: 'CSJ18',
+            LabId: 'CSJ18-LAB-01',
+            Status: 'InProgress',
+            CurrentStep: 1,
+            PredictAnswer: 'پیش‌بینی آزمایش',
+            CompletedCheckpoints: ['predict'],
+            SpentSeconds: 90,
+            RemainingEstimatedMinutes: 10,
+            ReadmeLogDraft: 'یادداشت',
+            StartedAt: '2026-12-06T10:00:00Z',
+            CompletedAt: null,
+            UpdatedAt: '2026-12-06T10:05:00Z'
+        };
+        const seedAttempt = {
+            Id: '11111111-1111-4111-8111-111111111111',
+            ChapterId: 'CSJ00',
+            ScenarioOrder: 0,
+            AttemptMode: 'Official',
+            EvaluationMode: 'offline-rubric',
+            MainAnswer: longerAnswer,
+            FollowUpAnswers: ['پاسخ اول'],
+            CheckedRubricIndices: [0],
+            TriggeredRedFlagIndices: [],
+            Score: 80,
+            PassThreshold: 70,
+            Passed: true,
+            MissedCriteria: [],
+            RoutedLessonResumeIndices: [],
+            RoutedLabIds: [],
+            CreatedAt: '2026-12-06T10:00:00Z'
+        };
+        await page.evaluate(async ({ answer, lab, attempt }) => {
+            const bundle = JSON.parse(await ilearnOffline.loadProgressWithStores());
+            const loaded = JSON.parse(bundle.ProgressJson);
+            const topic = loaded.Study.Topics.CSJ00;
             topic.Draft = [answer];
             topic.InterviewAttempts[0].MainAnswer = answer;
-            await ilearnOffline.write('progress', JSON.stringify(progress));
-        }, longerAnswer);
+            await ilearnOffline.saveProgressWithStores(
+                JSON.stringify(loaded),
+                JSON.stringify([lab]),
+                JSON.stringify([attempt]));
+        }, { answer: longerAnswer, lab: seedLab, attempt: seedAttempt });
         await page.goto(base + '/profile');
         const exportFile = page.waitForEvent('download');
         await page.getByRole('button', { name: 'ذخیره فایل پشتیبان' }).click();
         const exported = JSON.parse(await readFile(await (await exportFile).path(), 'utf8'));
+        assert.equal(exported.Version, 1);
+        assert.equal(exported.Progress.Version, 3);
         assert.equal(exported.Progress.Study.Topics.CSJ00.Draft[0], longerAnswer);
+        assert.equal(exported.Progress.Study.LabProgress['CSJ18-LAB-01']?.PredictAnswer, 'پیش‌بینی آزمایش');
+        // Append-only IndexedDB store preserves prior official CSJ00 attempt plus newly appended seedAttempt
+        assert.equal(exported.Progress.Study.AssessmentAttempts?.length, 2);
+        assert.ok(exported.Progress.Study.AssessmentAttempts?.some(a => a.Id === '11111111-1111-4111-8111-111111111111'));
         const file = page.locator('#backup-file');
         const chooseBackup = backup => file.setInputFiles({
             name: 'ILearn-backup.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify(backup))
@@ -413,7 +271,14 @@ const server = require('./offline-server.cjs');
         await chooseBackup(malformed);
         await expect(page.getByRole('alert').filter({ hasText: 'فایل پشتیبان معتبر نیست' })).toBeVisible();
         await expect(restore).toHaveCount(0);
-        assert.deepEqual(await page.evaluate(async () => JSON.parse(await ilearnOffline.read('progress'))), exported.Progress);
+        const readRehydrated = () => page.evaluate(async () => {
+            const b = JSON.parse(await ilearnOffline.loadProgressWithStores());
+            const p = JSON.parse(b.ProgressJson);
+            if (b.Labs?.length) p.Study.LabProgress = Object.fromEntries(b.Labs.map(x => [x.LabId, x]));
+            if (b.Attempts?.length) p.Study.AssessmentAttempts = b.Attempts;
+            return p;
+        });
+        assert.deepEqual(await readRehydrated(), exported.Progress);
 
         await page.evaluate(() => ilearnOffline.write('progress', '{corrupted'));
         await page.reload();
@@ -427,7 +292,7 @@ const server = require('./offline-server.cjs');
         await expect(restore).toBeVisible();
         await Promise.all([page.waitForEvent('framenavigated'), restore.click()]);
         await expect(page.locator('#profile-name')).toHaveValue(exported.Profile.Name);
-        const restored = await page.evaluate(async () => JSON.parse(await ilearnOffline.read('progress')));
+        const restored = await readRehydrated();
         assert.equal(restored.Revision, exported.Progress.Revision + 1);
         assert.deepEqual(restored.Study, exported.Progress.Study);
         console.log('PASS backup validates current study state, preserves long answers, and restores over corrupt local progress');

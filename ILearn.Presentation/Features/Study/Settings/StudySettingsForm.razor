@@ -7,15 +7,16 @@
 <section class="work">
     <h2>@(Saved is null ? "برنامهٔ خودت را بساز" : "تنظیمات یادگیری")</h2>
     <p>مسیرهای دلخواهت را انتخاب کن، اولویتشان را بچین و زمان روزانه‌ات را مشخص کن.</p>
-    @if (weekdayError) { <p class="feedback error" role="alert">برای بودجهٔ روزها یک عدد وارد کن.</p> }
+    @if (weekdayError) { <p class="feedback error" role="alert">برای بودجهٔ روزها یک عدد معتبر (۰ تا ۱۴۴۰) وارد کن.</p> }
+    @if (thresholdError) { <p class="feedback error" role="alert">حد نصاب قبولی مصاحبه باید بین ۵۰ تا ۱۰۰ درصد باشد.</p> }
     <EditForm class="study-settings" Model="settings" OnSubmit="SaveSettings" novalidate>
         <ValidationSummary />
         <fieldset class="study-course-section" disabled="@Busy">
             <legend>مسیرهای فعال آموزشگاه (مصاحبه‌محور)</legend>
             <div class="study-section-head">
-                <p class="muted study-section-note">مسیرهای مصاحبه‌محور فعال را انتخاب کن و اولویت روزانه را بچین. دروس جدید بعدی (SQL، ASP.NET Core، EF Core، Redis و...) پس از ساخت خودکار به همین فهرست اضافه می‌شوند.</p>
+                <p class="muted study-section-note">دوره‌ها به ترتیب استاندارد یادگیری (شروع از مسیر ۰ برای صفر دانش تا مسیرهای تخصصی) چیده شده‌اند. مسیرهای دلخواهت را انتخاب کن و اولویت روزانه را بچین؛ فصل‌های جدید بعدی خودکار به همین فهرست اضافه می‌شوند.</p>
                 <span class="study-limit-badge @(AtLimit ? "is-full" : null)" role="status">
-                    انتخاب‌شده: @settings.Paths.Length از @EffectiveLimit مسیر
+                    انتخاب‌شده: @PersianDates.ToPersianDigits(settings.Paths.Length) از @PersianDates.ToPersianDigits(EffectiveLimit) مسیر
                 </span>
             </div>
             @if (settings.Paths.Length == 0)
@@ -24,7 +25,7 @@
             }
             else if (AtLimit && Paths.Count > EffectiveLimit)
             {
-                <p class="muted study-limit-note">به سقف @EffectiveLimit مسیر هم‌زمان رسیدی؛ برای انتخاب مسیر دیگر ابتدا یکی از مسیرهای فعال را بردار.</p>
+                <p class="muted study-limit-note">به سقف @PersianDates.ToPersianDigits(EffectiveLimit) مسیر هم‌زمان رسیدی؛ برای انتخاب مسیر دیگر ابتدا یکی از مسیرهای فعال را بردار.</p>
             }
 
             <div class="study-course-grid" role="group" aria-label="انتخاب مسیرهای یادگیری">
@@ -82,10 +83,10 @@
                                     {
                                         <span class="priority-handle" data-drag-handle="true" aria-hidden="true" title="برای تغییر اولویت بکش">⋮⋮</span>
                                     }
-                                    <span class="priority-rank @(index == 0 ? "is-primary" : null)">@(index == 0 ? "۱ · اصلی" : (index + 1).ToString())</span>
+                                    <span class="priority-rank @(index == 0 ? "is-primary" : null)">@(index == 0 ? "۱ · اصلی" : PersianDates.ToPersianDigits(index + 1))</span>
                                     <div class="priority-meta">
                                         <span class="priority-title"><LearningText Text="@course.DisplayTitle" Inline="true" /></span>
-                                        <span class="muted">@total فصل</span>
+                                        <span class="muted">@PersianDates.ToPersianDigits(total) فصل</span>
                                     </div>
                                 </div>
                                 <div class="priority-actions">
@@ -121,7 +122,7 @@
                 {
                     <button type="button" class="study-preset-btn"
                             aria-pressed="@(settings.DailyMinutes == preset ? "true" : "false")"
-                            @onclick="() => settings.DailyMinutes = preset">@preset دقیقه</button>
+                            @onclick="() => settings.DailyMinutes = preset">@PersianDates.ToPersianDigits(preset) دقیقه</button>
                 }
             </div>
             @if (settings.DailyMinutes is > 0 and < 12)
@@ -138,7 +139,7 @@
                         var mins = preset;
                         <button type="button" class="study-preset-btn"
                                 aria-pressed="@(settings.EmergencyMinutes == mins ? "true" : "false")"
-                                @onclick="() => settings.EmergencyMinutes = mins">@mins دقیقه</button>
+                                @onclick="() => settings.EmergencyMinutes = mins">@PersianDates.ToPersianDigits(mins) دقیقه</button>
                     }
                 </div>
                 <p class="muted">در روزهای پرمشغله با کلیک روی دکمهٔ «تایم اضطراری» در صفحهٔ امروز، برنامه به این زمان کوتاه تنظیم می‌شود.</p>
@@ -156,8 +157,9 @@
                 </div>
             </details>
             <details>
-                <summary>هدف‌ها و پیشنهاد تغییر بودجه</summary>
+                <summary>هدف‌ها، حد نصاب قبولی و پیشنهاد تغییر بودجه</summary>
                 <div class="study-fields">
+                    <label class="study-budget">حد نصاب قبولی مصاحبه (٪ · ۵۰ تا ۱۰۰) <InputNumber min="50" max="100" @bind-Value="settings.PassThresholdPercent" /></label>
                     <label>هدف میان‌مدت <InputText @bind-Value="settings.Goal" maxlength="250" /></label>
                     <label>هدف بلندمدت <InputText @bind-Value="settings.LongTermGoal" maxlength="250" /></label>
                     <label class="study-option"><InputCheckbox @bind-Value="settings.Suggestions" /> پیشنهاد تغییر بودجه</label>
@@ -177,7 +179,7 @@
 
 @code {
     static readonly int[] BudgetPresets = [15, 30, 45, 60];
-    static readonly int[] EmergencyPresets = [2, 5, 10];
+    static readonly int[] EmergencyPresets = [10, 15, 20];
 
     [Parameter] public StudySettings? Saved { get; set; }
     [Parameter] public StudyProgress? Progress { get; set; }
@@ -193,7 +195,7 @@
     ElementReference priorityList;
     IJSObjectReference? studyModule;
     DotNetObjectReference<StudySettingsForm>? selfRef;
-    bool weekdayError, dragAttached, disposed, initialized;
+    bool weekdayError, thresholdError, dragAttached, disposed, initialized;
     string priorityAnnouncement = "";
 
     RenderFragment<string> CourseCard => path => __builder =>
@@ -217,7 +219,7 @@
             <span class="course-card-top">
                 <span class="course-emblem"><bdi>@CourseEmblem(course)</bdi></span>
                 <span class="course-state-pill @(selected ? "is-selected" : null)">
-                    @(selected ? $"✓ اولویت {rank}" : AtLimit ? "سقف تکمیل" : "+ افزودن")
+                    @(selected ? $"✓ اولویت {PersianDates.ToPersianDigits(rank)}" : AtLimit ? "سقف تکمیل" : "+ افزودن")
                 </span>
             </span>
             <span class="course-card-title"><LearningText Text="@course.DisplayTitle" Inline="true" /></span>
@@ -258,6 +260,7 @@
             settings.Paths = kept.Length > 0 ? kept : [Paths[0]];
         }
         if (settings.EmergencyMinutes <= 0) settings.EmergencyMinutes = StudyScheduleSettings.DefaultEmergencyMinutes;
+        if (settings.PassThresholdPercent is <= 0 or > 100) settings.PassThresholdPercent = InterviewEvaluationResult.DefaultPassScore;
         foreach (var (day, minutes) in settings.WeekdayMinutes)
             dayDraft[day] = minutes.ToString(CultureInfo.InvariantCulture);
     }
@@ -288,14 +291,15 @@
 
     string CourseStatusText(CourseReadinessInfo? readiness, int total, int mastered)
     {
+        var totalFa = PersianDates.ToPersianDigits(total);
         if (readiness is { AvailableChapters: 0, RequiredCourseIds.Count: > 0 } && mastered < total)
         {
             var req = string.Join(" و ", readiness.RequiredCourseIds.Select(Content.CourseTitle));
-            return $"{total} فصل · نیازمند {req}";
+            return $"{totalFa} فصل · نیازمند {req}";
         }
-        if (mastered > 0 && mastered >= total) return $"{total} فصل · کامل تسلط‌یافته ✓";
-        if (mastered > 0) return $"{total} فصل · {mastered} تسلط‌یافته";
-        return $"{total} فصل · آمادهٔ شروع";
+        if (mastered > 0 && mastered >= total) return $"{totalFa} فصل · کامل تسلط‌یافته ✓";
+        if (mastered > 0) return $"{totalFa} فصل · {PersianDates.ToPersianDigits(mastered)} تسلط‌یافته";
+        return $"{totalFa} فصل · آمادهٔ شروع";
     }
 
     IReadOnlyList<string> MissingPrerequisiteCourses()
@@ -325,12 +329,13 @@
     {
         if (string.IsNullOrWhiteSpace(course.Summary)) return "";
         return course.Summary.StartsWith("واحد", StringComparison.Ordinal)
-            ? $"{count} {course.Summary}"
+            ? $"{PersianDates.ToPersianDigits(count)} {course.Summary}"
             : course.Summary;
     }
 
     static string CourseEmblem(Course course)
     {
+        if (course.Id == Lesson.DevFoundationsSubject) return "DEV CORE";
         if (course.Id == Lesson.CSharpCoreSubject) return "C# CORE";
         if (course.Id == Lesson.RestApiCoreSubject) return "API CORE";
         return course.Title.Split(' ', StringSplitOptions.RemoveEmptyEntries).FirstOrDefault() ?? course.Id;
@@ -343,7 +348,7 @@
         else if (!AtLimit)
         {
             settings.Paths = [.. settings.Paths, path];
-            priorityAnnouncement = $"{CourseInfo(path).Title} با اولویت {settings.Paths.Length} اضافه شد.";
+            priorityAnnouncement = $"{CourseInfo(path).Title} با اولویت {PersianDates.ToPersianDigits(settings.Paths.Length)} اضافه شد.";
         }
     }
 
@@ -380,7 +385,7 @@
         list.RemoveAt(fromIndex);
         list.Insert(toIndex, item);
         settings.Paths = [.. list];
-        priorityAnnouncement = $"{CourseInfo(item).Title} به اولویت {toIndex + 1} منتقل شد.";
+        priorityAnnouncement = $"{CourseInfo(item).Title} به اولویت {PersianDates.ToPersianDigits(toIndex + 1)} منتقل شد.";
     }
 
     void OnPriorityKeyDown(KeyboardEventArgs e, int index)
@@ -395,13 +400,19 @@
     async Task SaveSettings(EditContext context)
     {
         weekdayError = false;
+        thresholdError = false;
         if (Busy || settings.Paths.Length == 0 || !context.Validate()) return;
+        if (settings.PassThresholdPercent is < 50 or > 100)
+        {
+            thresholdError = true;
+            return;
+        }
         var weekdays = new Dictionary<DayOfWeek, int>();
         foreach (var (day, raw) in dayDraft)
         {
             var normalized = ActivityEvaluation.NormalizeDigits(raw).Trim();
             if (string.IsNullOrWhiteSpace(normalized)) continue;
-            if (!int.TryParse(normalized, NumberStyles.Integer, CultureInfo.InvariantCulture, out var minutes))
+            if (!int.TryParse(normalized, NumberStyles.Integer, CultureInfo.InvariantCulture, out var minutes) || minutes is < 0 or > 1440)
             {
                 weekdayError = true;
                 return;

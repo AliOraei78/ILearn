@@ -16,6 +16,10 @@ import patches_p2_p4
 import patches_pass2
 import patches_pass3
 import patches_pass4
+import pilot_csj18_v4
+import modular_v4_labs_p0_p2
+import modular_v4_labs_p3_p4
+import modular_v4_wave5
 
 ROOT = HERE.parents[2]
 BASELINE_PATH = HERE / "baseline_csharp_core.json"
@@ -23,8 +27,8 @@ PACK_PATH = ROOT / "artifacts" / "curriculum-study.pack"
 
 SPLIT_3_CHAPTERS = {"CSJ06", "CSJ07", "CSJ11", "CSJ13", "CSJ15", "CSJ21", "CSJ22", "CSJ23", "CSJ24"}
 SPLIT_4_CHAPTERS = {"CSJ00"}
-EXPECTED_TOTAL_SESSIONS = 61
-EXPECTED_SCENARIOS = 65
+EXPECTED_TOTAL_SESSIONS = 65
+EXPECTED_SCENARIOS = 71
 EXPECTED_GUIDED_KINDS = {"choice", "explain", "workshop", "fill-blank", "bug-line", "order", "match", "repair"}
 
 NON_PERSIAN_RE = re.compile(r"[\u06C1\u064A\u0643\u0629\u0649\u06BE\u06D2\u0660-\u0669]")
@@ -47,51 +51,18 @@ def _clean_opt_len(opt_text: str) -> int:
 def validate_live_csharp(course: dict, lessons: list[dict], assess_map: dict) -> list[str]:
     failures: list[str] = []
     pos_by_id = {l["Id"]: idx for idx, l in enumerate(lessons)}
-    expected_ids = [f"CSJ{i:02d}" for i in range(25)]
+    expected_ids = [f"CSJ{i:02d}" for i in range(27)]
     if [l["Id"] for l in lessons] != expected_ids:
         failures.append(f"Expected lesson IDs {expected_ids}, got {[l['Id'] for l in lessons]}")
 
-    # Placement validation
+    # Placement validation (Modular v4 purged MCQ placements)
     pqs = course.get("PlacementQuestions") or []
-    if len(pqs) != 12:
-        failures.append(f"Expected 12 placement questions, got {len(pqs)}")
-    pq_slots = Counter()
-    pq_with_code = 0
-    pq_longest = 0
-    pq_shortest = 0
-    for idx, q in enumerate(pqs):
-        opts = q.get("Options") or []
-        hints = q.get("OptionHints") or []
-        if len(opts) < 3 or len(hints) != len(opts):
-            failures.append(f"Placement Q{idx+1}: invalid options or hints count")
-        ans = q.get("AnswerIndex", -1)
-        if not (0 <= ans < len(opts)):
-            failures.append(f"Placement Q{idx+1}: invalid AnswerIndex {ans}")
-        else:
-            pq_slots[ans] += 1
-            lens = [_clean_opt_len(o) for o in opts]
-            if lens[ans] == max(lens):
-                pq_longest += 1
-            if lens[ans] == min(lens):
-                pq_shortest += 1
-        if q.get("Code") is None:
-            failures.append(f"Placement Q{idx+1}: Code must not be None")
-        elif (q.get("Code") or "").strip():
-            pq_with_code += 1
-        for oi in range(len(opts)):
-            if oi != ans and not hints[oi].strip():
-                failures.append(f"Placement Q{idx+1}: missing OptionHint at wrong index {oi}")
-    if pq_slots != Counter({0: 3, 1: 3, 2: 3, 3: 3}):
-        failures.append(f"Placement AnswerIndex imbalanced: {dict(pq_slots)}")
-    if pq_with_code < 10:
-        failures.append(f"Placement questions with Code must be >= 10, got {pq_with_code}")
-    if pq_longest > 4:
-        failures.append(f"Placement longest-is-correct {pq_longest}/12 > 4")
-    if pq_shortest > 4:
-        failures.append(f"Placement shortest-is-correct {pq_shortest}/12 > 4")
+    if pqs:
+        failures.append(f"PlacementQuestions must be empty in Modular v4, got {len(pqs)}")
 
     total_sessions = 0
     total_scenarios = 0
+    has_non_modular = False
     seen_activity_kinds: set[str] = set()
     guided_slots = Counter()
     guided_total = 0
@@ -128,27 +99,40 @@ def validate_live_csharp(course: dict, lessons: list[dict], assess_map: dict) ->
         if [s.get("ResumeIndex") for s in sessions] != list(range(len(sessions))):
             failures.append(f"{lid}: Session ResumeIndex must equal 0..{len(sessions)-1}")
 
+        is_modular = bool((lesson.get("JobReady") or {}).get("UsesModularFlow"))
         acts = lesson.get("Activities") or []
         act_map = {a["Id"]: a for a in acts}
         if len(act_map) != len(acts):
             failures.append(f"{lid}: duplicate activity Id")
-        ch_guided_total = sum(1 for a in acts if a.get("Kind") == "choice")
-        ch_guided_longest = sum(
-            1 for a in acts
-            if a.get("Kind") == "choice"
-            and _clean_opt_len(a["Options"][int(a["Answers"][0])]) == max(_clean_opt_len(o) for o in a["Options"])
-        )
-        if ch_guided_total >= 2 and ch_guided_longest > 1:
-            failures.append(f"{lid}: per-chapter guided longest-is-correct {ch_guided_longest}/{ch_guided_total} > 1")
-        act_ids = [a["Id"] for a in acts]
-        sess_act_ids = [aid for s in sessions for aid in s.get("ActivityIds") or []]
-        if Counter(act_ids) != Counter(sess_act_ids):
-            failures.append(f"{lid}: Teaching sessions must cover each activity once ({act_ids} vs {sess_act_ids})")
+
+        if is_modular:
+            if acts:
+                failures.append(f"{lid}: modular v4 chapter must have 0 Activities/MCQs")
+            if assess_map.get(lid):
+                failures.append(f"{lid}: modular v4 chapter must have 0 StudyAssessments variants")
+            lesson_dump = re.sub(r"\bAuthenticationTicket\b", "", json.dumps(lesson, ensure_ascii=False))
+            if re.search(r"ticket|تیکت|TKT-|\bSLA\b", lesson_dump, re.IGNORECASE):
+                failures.append(f"{lid}: modular v4 chapter still contains Ticketing/TKT/SLA reference")
+        else:
+            ch_guided_total = sum(1 for a in acts if a.get("Kind") == "choice")
+            has_non_modular = True
+            ch_guided_longest = sum(
+                1 for a in acts
+                if a.get("Kind") == "choice"
+                and _clean_opt_len(a["Options"][int(a["Answers"][0])]) == max(_clean_opt_len(o) for o in a["Options"])
+            )
+            if ch_guided_total >= 2 and ch_guided_longest > 1:
+                failures.append(f"{lid}: per-chapter guided longest-is-correct {ch_guided_longest}/{ch_guided_total} > 1")
+            act_ids = [a["Id"] for a in acts]
+            sess_act_ids = [aid for s in sessions for aid in s.get("ActivityIds") or []]
+            if Counter(act_ids) != Counter(sess_act_ids):
+                failures.append(f"{lid}: Teaching sessions must cover each activity once ({act_ids} vs {sess_act_ids})")
 
         for s_idx, s in enumerate(sessions):
             text = s.get("Text") or ""
-            if len(text) < 1100:
-                failures.append(f"{lid} S{s_idx}: session too short ({len(text)} < 1100 chars)")
+            min_len = 800 if is_modular else 1100
+            if len(text) < min_len:
+                failures.append(f"{lid} S{s_idx}: session too short ({len(text)} < {min_len} chars)")
             h3_count = len(re.findall(r"(?m)^###\s+", text))
             if h3_count < 2:
                 failures.append(f"{lid} S{s_idx}: needs >= 2 '### ' headings (got {h3_count})")
@@ -173,11 +157,19 @@ def validate_live_csharp(course: dict, lessons: list[dict], assess_map: dict) ->
                 failures.append(f"{lid} S{s_idx}: double bullet '- - ' in session text")
             if not (s.get("CommonMistake") or "").strip():
                 failures.append(f"{lid} S{s_idx}: missing CommonMistake")
-            p = s.get("Practice")
-            if not p or not (p.get("Prompt") or "").strip() or not (p.get("Criteria") or "").strip():
-                failures.append(f"{lid} S{s_idx}: missing Practice")
-            if not (s.get("ActivityIds") or []):
-                failures.append(f"{lid} S{s_idx}: session must map >= 1 ActivityId")
+            if is_modular:
+                if s.get("SessionType") != "Lesson":
+                    failures.append(f"{lid} S{s_idx}: SessionType must be 'Lesson'")
+                if (s.get("EstimatedMinutes") or 0) <= 0:
+                    failures.append(f"{lid} S{s_idx}: EstimatedMinutes must be > 0")
+                if s.get("Practice") is not None or (s.get("ActivityIds") or []):
+                    failures.append(f"{lid} S{s_idx}: modular chapter must omit Practice and ActivityIds")
+            else:
+                p = s.get("Practice")
+                if not p or not (p.get("Prompt") or "").strip() or not (p.get("Criteria") or "").strip():
+                    failures.append(f"{lid} S{s_idx}: missing Practice")
+                if not (s.get("ActivityIds") or []):
+                    failures.append(f"{lid} S{s_idx}: session must map >= 1 ActivityId")
 
         for act in acts:
             ak = act["Kind"]
@@ -247,7 +239,16 @@ def validate_live_csharp(course: dict, lessons: list[dict], assess_map: dict) ->
                 if sum(1 for r in rubric if (r.get("RedFlagHint") or "").strip()) < 2:
                     failures.append(f"{lid} scenario[{sc_idx}]: Rubric needs >= 2 RedFlagHints")
 
-        # Assessments
+        if is_modular:
+            tools_parent = str(HERE.parent)
+            if tools_parent not in sys.path:
+                sys.path.insert(0, tools_parent)
+            from modular_v4_validator import validate_modular_v4_chapter
+
+            failures.extend(validate_modular_v4_chapter(lesson, assess_map))
+            continue
+
+        # Assessments (legacy unconverted chapters until Phase 2)
         variants = assess_map.get(lid) or []
         if len(variants) < 5:
             failures.append(f"{lid}: assessments need >= 5 variants")
@@ -318,13 +319,8 @@ def validate_live_csharp(course: dict, lessons: list[dict], assess_map: dict) ->
         failures.append(f"Expected {EXPECTED_TOTAL_SESSIONS} sessions, got {total_sessions}")
     if total_scenarios != EXPECTED_SCENARIOS:
         failures.append(f"Expected {EXPECTED_SCENARIOS} interview scenarios, got {total_scenarios}")
-    missing_kinds = sorted(EXPECTED_GUIDED_KINDS - seen_activity_kinds)
-    if missing_kinds:
-        failures.append(f"Missing guided activity kinds: {missing_kinds}")
-    if guided_total and (guided_longest / guided_total) > 0.36:
-        failures.append(f"Guided longest-is-correct {(guided_longest / guided_total)*100:.1f}% > 36%")
-    if assess_total and (assess_longest / assess_total) > 0.36:
-        failures.append(f"Assessment longest-is-correct {(assess_longest / assess_total)*100:.1f}% > 36%")
+    if has_non_modular:
+        failures.append("All csharp-core chapters must be migrated to Modular v4")
 
     # Bundle-wide text hygiene: zero raw literal escapes, Arabic letters, formal plural, raw markdown leaks
     bundle = json.dumps([course, lessons, assess_map], ensure_ascii=False)
@@ -372,7 +368,10 @@ def validate_live_csharp(course: dict, lessons: list[dict], assess_map: dict) ->
     rich_inline_re = re.compile(
         r"(`[^`\r\n]+`)|(\*\*(?=\S)(?:[^*\r\n]|\*(?!\*))+?(?<=\S)\*\*)|((?<![A-Za-z0-9_*])\*(?=\S)[^*\r\n]+?(?<=\S)\*(?![A-Za-z0-9_*]))"
     )
-    skip_md_keys = {"Code", "Example", "ExampleOutput", "SolutionCode", "ReferenceFiles"}
+    skip_md_keys = {
+        "Code", "Example", "ExampleOutput", "SolutionCode", "ReferenceFiles",
+        "InitialExperimentCode", "ReadmeLogTemplate",
+    }
 
     def _scan_md(node, path: str):
         if isinstance(node, dict):
@@ -410,8 +409,13 @@ def build_csharp_core() -> tuple[dict, list[dict], dict]:
     patches_pass2.apply(course, by_id, assess)
     patches_pass3.apply(course, by_id, assess)
     patches_pass4.apply(course, by_id, assess)
+    pilot_csj18_v4.apply(by_id["CSJ18"], assess)
+    modular_v4_labs_p0_p2.apply(by_id, assess)
+    modular_v4_labs_p3_p4.apply(by_id, assess)
+    modular_v4_wave5.apply(course, by_id, assess)
 
-    ordered_lessons = [by_id[f"CSJ{i:02d}"] for i in range(25)]
+    course.pop("PlacementQuestions", None)
+    ordered_lessons = [by_id[f"CSJ{i:02d}"] for i in range(27)]
     failures = validate_live_csharp(course, ordered_lessons, assess)
     if failures:
         print(f"CSHARP-CORE PREFLIGHT FAILED ({len(failures)}):")
@@ -421,6 +425,8 @@ def build_csharp_core() -> tuple[dict, list[dict], dict]:
 
     course.pop("Track", None)
     for lesson in ordered_lessons:
+        if lesson.get("JobReady"):
+            lesson["JobReady"].pop("ProjectChecklist", None)
         for activity in lesson.get("Activities", []):
             activity.pop("CodeRoomTemplate", None)
 

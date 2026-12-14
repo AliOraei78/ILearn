@@ -3,7 +3,8 @@
 @{
     var unlocked = Topic is not null && Planner is not null && Data is not null && Planner.Unlocked(Topic, Data);
     var inActivePaths = Data?.Settings?.Paths.Contains(Lesson.Subject) == true;
-    var nextTask = unlocked && Topic is not null && Planner is not null && Data is not null
+    var masteryAccess = State is { Mastered: true } or { EverMastered: true } or { WeakReviewPending: true } or { RemedialReturnToInterview: true };
+    var nextTask = (unlocked || masteryAccess) && Topic is not null && Planner is not null && Data is not null
         ? Planner.Next(Topic, Data, Today)
         : null;
     var hasOverview = !string.IsNullOrWhiteSpace(Lesson.Summary) ||
@@ -11,7 +12,11 @@
                       !string.IsNullOrWhiteSpace(Lesson.Example);
     var jobReady = Lesson.JobReady;
     var isReviewMode = jobReady is { IsFoundationPrimer: false } && CoursePlacementService.EffectiveMode(State) == TopicStudyMode.Review;
-    var canOpenInterview = unlocked && InterviewSimulatorService.CanJumpToInterviewSimulator(Lesson, State);
+    var canOpenInterview = (unlocked || masteryAccess) && InterviewSimulatorService.CanJumpToInterviewSimulator(Lesson, State);
+    var effectivePass = StudyScheduleSettings.EffectivePassThreshold(Data?.Settings);
+    var chapterAttempts = Data?.AssessmentAttempts
+        .Where(a => string.Equals(a.ChapterId, Lesson.Id, StringComparison.Ordinal))
+        .ToArray() ?? [];
 }
 
 <section class="work study-reader" aria-labelledby="chapter-preview-title">
@@ -30,20 +35,16 @@
         <nav class="study-lesson-nav" aria-label="بخش‌های درس">
             @for (var index = 0; index < Lesson.Sessions.Length; index++)
             {
+                if (Lesson.Sessions[index].IsDeprecated) continue;
                 var resume = Lesson.GetSessionResumeIndex(index);
                 var done = IsPartCompleted(index, resume);
-                var exerciseCount = PartExerciseCount(index);
                 <a class="button-link" href="@Chapter(Lesson.Id, resume)"
                    aria-current="@(index == Position ? "page" : null)">
-                    <bdi class="study-lesson-id">@((index + 1).ToString("00"))</bdi>
+                    <bdi class="study-lesson-id">@PersianDates.ToPersianDigits(Lesson.ActiveSessionNumber(index).ToString("00"))</bdi>
                     <span class="study-nav-part-title">
                         <LearningText Text="@Lesson.Sessions[index].Title" Inline="true" RichMarkdown="true" />
                         @if (done) { <span class="study-part-check" aria-label="خوانده‌شده"> ✓</span> }
                     </span>
-                    @if (exerciseCount > 0)
-                    {
-                        <span class="muted study-nav-part-meta">@exerciseCount تمرین</span>
-                    }
                 </a>
             }
         </nav>
@@ -54,25 +55,123 @@
                 <JobReadyContextPanel Topic="Topic" Lesson="Lesson" Meta="jobReady" State="State" Busy="Busy"
                                       ShowSimulatorJump="@(!isReviewMode && canOpenInterview && OnJumpToSimulator.HasDelegate)"
                                       OnSetMode="mode => OnSetMode.InvokeAsync((Topic, mode))"
-                                      OnToggleChecklist="idx => OnToggleChecklist.InvokeAsync((Topic, idx))"
                                       OnJumpToSimulator="() => OnJumpToSimulator.InvokeAsync(Topic)" />
+                @if (!isReviewMode)
+                {
+                    <details class="session-outline">
+                        <summary>معارفه و نقشهٔ کلی این فصل</summary>
+                        <ChapterBriefingView Lesson="Lesson" Busy="Busy"
+                                             BeginnerMode="@(Data?.CoursePlacements.GetValueOrDefault(Lesson.Subject)?.SkippedAsBeginner == true)"
+                                             CanTestOut="@(jobReady.Interview is not null && State?.Mastered != true && OnTestOut.HasDelegate)"
+                                             OnComplete="@(unlocked && Data?.Settings is not null ? EventCallback.Factory.Create(this, () => OnStartOfficial.InvokeAsync((Topic, !inActivePaths, State is { BriefingCompleted: true } or { SkippedBriefing: true } ? 0 : null))) : default)"
+                                             OnSkip="@(Data?.Settings is not null && State is not { Mastered: true } and not { Skipped: true } and not { BriefingCompleted: true } and not { SkippedBriefing: true } && OnSkipBriefing.HasDelegate ? EventCallback.Factory.Create(this, () => OnSkipBriefing.InvokeAsync(Topic)) : default)"
+                                             OnStartTestOut="() => OnTestOut.InvokeAsync(Topic)" />
+                    </details>
+                }
             }
 
             @if (!isReviewMode)
             {
                 <StudyLessonPart @key="(Lesson.Id, Position)" Lesson="Lesson" Position="Position"
+                                 HidePracticePanel="true"
                                  Responses="State?.GuidedResponses" PlayerId="PlayerId" />
 
+                var prevPos = Lesson.PreviousActiveSessionPosition(Position);
+                var nextPos = Lesson.NextActiveSessionPosition(Position);
+                var currentResume = Lesson.GetSessionResumeIndex(Position);
                 <div class="toolbar study-part-pager" aria-label="جابه‌جایی بین بخش‌های فصل">
-                    @if (Position > 0)
+                    @if (prevPos is { } prev)
                     {
-                        <a class="button-link" href="@Chapter(Lesson.Id, Lesson.GetSessionResumeIndex(Position - 1))">→ بخش قبلی</a>
+                        <a class="button-link" href="@Chapter(Lesson.Id, Lesson.GetSessionResumeIndex(prev))">→ بخش قبلی</a>
                     }
-                    @if (Position + 1 < Lesson.Sessions.Length)
+                    @if (nextPos is { } next)
                     {
-                        <a class="button-link primary" href="@Chapter(Lesson.Id, Lesson.GetSessionResumeIndex(Position + 1))">بخش بعدی ←</a>
+                        <a class="button-link primary" href="@Chapter(Lesson.Id, Lesson.GetSessionResumeIndex(next))">بخش بعدی ←</a>
+                    }
+                    @if (Data?.Settings is not null && Topic is not null &&
+                         State is not { Mastered: true } and not { Skipped: true } &&
+                         !IsPartCompleted(Position, currentResume) &&
+                         State?.SkippedLessonResumeIndices.Contains(currentResume) != true &&
+                         OnSkipLesson.HasDelegate)
+                    {
+                        <button type="button" disabled="@Busy" @onclick="() => OnSkipLesson.InvokeAsync((Topic, Position))">
+                            رد کردن این درس (Skip)
+                        </button>
                     }
                 </div>
+            }
+
+            @if (Lesson.PracticalLabs.Length > 0 && Topic is not null)
+            {
+                <section class="chapter-hub-panel" aria-label="آزمایشگاه‌های عملی PRIMM">
+                    <h4>آزمایشگاه‌های عملی (PRIMM · ShopCore)</h4>
+                    <ul class="study-list">
+                        @{
+                            var orderedLabs = Lesson.OrderedPracticalLabs();
+                        }
+                        @for (var li = 0; li < orderedLabs.Length; li++)
+                        {
+                            var lab = orderedLabs[li];
+                            var labNum = li + 1;
+                            var linkedLessonNum = Lesson.PrimaryLinkedLessonNumber(lab);
+                            var lp = Data?.LabProgress.GetValueOrDefault(lab.Id);
+                            var optional = Data is not null && ProgressMigrator.IsLabSuggestedOptional(Lesson, Data, lab.Id);
+                            var skippedLab = State?.SkippedLabIds.Contains(lab.Id) == true || lp?.Status == LabProgressStatus.Skipped;
+                            var doneLab = lp?.Status == LabProgressStatus.Completed;
+                            var previouslyCompletedLab = !doneLab && lp?.CompletedOnce == true;
+                            <li @key="lab.Id">
+                                <strong>
+                                    <span class="study-step-num">@PersianDates.ToPersianDigits(labNum)</span>
+                                    <bdi class="study-lesson-id">@lab.Id</bdi> · <LearningText Text="@lab.Title" Inline="true" RichMarkdown="true" />
+                                    @if (optional && !doneLab && !previouslyCompletedLab)
+                                    {
+                                        <span class="badge is-optional">آزمایشگاه پیشنهادی (اختیاری)</span>
+                                    }
+                                    else if (doneLab)
+                                    {
+                                        <span class="exercise-status-badge is-done">تکمیل‌شده ✓</span>
+                                    }
+                                    else if (previouslyCompletedLab)
+                                    {
+                                        <span class="exercise-status-badge">قبلاً تکمیل‌شده · نیازمند مرور</span>
+                                    }
+                                    else if (skippedLab)
+                                    {
+                                        <span class="exercise-kind-badge">Skip‌شده</span>
+                                    }
+                                    else if (lp?.Status == LabProgressStatus.InProgress)
+                                    {
+                                        <span class="exercise-kind-badge">در حال انجام (@PersianDates.ToPersianDigits(Math.Max(1, lp.RemainingEstimatedMinutes)) دقیقه باقیمانده)</span>
+                                    }
+                                </strong>
+                                <span class="muted">@(linkedLessonNum is { } ln ? $"پس از درس {PersianDates.ToPersianDigits(ln)} · " : "")@(lab.LabTier == LabTier.CrisisLab ? "CrisisLab" : "MicroLab") · تخمین @PersianDates.ToPersianDigits(lab.EstimatedMinutes) دقیقه · مسیر <code dir="ltr">@lab.IsolatedModulePath</code></span>
+                                @if (Data?.Settings is not null && OnStartLab.HasDelegate)
+                                {
+                                    var canRunLab = unlocked || State is { Mastered: true } or { EverMastered: true } || State?.RemedialLabIds.Contains(lab.Id) == true;
+                                    if (canRunLab)
+                                    {
+                                        <div class="toolbar">
+                                            <button type="button" class="@(!doneLab && !optional ? "primary" : null)" disabled="@Busy"
+                                                    @onclick="() => OnStartLab.InvokeAsync((Topic, lab.Id))">
+                                                @(doneLab ? "مرور دوبارهٔ آزمایش" : lp?.Status == LabProgressStatus.InProgress ? "ادامهٔ آزمایش" : "اجرای آزمایشگاه")
+                                            </button>
+                                            @if (!doneLab && !skippedLab && State is not { Mastered: true } and not { Skipped: true } && OnSkipLab.HasDelegate)
+                                            {
+                                                <button type="button" disabled="@Busy" @onclick="() => OnSkipLab.InvokeAsync((Topic, lab.Id))">
+                                                    رد کردن آزمایشگاه (Skip)
+                                                </button>
+                                            }
+                                        </div>
+                                    }
+                                    else
+                                    {
+                                        <p class="muted">برای اجرای رسمی این آزمایشگاه ابتدا پیش‌نیازهای فصل را کامل کن یا Test-Out بده.</p>
+                                    }
+                                }
+                            </li>
+                        }
+                    </ul>
+                </section>
             }
 
             @if (canOpenInterview && jobReady?.Interview is { } simChallenge && Topic is not null)
@@ -80,7 +179,10 @@
                 @if (isReviewMode)
                 {
                     <InterviewSimulatorPanel Topic="Topic" Lesson="Lesson" Challenge="simChallenge" State="State"
-                                             Today="Today" Busy="Busy"
+                                             Today="Today" Busy="Busy" PassThreshold="@effectivePass"
+                                             AttemptHistory="@chapterAttempts"
+                                             OnJumpToLesson="pos => OnStartOfficial.InvokeAsync((Topic, !inActivePaths, pos))"
+                                             OnJumpToLab="labId => OnStartLab.InvokeAsync((Topic, labId))"
                                              OnRecordResult="payload => OnRecordInterview.InvokeAsync((Topic, payload))" />
                 }
                 else
@@ -88,7 +190,10 @@
                     <details class="chapter-simulator-details">
                         <summary>شبیه‌ساز مصاحبهٔ این فصل (سناریو + Follow-up + Rubric آفلاین)</summary>
                         <InterviewSimulatorPanel Topic="Topic" Lesson="Lesson" Challenge="simChallenge" State="State"
-                                                 Today="Today" Busy="Busy"
+                                                 Today="Today" Busy="Busy" PassThreshold="@effectivePass"
+                                                 AttemptHistory="@chapterAttempts"
+                                                 OnJumpToLesson="pos => OnStartOfficial.InvokeAsync((Topic, !inActivePaths, pos))"
+                                                 OnJumpToLab="labId => OnStartLab.InvokeAsync((Topic, labId))"
                                                  OnRecordResult="payload => OnRecordInterview.InvokeAsync((Topic, payload))" />
                     </details>
                 }
@@ -124,33 +229,38 @@
             @if (Topic is not null)
             {
                 <section class="chapter-hub-panel" aria-labelledby="chapter-assessments-title">
-                    <h4 id="chapter-assessments-title">تمرین‌ها، آزمون و وضعیت تسلط این فصل</h4>
+                    <h4 id="chapter-assessments-title">وضعیت یادگیری، آزمایشگاه‌ها و تسلط این فصل</h4>
                     <p class="muted">
-                        @Lesson.Sessions.Length بخش آموزشی · @TotalGuidedExercises تمرین درون‌بخش ·
-                        ۲ نمونهٔ تمرین هدایت‌شده · @Topic.AssessmentVariants نمونهٔ آزمون مستقل
+                        @PersianDates.ToPersianDigits(Lesson.Sessions.Count(s => !s.IsDeprecated)) درس فشرده · @PersianDates.ToPersianDigits(Lesson.PracticalLabs.Length) آزمایشگاه عملی (PRIMM) · ارزیابی نهایی از طریق شبیه‌ساز مصاحبهٔ Rubric (بدون سؤال چهارگزینه‌ای)
                     </p>
-                    <div class="toolbar">
-                        <button type="button" disabled="@Busy" @onclick="() => OnOpenFree.InvokeAsync((Topic, StudyFreeMode.Practice))">
-                            تمرین هدایت‌شدهٔ فصل (آزاد)
-                        </button>
-                        <button type="button" disabled="@Busy" @onclick="() => OnOpenFree.InvokeAsync((Topic, StudyFreeMode.SelfTest))">
-                            @(State?.Mastered == true ? "آزمون مجدد آزاد (همهٔ نمونه‌ها)" : "خودآزمایی آزاد فصل")
-                        </button>
-                    </div>
 
                     @if (Data is not null)
                     {
-                        @if (!unlocked)
+                        var isBeginnerChapter = Data.CoursePlacements.GetValueOrDefault(Lesson.Subject)?.SkippedAsBeginner == true;
+                        @if (jobReady?.Interview is not null && State?.Mastered != true && OnTestOut.HasDelegate)
                         {
-                            <p class="study-prerequisites">
-                                برای ثبت تسلط رسمی ابتدا این پیش‌نیازها را تکمیل کن:
-                                @foreach (var prerequisite in Planner!.BlockingPrerequisites(Topic, Data))
+                            <div class="toolbar">
+                                <button type="button" class="@(isBeginnerChapter ? "btn-subtle" : null)" disabled="@Busy" @onclick="() => OnTestOut.InvokeAsync(Topic)">
+                                    عبور سریع · ورود مستقیم به مصاحبه (Test-Out)
+                                </button>
+                                @if (State?.Skipped != true && OnSkipChapter.HasDelegate)
                                 {
-                                    <a href="@Chapter(prerequisite.Id)">@prerequisite.Id · <LearningText Text="@prerequisite.Title" Inline="true" RichMarkdown="true" /></a>
+                                    <button type="button" class="@(isBeginnerChapter ? "btn-subtle" : null)" disabled="@Busy" @onclick="() => OnSkipChapter.InvokeAsync(Topic)">
+                                        Skip کردن این فصل
+                                    </button>
                                 }
-                            </p>
+                            </div>
                         }
-                        else if (State?.Mastered == true)
+                        else if (State?.Mastered != true && State?.Skipped != true && OnSkipChapter.HasDelegate)
+                        {
+                            <div class="toolbar">
+                                <button type="button" class="@(isBeginnerChapter ? "btn-subtle" : null)" disabled="@Busy" @onclick="() => OnSkipChapter.InvokeAsync(Topic)">
+                                    Skip کردن این فصل
+                                </button>
+                            </div>
+                        }
+
+                        @if (State?.Mastered == true)
                         {
                             <div class="toolbar">
                                 <span>✓ تسلط رسمی تأیید شده@(State.ReviewOn is { } rev ? $" · مرور بعدی: {DateLabel(rev)}" : "")</span>
@@ -163,6 +273,16 @@
                                 }
                             </div>
                         }
+                        else if (!unlocked && State?.WeakReviewPending != true && State?.RemedialReturnToInterview != true)
+                        {
+                            <p class="study-prerequisites">
+                                برای ثبت تسلط رسمی ابتدا این پیش‌نیازها را تکمیل یا از طریق Test-Out عبور کن:
+                                @foreach (var prerequisite in Planner!.BlockingPrerequisites(Topic, Data))
+                                {
+                                    <a href="@Chapter(prerequisite.Id)">@prerequisite.Id · <LearningText Text="@prerequisite.Title" Inline="true" RichMarkdown="true" /></a>
+                                }
+                            </p>
+                        }
                         else if (nextTask is not null && Data.Settings is not null)
                         {
                             <div class="toolbar">
@@ -172,8 +292,8 @@
                                     <button type="button" class="primary" disabled="@Busy"
                                             @onclick="() => OnStartOfficial.InvokeAsync((Topic, !inActivePaths, position))">
                                         @(jobReady?.IsFoundationPrimer == true
-                                            ? $"شروع رسمی از بخش {position + 1}"
-                                            : $"شروع رسمی از همین بخش (بخش {position + 1})")
+                                            ? $"شروع رسمی از بخش {PersianDates.ToPersianDigits(Lesson.ActiveSessionNumber(position))}"
+                                            : $"شروع رسمی از همین بخش (بخش {PersianDates.ToPersianDigits(Lesson.ActiveSessionNumber(position))})")
                                     </button>
                                 }
                                 else
@@ -192,10 +312,14 @@
                         }
                     }
 
-                    @if (State?.InterviewAttempts.Count > 0)
+                    @if (chapterAttempts.Length > 0)
+                    {
+                        <AssessmentAttemptHistory Attempts="chapterAttempts" />
+                    }
+                    else if (State?.InterviewAttempts.Count > 0)
                     {
                         <details>
-                            <summary>سوابق شبیه‌ساز مصاحبه در این فصل (@State.InterviewAttempts.Count تلاش)</summary>
+                            <summary>سوابق شبیه‌ساز مصاحبه در این فصل (@PersianDates.ToPersianDigits(State.InterviewAttempts.Count) تلاش)</summary>
                             @foreach (var sim in State.InterviewAttempts.AsEnumerable().Reverse())
                             {
                                 <div class="study-attempt">
@@ -215,11 +339,11 @@
                     @if (State?.Attempts.Count > 0)
                     {
                         <details>
-                            <summary>نتایج و پاسخ‌نامه‌های قبلی این فصل (@State.Attempts.Count تلاش)</summary>
+                            <summary>نتایج و پاسخ‌نامه‌های قبلی این فصل (@PersianDates.ToPersianDigits(State.Attempts.Count) تلاش)</summary>
                             @foreach (var attempt in State.Attempts.AsEnumerable().Reverse())
                             {
                                 <div class="study-attempt">
-                                    <p>@StageLabel(attempt.Stage, Topic) · <bdi>@DateLabel(attempt.Date)</bdi> · @attempt.Score از ۱۰۰</p>
+                                    <p>@StageLabel(attempt.Stage, Topic) · <bdi>@DateLabel(attempt.Date)</bdi> · @PersianDates.ToPersianDigits(attempt.Score) از ۱۰۰</p>
                                     @if (attempt.Rubric is { } rubric)
                                     {
                                         @for (var i = 0; i < rubric.Length; i++)
@@ -267,28 +391,22 @@
     [Parameter] public Guid PlayerId { get; set; }
     [Parameter] public bool Busy { get; set; }
     [Parameter] public EventCallback<(StudyTopic Topic, bool OutsidePaths, int? LessonPosition)> OnStartOfficial { get; set; }
-    [Parameter] public EventCallback<(StudyTopic Topic, StudyFreeMode Mode)> OnOpenFree { get; set; }
     [Parameter] public EventCallback<(StudyTopic Topic, TopicStudyMode Mode)> OnSetMode { get; set; }
-    [Parameter] public EventCallback<(StudyTopic Topic, int Index)> OnToggleChecklist { get; set; }
     [Parameter] public EventCallback<StudyTopic> OnJumpToSimulator { get; set; }
+    [Parameter] public EventCallback<(StudyTopic Topic, string LabId)> OnStartLab { get; set; }
+    [Parameter] public EventCallback<StudyTopic> OnTestOut { get; set; }
+    [Parameter] public EventCallback<StudyTopic> OnSkipChapter { get; set; }
+    [Parameter] public EventCallback<StudyTopic> OnSkipBriefing { get; set; }
+    [Parameter] public EventCallback<(StudyTopic Topic, int Position)> OnSkipLesson { get; set; }
+    [Parameter] public EventCallback<(StudyTopic Topic, string LabId)> OnSkipLab { get; set; }
     [Parameter] public EventCallback<(StudyTopic Topic, InterviewSubmissionPayload Payload)> OnRecordInterview { get; set; }
 
     StudyTopicProgress? State => Data?.Topics.GetValueOrDefault(Lesson.Id);
 
-    int TotalGuidedExercises =>
-        Lesson.Sessions.Sum(part => (part.Practice is null ? 0 : 1) + part.ActivityIds.Length);
-
-    int PartExerciseCount(int index)
-    {
-        var part = Lesson.Sessions[index];
-        return (part.Practice is null ? 0 : 1) + part.ActivityIds.Length;
-    }
-
     bool IsPartCompleted(int index, int resumeIndex)
     {
         if (State is null) return false;
-        if (State.Mastered || State.Stage is StudyStage.Practice or StudyStage.Assessment or StudyStage.Recovery or StudyStage.Review)
-            return true;
+        if (State.Mastered || State.Skipped) return true;
         return State.Sessions.Any(s =>
             s.Stage == StudyStage.Lesson && s.Completed &&
             (s.LessonResumeIndex == resumeIndex || (s.LessonResumeIndex is null && s.LessonPosition == index)));
@@ -298,10 +416,16 @@
     {
         if (State?.Mastered == true)
             return nextTask is { Stage: StudyStage.Review } ? "مرور سررسیدشده" : "تسلط تأیید شده ✓";
+        if (State?.Skipped == true)
+            return "ردشده (Skip ✓)";
         if (State is not null)
+        {
+            if (State.Stage == StudyStage.PracticalLab && !string.IsNullOrWhiteSpace(State.ActiveLabId))
+                return "در حال انجام آزمایشگاه عملی";
             return State.Stage == StudyStage.Lesson
-                ? $"در حال آموزش (بخش {Math.Clamp(State.LessonPosition, 0, Lesson.Sessions.Length - 1) + 1} از {Lesson.Sessions.Length})"
+                ? $"در حال آموزش (بخش {PersianDates.ToPersianDigits(Lesson.ActiveSessionNumber(State.LessonPosition))} از {PersianDates.ToPersianDigits(Lesson.ActiveSessionCount())})"
                 : $"مرحلهٔ {StageLabel(State.Stage, Topic)}";
+        }
         return unlocked ? "آمادهٔ شروع" : "پیش‌نیاز باقی‌مانده (مطالعه و تمرین آزاد باز است)";
     }
 }

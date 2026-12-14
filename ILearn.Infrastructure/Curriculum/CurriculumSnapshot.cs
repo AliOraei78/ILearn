@@ -7,7 +7,7 @@ namespace ILearn.Infrastructure.Curriculum;
 public sealed record CurriculumSnapshot(
     IReadOnlyList<Course> Courses,
     IReadOnlyList<Lesson> Lessons,
-    IReadOnlyDictionary<string, StudyQuestion[][]> StudyAssessments) : IAcademyCatalog
+    IReadOnlyDictionary<string, StudyQuestion[][]>? StudyAssessments = null) : IAcademyCatalog
 {
     public static readonly JsonSerializerOptions Serialization = new()
     {
@@ -33,7 +33,7 @@ public sealed record CurriculumSnapshot(
     public void WritePack(Stream destination)
     {
         using var compressed = new GZipStream(destination, CompressionLevel.SmallestSize, leaveOpen: true);
-        JsonSerializer.Serialize(compressed, new Pack(4, this), Serialization);
+        JsonSerializer.Serialize(compressed, new Pack(5, this), Serialization);
     }
 
     public static CurriculumSnapshot ReadPack(byte[] bytes)
@@ -41,7 +41,7 @@ public sealed record CurriculumSnapshot(
         using var input = new MemoryStream(bytes, writable: false);
         using var compressed = new GZipStream(input, CompressionMode.Decompress);
         var pack = JsonSerializer.Deserialize<Pack>(compressed, Serialization);
-        if (pack is not { Version: 1 or 2 or 3 or 4, Content: { } content })
+        if (pack is not { Version: >= 1 and <= 5, Content: { } content })
             throw new InvalidDataException("Unsupported curriculum pack.");
         return content.Validate();
     }

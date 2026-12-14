@@ -5,7 +5,7 @@
         ? sel
         : (MonthOffset == 0 ? Today : monthGrid.Days[0]);
     var activeStatus = StudyTracker.DayStatus(Data, EffectivePlanner, activeDate, Today, DateTimeOffset.UtcNow);
-    var activeReviews = Catalog.Where(t => Data.Topics.GetValueOrDefault(t.Id)?.ReviewOn == activeDate).ToArray();
+    var activeReviews = Catalog.Where(t => Data.Topics.GetValueOrDefault(t.Id) is { ReviewOn: var r } s && (s.Mastered || s.WeakReviewPending) && r == activeDate).ToArray();
 }
 
 <section class="work">
@@ -58,7 +58,7 @@
                     <span>@DayName(day)</span>
                 }
             </div>
-            <div class="study-calendar is-monthly" role="grid" aria-label="@($"تقویم {monthGrid.Title}")">
+            <div class="study-calendar is-monthly" role="group" aria-label="@($"تقویم {monthGrid.Title}")">
                 @for (var empty = 0; empty < monthGrid.LeadingEmptyCells; empty++)
                 {
                     <div class="calendar-spacer" aria-hidden="true"></div>
@@ -70,7 +70,7 @@
                     var shamsiDay = PersianDates.ToShamsi(currentDate).Day;
                     var isSelected = currentDate == activeDate;
                     var hasWeakReview = Catalog.Any(t => Data.Topics.GetValueOrDefault(t.Id) is { WeakReviewPending: true, ReviewOn: var wr } && wr == currentDate);
-                    var hasReview = hasWeakReview || Catalog.Any(t => Data.Topics.GetValueOrDefault(t.Id)?.ReviewOn == currentDate);
+                    var hasReview = hasWeakReview || Catalog.Any(t => Data.Topics.GetValueOrDefault(t.Id) is { Mastered: true, ReviewOn: var r } && r == currentDate);
                     <button type="button"
                             class="calendar-day @(status.IsCompleted ? "is-completed" : null) @(isSelected ? "is-selected" : null)"
                             aria-current="@(currentDate == Today ? "date" : null)"
@@ -108,17 +108,17 @@
                         @if (activeDate < Today)
                         {
                             @(Data.Days.ContainsKey(activeDate)
-                                ? (activeStatus.BudgetMinutes <= 0 ? "روز آزاد (0 دقیقه)" : $"تنظیم برنامه: {activeStatus.BudgetMinutes} دقیقه")
+                                ? (activeStatus.BudgetMinutes <= 0 ? "روز آزاد (۰ دقیقه)" : $"تنظیم برنامه: {PersianDates.ToPersianDigits(activeStatus.BudgetMinutes)} دقیقه")
                                 : "بدون برنامهٔ ثبت‌شده")
                         }
                         else
                         {
                             var activeBudget = StudyScheduleSettings.Budget(Data, activeDate);
-                            @(activeBudget <= 0 ? "روز آزاد (0 دقیقه)" : $"تنظیم برنامه: {activeBudget} دقیقه")
+                            @(activeBudget <= 0 ? "روز آزاد (۰ دقیقه)" : $"تنظیم برنامه: {PersianDates.ToPersianDigits(activeBudget)} دقیقه")
                         }
                         @if (activeStatus.PlannedSteps > 0)
                         {
-                            <span> · @PersianDates.ToPersianDigits(activeStatus.CompletedPlannedSteps) از @PersianDates.ToPersianDigits(activeStatus.PlannedSteps) درس</span>
+                            <span> · @PersianDates.ToPersianDigits(activeStatus.CompletedPlannedSteps) از @PersianDates.ToPersianDigits(activeStatus.PlannedSteps) گام</span>
                         }
                         @if (activeStatus.CompletedSteps > 0)
                         {
@@ -179,11 +179,11 @@
                         }
                     </div>
                     <span>@(date < Today
-                        ? (Data.Days.ContainsKey(date) ? (status.BudgetMinutes <= 0 ? "روز آزاد (0 دقیقه)" : $"تنظیم برنامه: {status.BudgetMinutes} دقیقه") : "بدون ثبت")
-                        : (StudyScheduleSettings.Budget(Data, date) <= 0 ? "روز آزاد (0 دقیقه)" : $"تنظیم برنامه: {StudyScheduleSettings.Budget(Data, date)} دقیقه"))</span>
+                        ? (Data.Days.ContainsKey(date) ? (status.BudgetMinutes <= 0 ? "روز آزاد (۰ دقیقه)" : $"تنظیم برنامه: {PersianDates.ToPersianDigits(status.BudgetMinutes)} دقیقه") : "بدون ثبت")
+                        : (StudyScheduleSettings.Budget(Data, date) <= 0 ? "روز آزاد (۰ دقیقه)" : $"تنظیم برنامه: {PersianDates.ToPersianDigits(StudyScheduleSettings.Budget(Data, date))} دقیقه"))</span>
                     @if (status.PlannedSteps > 0)
                     {
-                        <span class="muted">@PersianDates.ToPersianDigits(status.CompletedPlannedSteps) از @PersianDates.ToPersianDigits(status.PlannedSteps) درس</span>
+                        <span class="muted">@PersianDates.ToPersianDigits(status.CompletedPlannedSteps) از @PersianDates.ToPersianDigits(status.PlannedSteps) گام</span>
                     }
                     @if (status.CompletedSteps > 0)
                     {
@@ -194,15 +194,16 @@
                     {
                         <span class="calendar-extra-dot">★ @PersianDates.ToPersianDigits(status.ExtraCount) تمرین مازاد</span>
                     }
-                    @foreach (var topic in Catalog.Where(t => Data.Topics.GetValueOrDefault(t.Id)?.ReviewOn == date))
+                    @foreach (var topic in Catalog.Where(t => Data.Topics.GetValueOrDefault(t.Id) is { ReviewOn: var r } s && (s.Mastered || s.WeakReviewPending) && r == date))
                     {
+                        var isWeakWeekly = Data.Topics.GetValueOrDefault(topic.Id)?.WeakReviewPending == true;
                         if (date <= Today)
                         {
-                            <button type="button" class="calendar-review-btn" disabled="@Busy" @onclick="() => OnStartReview.InvokeAsync(topic)">شروع مرور <LearningText Text="@topic.Title" Inline="true" RichMarkdown="true" /></button>
+                            <button type="button" class="calendar-review-btn" disabled="@Busy" @onclick="() => OnStartReview.InvokeAsync(topic)">شروع مرور@(isWeakWeekly ? " تقویتی" : "") <LearningText Text="@topic.Title" Inline="true" RichMarkdown="true" /></button>
                         }
                         else
                         {
-                            <a class="calendar-review-link" href="@Chapter(topic.Id)">مرور <LearningText Text="@topic.Title" Inline="true" RichMarkdown="true" /></a>
+                            <a class="calendar-review-link" href="@Chapter(topic.Id)">مرور@(isWeakWeekly ? " تقویتی" : "") <LearningText Text="@topic.Title" Inline="true" RichMarkdown="true" /></a>
                         }
                     }
                 </li>

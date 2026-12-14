@@ -1,6 +1,15 @@
 namespace ILearn.Domain.Progress;
 
-public enum StudyStage { Lesson, Practice, Assessment, Recovery, Review }
+public enum StudyStage
+{
+    Lesson = 0,
+    Practice = 1,
+    Assessment = 2,
+    Recovery = 3,
+    Review = 4,
+    ChapterBriefing = 5,
+    PracticalLab = 6
+}
 public enum StudyFeeling { Easy, Good, Hard, Exhausted }
 public enum TopicStudyMode { New, Review }
 
@@ -12,6 +21,8 @@ public sealed class StudyProgress
     public Dictionary<DateOnly, StudyDay> Days { get; set; } = [];
     public Dictionary<DateOnly, int> Overrides { get; set; } = [];
     public DateOnly? SuggestAfter { get; set; }
+    public Dictionary<string, UserLabProgress> LabProgress { get; set; } = [];
+    public List<UserAssessmentAttempt> AssessmentAttempts { get; set; } = [];
 }
 
 public sealed record CoursePlacementResult(
@@ -28,11 +39,12 @@ public sealed record CoursePlacementResult(
 public sealed class StudySettings
 {
     public string[] Paths { get; set; } = [];
-    public int DailyMinutes { get; set; } = 15;
+    public int DailyMinutes { get; set; } = 30;
     public Dictionary<DayOfWeek, int> WeekdayMinutes { get; set; } = [];
     public int? GrowthLimit { get; set; }
     public bool Suggestions { get; set; } = true;
-    public int EmergencyMinutes { get; set; } = 2;
+    public int EmergencyMinutes { get; set; } = 10;
+    public int PassThresholdPercent { get; set; } = InterviewEvaluationResult.DefaultPassScore;
     public string Goal { get; set; } = "";
     public string LongTermGoal { get; set; } = "";
 }
@@ -68,9 +80,18 @@ public sealed class StudyTopicProgress
     public bool Mastered { get; set; }
     public string[] WeakSkills { get; set; } = [];
     public TopicStudyMode? PreferredMode { get; set; }
-    public HashSet<int> CheckedProjectItems { get; set; } = [];
     public int WeakReviewStep { get; set; }
     public bool WeakReviewPending { get; set; }
+    public bool EverMastered { get; set; }
+    public bool Skipped { get; set; }
+    public bool BriefingCompleted { get; set; }
+    public bool SkippedBriefing { get; set; }
+    public HashSet<int> SkippedLessonResumeIndices { get; set; } = [];
+    public HashSet<string> SkippedLabIds { get; set; } = [];
+    public HashSet<int> RemedialLessonResumeIndices { get; set; } = [];
+    public HashSet<string> RemedialLabIds { get; set; } = [];
+    public bool RemedialReturnToInterview { get; set; }
+    public string? ActiveLabId { get; set; }
     public List<InterviewSimulationRecord> InterviewAttempts { get; set; } = [];
     public List<StudyAttempt> Attempts { get; set; } = [];
     public List<StudySession> Sessions { get; set; } = [];
@@ -98,12 +119,15 @@ public sealed record StudyGuidedResponse(string Draft, string[] Choices, bool Ch
 }
 
 public sealed record StudySession(StudyStage Stage, DateOnly Date, bool Completed, int Seconds, int Help,
-    int LessonPosition = 0, int? LessonResumeIndex = null);
+    int LessonPosition = 0, int? LessonResumeIndex = null, int CreditedMinutes = 0, string? LabId = null,
+    bool CountsTowardDailyBudget = true);
 
 public sealed record StudyAttempt(StudyStage Stage, DateOnly Date, string[] Answers, int Score, string[] WeakSkills,
-    string? Appeal = null, string? AppealResult = null, StudyRubricItem[]? Rubric = null)
+    string? Appeal = null, string? AppealResult = null, StudyRubricItem[]? Rubric = null, int? PassThreshold = null)
 {
-    public bool Passed => WeakSkills.Length == 0;
+    public bool Passed => PassThreshold is { } threshold
+        ? Score >= threshold
+        : WeakSkills.Length == 0;
 }
 
 public sealed record StudyRubricItem(string Skill, string Answer, string Feedback, string? Reference = null,

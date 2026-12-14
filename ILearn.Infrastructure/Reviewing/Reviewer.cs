@@ -59,12 +59,14 @@ public sealed partial class Reviewer : IReviewer, ITutorModel
         string mainAnswer,
         string[] followUpAnswers,
         CancellationToken ct,
-        int scenarioIndex = 0)
+        int scenarioIndex = 0,
+        int passScore = InterviewEvaluationResult.DefaultPassScore)
     {
         var challenges = lesson.JobReady?.AllInterviews ?? [];
         if (challenges.Count == 0 || scenarioIndex < 0 || scenarioIndex >= challenges.Count)
             throw new InvalidOperationException("شبیه‌ساز مصاحبه برای این درس تعریف نشده است.");
         var challenge = challenges[scenarioIndex];
+        var effectivePass = Math.Clamp(passScore, 50, 100);
 
         var followTotal = followUpAnswers.Sum(a => a?.Length ?? 0);
         if ((mainAnswer?.Length ?? 0) + followTotal > 16000)
@@ -85,14 +87,15 @@ public sealed partial class Reviewer : IReviewer, ITutorModel
                 challenge.Rubric.Select(r => r.Criterion).ToArray(),
                 [],
                 "پاسخ‌های پیگیری پس از تکمیل پاسخ اصلی ارزیابی می‌شوند.",
-                "ابتدا پاسخ سناریوی اصلی و چراییِ فنی آن را بنویس.");
+                "ابتدا پاسخ سناریوی اصلی و چراییِ فنی آن را بنویس.",
+                effectivePass);
         }
 
-        var messages = ReviewPrompts.BuildInterviewEvaluationMessages(lesson, lesson.JobReady!, mainAnswer, followUpAnswers, scenarioIndex);
+        var messages = ReviewPrompts.BuildInterviewEvaluationMessages(lesson, lesson.JobReady!, mainAnswer, followUpAnswers, scenarioIndex, effectivePass);
         for (int attempt = 0; attempt < 2; attempt++)
         {
             var raw = await client.Complete(profile, messages, ReviewPrompts.InterviewEvaluationSchema, ct);
-            if (TryParseInterviewEvaluation(raw, challenge) is { } evaluation)
+            if (TryParseInterviewEvaluation(raw, challenge, effectivePass) is { } evaluation)
                 return evaluation;
         }
 
@@ -144,7 +147,10 @@ public sealed partial class Reviewer : IReviewer, ITutorModel
         return null;
     }
 
-    internal static InterviewEvaluationResult? TryParseInterviewEvaluation(string rawBody, InterviewChallenge challenge)
+    internal static InterviewEvaluationResult? TryParseInterviewEvaluation(
+        string rawBody,
+        InterviewChallenge challenge,
+        int passScore = InterviewEvaluationResult.DefaultPassScore)
     {
         try
         {
@@ -157,9 +163,13 @@ public sealed partial class Reviewer : IReviewer, ITutorModel
             });
             if (dto is null || string.IsNullOrWhiteSpace(dto.Summary) || !HasPersianLetters(dto.Summary))
                 return null;
+            var hasExplicitScore = dto.Score is >= 0 and <= 100;
+            var hasCriteria = dto.CriterionScores is { Length: > 0 };
+            if (!hasExplicitScore && !hasCriteria)
+                return null;
 
             var candidate = new InterviewEvaluationCandidate(
-                dto.Score,
+                dto.Score ?? 0,
                 dto.Summary,
                 dto.CriterionScores?
                     .Select(c => new InterviewCriterionCandidate(c.Criterion, c.EarnedPoints, c.Covered, c.Note))
@@ -168,7 +178,7 @@ public sealed partial class Reviewer : IReviewer, ITutorModel
                 dto.DetectedRedFlags,
                 dto.FollowUpFeedback,
                 dto.NextHint);
-            return InterviewRubricScorer.Evaluate(challenge, candidate);
+            return InterviewRubricScorer.Evaluate(challenge, candidate, passScore);
         }
         catch (Exception ex) when (ex is JsonException or KeyNotFoundException or InvalidOperationException) { }
         return null;
@@ -184,7 +194,7 @@ public sealed partial class Reviewer : IReviewer, ITutorModel
 
     sealed class InterviewEvaluationDto
     {
-        public int Score { get; set; }
+        public int? Score { get; set; }
         public string? Summary { get; set; }
         public InterviewCriterionDto[]? CriterionScores { get; set; }
         public string[]? MissingPoints { get; set; }

@@ -3,6 +3,10 @@ namespace ILearn.Domain.Academy;
 public sealed class LessonSession
 {
     public int? ResumeIndex { get; init; }
+    public StudySessionType SessionType { get; init; } = StudySessionType.Lesson;
+    public int EstimatedMinutes { get; init; } = 15;
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingDefault)]
+    public bool IsDeprecated { get; init; }
     public string Title { get; init; } = "";
     public string Goal { get; init; } = "";
     public string Text { get; init; } = "";
@@ -36,6 +40,24 @@ public sealed record LessonPractice(string Prompt, string Criteria, bool ShowWit
              prompt.Contains("Endpoint", StringComparison.OrdinalIgnoreCase) ||
              prompt.Contains("Middleware", StringComparison.OrdinalIgnoreCase)))
             return "درخواست/پاسخ HTTP یا کد ASP.NET Core و دلیل انتخاب خود را اینجا بنویس";
+
+        if (subject == Lesson.DevFoundationsSubject)
+        {
+            if (prompt.Contains("Git", StringComparison.OrdinalIgnoreCase) ||
+                prompt.Contains("فرمان", StringComparison.Ordinal) ||
+                prompt.Contains("دستور", StringComparison.Ordinal) ||
+                prompt.Contains("dotnet", StringComparison.OrdinalIgnoreCase) ||
+                prompt.Contains("ترمینال", StringComparison.Ordinal))
+                return "دستور ترمینال، Git یا dotnet CLI و توضیح کوتاه خروجی را اینجا بنویس";
+            return "پاسخ فنی کوتاه و دقیق خود را اینجا بنویس";
+        }
+
+        if (subject == Lesson.PostgresSqlCoreSubject &&
+            (prompt.Contains("SQL", StringComparison.OrdinalIgnoreCase) ||
+             prompt.Contains("کوئری", StringComparison.Ordinal) ||
+             prompt.Contains("جدول", StringComparison.Ordinal) ||
+             prompt.Contains("ایندکس", StringComparison.Ordinal)))
+            return "کوئری PostgreSQL یا تحلیل اجرا (EXPLAIN) را اینجا بنویس";
 
         if (subject == Lesson.CSharpCoreSubject)
         {

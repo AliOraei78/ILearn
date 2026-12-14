@@ -62,7 +62,7 @@ public class CurriculumTests
 
         Assert.Equal(original.Courses.Select(c => c.Id), restored.Courses.Select(c => c.Id));
         Assert.Equal(original.Lessons.Select(l => l.Id), restored.Lessons.Select(l => l.Id));
-        Assert.Equal(original.StudyAssessments.Keys.Order(), restored.StudyAssessments.Keys.Order());
+        Assert.Equal(original.StudyAssessments!.Keys.Order(), restored.StudyAssessments!.Keys.Order());
     }
 
     [Fact]
@@ -75,5 +75,26 @@ public class CurriculumTests
 
         Assert.Equal(25, new ExperienceCalculator().Calculate(restored));
         Assert.Equal(25, LearningService.Xp(restored));
+    }
+
+    [Fact]
+    public void NonMonotonicPracticalLabSortOrderIsRejectedByValidator()
+    {
+        var packPath = Path.GetFullPath(Path.Combine(AppContext.BaseDirectory, "../../../../artifacts/curriculum-study.pack"));
+        var pack = CurriculumSnapshot.ReadPack(File.ReadAllBytes(packPath));
+        var csj05 = pack.Lessons.Single(l => l.Id == "CSJ05");
+        var swapped = new[]
+        {
+            csj05.PracticalLabs.First(l => l.LinkedLessonResumeIndices.Contains(1)) with { SortOrder = 1 },
+            csj05.PracticalLabs.First(l => l.LinkedLessonResumeIndices.Contains(0)) with { SortOrder = 2 }
+        };
+        var brokenLesson = JsonSerializer.Deserialize<Lesson>(JsonSerializer.Serialize(csj05))!;
+        brokenLesson.PracticalLabs = swapped;
+        var broken = pack with
+        {
+            Lessons = pack.Lessons.Select(l => l.Id == "CSJ05" ? brokenLesson : l).ToArray()
+        };
+
+        Assert.Throws<InvalidDataException>(() => broken.Validate());
     }
 }

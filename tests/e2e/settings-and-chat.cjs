@@ -98,35 +98,35 @@ async function audit(page, base) {
     await page.evaluate(() => ilearnOffline.setApiKey('sk-or-test-key-00000000000000000000'));
 
     // --- PART A: Study Settings Core-Only + Presets + Goal + Persistence ---
-    await expect(page.locator('.study-course-card[data-course-id="csharp-core"]')).toHaveAttribute('aria-pressed', 'true');
+    await expect(page.locator('.study-course-card[data-course-id="dev-foundations"]')).toHaveAttribute('aria-pressed', 'true');
     await expect(page.locator('.study-reference-picker')).toHaveCount(0);
     await expect(page.locator('.study-settings-archive-note')).toHaveCount(0);
     await expect(page.locator('#game-navigation a[href*="section=reference"]')).toHaveCount(0);
-    await expect(page.locator('.study-limit-badge')).toContainText('1 از 4');
+    await expect(page.locator('.study-limit-badge')).toContainText('۱ از ۴');
 
     const priorityRows = page.locator('.priority-row');
     await expect(priorityRows).toHaveCount(1);
-    assert.deepEqual(await priorityRows.evaluateAll(els => els.map(e => e.dataset.path)), ['csharp-core']);
+    assert.deepEqual(await priorityRows.evaluateAll(els => els.map(e => e.dataset.path)), ['dev-foundations']);
 
     // Quick budget preset & emergency preset
-    await page.locator('.study-preset-btn', { hasText: '30 دقیقه' }).click();
+    await page.locator('.study-preset-btn', { hasText: '۳۰ دقیقه' }).click();
     await expect(page.locator('.study-settings .study-budget input').first()).toHaveValue('30');
-    await page.locator('.study-emergency-setting .study-preset-btn', { hasText: '5 دقیقه' }).click();
-    await expect(page.locator('#study-emergency-minutes')).toHaveValue('5');
+    await page.locator('.study-emergency-setting .study-preset-btn', { hasText: '۱۵ دقیقه' }).click();
+    await expect(page.locator('#study-emergency-minutes')).toHaveValue('15');
 
     await inspect('study-settings-cards', true, true);
     await page.getByRole('button', { name: 'ذخیرهٔ برنامه', exact: true }).click();
     await expect(page.locator('#course-placement-title')).toBeVisible();
-    await page.getByRole('button', { name: 'تازه‌کارم · شروع مستقیم از ابتدا (بدون آزمون)', exact: true }).click();
+    await page.getByRole('button', { name: 'تازه‌کارم · شروع مستقیم از ابتدا', exact: true }).click();
     await expect(page.locator('#study-today-title')).toBeVisible();
-    await expect(page.locator('.study-next')).toContainText('CSJ00');
+    await expect(page.locator('.study-next')).toContainText('DEV00');
 
     // Reload and verify settings persistence
     await page.reload();
     await page.goto(base + '/study?section=settings');
     await expect(page.locator('.priority-row')).toHaveCount(1);
     await expect(page.locator('.study-settings .study-budget input').first()).toHaveValue('30');
-    await expect(page.locator('#study-emergency-minutes')).toHaveValue('5');
+    await expect(page.locator('#study-emergency-minutes')).toHaveValue('15');
     record('Core-only course card, presets, and persistence work cleanly without legacy courses');
 
     // --- PART B: Chatbox Availability on /study + Interview Simulator Lock ---
@@ -134,12 +134,33 @@ async function audit(page, base) {
     await expect(page.locator('.tutor-launcher')).toBeVisible();
     await page.evaluate(async () => {
         const progress = JSON.parse(await ilearnOffline.read('progress'));
-        progress.Study.Topics.CSJ00 = { Mastered: true, Stage: 4 };
-        progress.Study.Topics.CSJ01 = { Stage: 2 };
+        progress.Study.Topics.CSJ00 = { Mastered: true, EverMastered: true, Stage: 4 };
+        progress.Study.Topics.CSJ01 = {
+            Stage: 2,
+            BriefingCompleted: true,
+            SkippedLessonResumeIndices: [0, 1],
+            SkippedLabIds: ['CSJ01-LAB-01', 'CSJ01-LAB-02']
+        };
         await ilearnOffline.write('progress', JSON.stringify(progress));
     });
     await page.goto(base + '/study?section=paths&unit=CSJ01');
-    await page.getByRole('button', { name: 'ادامهٔ شبیه‌ساز مصاحبه', exact: true }).click();
+    await page.locator('li[data-study-unit="CSJ01"]').getByRole('button', { name: 'ادامهٔ شبیه‌ساز مصاحبه (خارج از برنامهٔ روزانه)', exact: true }).click();
+    await expect(page.locator('#course-placement-title')).toBeVisible();
+    await page.getByRole('button', { name: 'تازه‌کارم · شروع مستقیم از ابتدا', exact: true }).click();
+    await expect(page.locator('#study-today-title')).toBeVisible();
+    await page.evaluate(async () => {
+        const progress = JSON.parse(await ilearnOffline.read('progress'));
+        progress.Study.Topics.CSJ00 = { Mastered: true, EverMastered: true, Stage: 4 };
+        progress.Study.Topics.CSJ01 = {
+            Stage: 2,
+            BriefingCompleted: true,
+            SkippedLessonResumeIndices: [0, 1],
+            SkippedLabIds: ['CSJ01-LAB-01', 'CSJ01-LAB-02']
+        };
+        await ilearnOffline.write('progress', JSON.stringify(progress));
+    });
+    await page.goto(base + '/study?section=paths&unit=CSJ01');
+    await page.locator('li[data-study-unit="CSJ01"]').getByRole('button', { name: 'ادامهٔ شبیه‌ساز مصاحبه (خارج از برنامهٔ روزانه)', exact: true }).click();
     await expect(page.locator('#study-session-title')).toContainText('شبیه‌ساز مصاحبه');
     await expect(page.locator('.tutor-launcher')).toHaveCount(0);
     await page.getByRole('button', { name: 'بازگشت / ذخیره و ادامه در زمان دیگر', exact: true }).click();

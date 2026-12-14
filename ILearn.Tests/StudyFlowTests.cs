@@ -154,7 +154,7 @@ public class StudyFlowTests
         var result = Engine.Submit(Csj00, study, Date, Now.AddSeconds(10))!;
         Assert.Equal(100, result.Score);
         Assert.True(state.Mastered);
-        Assert.Equal(Date.AddDays(1), state.ReviewOn);
+        Assert.Equal(Date.AddDays(3), state.ReviewOn);
         Assert.True(Planner.Unlocked(Csj01, study));
         Assert.Contains(Planner.Plan(study, Date, Now.AddSeconds(10)), task => task.Topic == Csj01);
     }
@@ -194,9 +194,10 @@ public class StudyFlowTests
     }
 
     [Fact]
-    public void MissedReviewIsRescheduledAndFailureBlocksTransitiveDependencies()
+    public void MissedReviewIsRescheduledAndFailureTracksWeakReviewWithoutDeadlocking()
     {
         var study = New();
+        Assert.False(Planner.Unlocked(Csj02, study));
         study.Topics[Csj00.Id] = new() { Stage = StudyStage.Assessment };
         var state = Engine.Start(study, Csj00, Date, Now);
         SubmitCorrect(Csj00, study);
@@ -211,14 +212,17 @@ public class StudyFlowTests
         Assert.Equal(StudyStage.Review, Planner.Plan(study, late, later)[0].Stage);
         Engine.Start(study, Csj00, late, later);
         SubmitCorrect(Csj00, study, late, later);
-        Assert.Equal(late.AddDays(4), state.ReviewOn);
+        Assert.Equal(late.AddDays(10), state.ReviewOn);
 
-        Engine.Start(study, Csj00, late.AddDays(4), later.AddDays(4));
+        Engine.Start(study, Csj00, late.AddDays(10), later.AddDays(10));
         StudySessionEngine.Draft(Csj00, state, ["wrong", "-99"]);
-        Engine.Submit(Csj00, study, late.AddDays(4), later.AddDays(4));
+        Engine.Submit(Csj00, study, late.AddDays(10), later.AddDays(10));
         Assert.False(state.Mastered);
+        Assert.True(state.EverMastered);
+        Assert.True(state.WeakReviewPending);
+        Assert.Equal(StudyStage.Recovery, state.Stage);
         Assert.Null(state.ReviewOn);
-        Assert.False(Planner.Unlocked(Csj02, study));
+        Assert.True(Planner.Unlocked(Csj02, study));
     }
 
     [Fact]

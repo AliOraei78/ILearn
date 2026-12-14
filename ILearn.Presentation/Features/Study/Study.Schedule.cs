@@ -16,11 +16,11 @@ public partial class Study
         if (PendingPlacementCourse is { } placementCourse)
         {
             placementCourseId = placementCourse.Id;
-            SetView("placement");
+            await SetView("placement");
             notice = "برای شروع مسیر، تعیین سطح را انجام بده یا گزینهٔ «تازه‌کارم» را انتخاب کن.";
             return;
         }
-        SetView("today");
+        await SetView("today");
         notice = "برنامه به‌روز شد.";
     }
 
@@ -53,7 +53,7 @@ public partial class Study
         lighten = false;
         notice = wasActive
             ? "برنامهٔ عادی دوباره فعال شد و درس‌های امروز متناسب با زمان معمول به‌روز شد."
-            : $"تایم اضطراری ({todayDraft} دقیقه) فعال شد و درس اضطراری امروز مشخص شد.";
+            : $"تایم اضطراری ({PersianDates.ToPersianDigits(todayDraft)} دقیقه) فعال شد و درس اضطراری امروز مشخص شد.";
     }
 
     async Task SaveEmergencyMinutes(int minutes)
@@ -65,7 +65,7 @@ public partial class Study
         })) return;
         emergencyMinutesDraft = StudyScheduleSettings.EffectiveEmergencyMinutes(Data!.Settings);
         todayDraft = StudyScheduleSettings.Budget(Data!, today);
-        notice = $"تایم اضطراری روی {emergencyMinutesDraft} دقیقه تنظیم شد و برنامهٔ امروز به‌روز شد.";
+        notice = $"تایم اضطراری روی {PersianDates.ToPersianDigits(emergencyMinutesDraft)} دقیقه تنظیم شد و برنامهٔ امروز به‌روز شد.";
     }
 
     async Task Feel(StudyFeeling feeling) => await Update((data, now) =>

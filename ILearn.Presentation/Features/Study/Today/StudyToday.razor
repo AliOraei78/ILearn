@@ -1,7 +1,4 @@
 @inject IAcademyCatalog Content
-@{
-    var todayCompleted = Summary?.TodayCompleted == true;
-}
 
 <section class="study-today" aria-labelledby="study-today-title">
     <div class="study-day-heading">
@@ -23,31 +20,51 @@
 
     @if (PendingPlacementCourse is { } pendingPlacement && OnStartPlacement.HasDelegate)
     {
-        <div class="work placement-banner" role="region" aria-label="تعیین سطح آغاز دوره">
-            <h3>تعیین سطح پیش از شروع: <LearningText Text="@pendingPlacement.DisplayTitle" Inline="true" /></h3>
-            <p>اگر تازه‌کاری، می‌توانی مستقیم از فصل شروع از پایهٔ این دوره آغاز کنی. اگر تجربه داری، آزمون کوتاه تعیین سطح نقطهٔ شروع را مشخص می‌کند.</p>
+        <div class="work placement-banner" role="region" aria-label="تعیین مسیر آغاز دوره">
+            <h3>تعیین مسیر پیش از شروع: <LearningText Text="@pendingPlacement.DisplayTitle" Inline="true" /></h3>
+            <p>فصل‌هایی را که قبلاً مسلط هستی مشخص کن (Test-Out یا Skip) یا به عنوان تازه‌کار از ابتدا شروع کن.</p>
             <div class="toolbar">
-                <button type="button" class="primary" disabled="@Busy" @onclick="() => OnStartPlacement.InvokeAsync(pendingPlacement)">شروع تعیین سطح دوره</button>
                 @if (OnSkipPlacement.HasDelegate)
                 {
-                    <button type="button" disabled="@Busy" @onclick="() => OnSkipPlacement.InvokeAsync(pendingPlacement)">تازه‌کارم · شروع مستقیم از ابتدا</button>
+                    <button type="button" class="primary" disabled="@Busy" @onclick="() => OnSkipPlacement.InvokeAsync(pendingPlacement)">تازه‌کارم · شروع مستقیم از ابتدا</button>
                 }
+                <button type="button" disabled="@Busy" @onclick="() => OnStartPlacement.InvokeAsync(pendingPlacement)">انتخاب سریع سطح فصل‌ها</button>
             </div>
         </div>
     }
 
     @if (Plan.FirstOrDefault() is { } next)
     {
+        var heroStep = DailyPlan?.RemainingSteps.FirstOrDefault();
+        var heroReason = heroStep is not null && heroStep.Task.Key == next.Key
+            ? heroStep.Reason
+            : TaskReason(next);
+        var nextLab = next.Stage == StudyStage.PracticalLab && !string.IsNullOrWhiteSpace(next.LabId)
+            ? next.Topic.Source.FindLab(next.LabId)
+            : null;
+        var nextLabSeq = nextLab is not null ? next.Topic.Source.GetLabSequenceNumber(nextLab.Id) : 0;
+        var nextLabTotal = nextLab is not null ? next.Topic.Source.PracticalLabs.Length : 0;
+        var nextLessonTitle = next.Stage == StudyStage.Lesson
+            ? next.Topic.Source.Sessions.ElementAtOrDefault(next.LessonPosition)?.Title
+            : null;
         <div class="study-next">
             <div class="study-next-content">
                 <p class="study-next-stage">
-                    @StageLabel(next.Stage, next.Topic) · @(todayCompleted ? "تمرین مازاد اختیاری (+۱۵ امتیاز)" : EmergencyActive ? "حالت تایم اضطراری" : IsOpen(next) ? "در حال مطالعه" : "فعالیت بعدی")
+                    <bdi class="study-lesson-id">@next.Topic.Id</bdi> · @StageLabel(next.Stage, next.Topic)@(nextLabSeq > 0 ? $" ({PersianDates.ToPersianDigits(nextLabSeq)} از {PersianDates.ToPersianDigits(nextLabTotal)})" : next.Stage == StudyStage.Lesson && next.Topic.Source.ActiveSessionCount() > 1 ? $" (بخش {PersianDates.ToPersianDigits(next.Topic.Source.ActiveSessionNumber(next.LessonPosition))} از {PersianDates.ToPersianDigits(next.Topic.Source.ActiveSessionCount())})" : "")@(next.IsPartialLabBlock ? $" · بخش امروز ({PersianDates.ToPersianDigits(next.Minutes)} از {PersianDates.ToPersianDigits(next.TotalRemainingMinutes)} دقیقه باقیمانده)" : "") · @(EmergencyActive ? "حالت تایم اضطراری" : IsOpen(next) ? "در حال مطالعه" : "فعالیت بعدی")
                 </p>
                 <h3><LearningText Text="@next.Topic.Title" Inline="true" RichMarkdown="true" /></h3>
+                @if (nextLab is not null)
+                {
+                    <p class="muted"><LearningText Text="@nextLab.Title" Inline="true" RichMarkdown="true" /> · @(nextLab.LabTier == LabTier.CrisisLab ? "CrisisLab" : "MicroLab")</p>
+                }
+                else if (!string.IsNullOrWhiteSpace(nextLessonTitle))
+                {
+                    <p class="muted"><LearningText Text="@nextLessonTitle" Inline="true" RichMarkdown="true" /></p>
+                }
                 <div class="toolbar">
-                    <button type="button" class="primary" disabled="@Busy" @onclick="() => Begin.InvokeAsync(next.Topic)">@(IsOpen(next) ? "ادامه" : todayCompleted ? "شروع تمرین مازاد" : "شروع")</button>
+                    <button type="button" class="primary" disabled="@Busy" @onclick="() => Begin.InvokeAsync(next)">@(IsOpen(next) ? "ادامه" : next.IsPartialLabBlock ? "ادامهٔ بخش امروز آزمایش" : "شروع")</button>
                     <a class="button-link" href="@Chapter(next.Topic.Id, next.Stage == StudyStage.Lesson ? next.Topic.Source.GetSessionResumeIndex(next.LessonPosition) : null)">مرکز فصل</a>
-                    <span class="muted">تخمین حدود @next.Minutes دقیقه · @(todayCompleted ? "تیک امروز ثبت شد؛ این گام به‌عنوان تمرین مازاد امتیاز تشویقی دارد" : EmergencyActive ? "درس اضطراری برای حفظ استمرار امروز" : TaskReason(next))</span>
+                    <span class="muted">تخمین حدود @PersianDates.ToPersianDigits(next.Minutes) دقیقه@(next.IsPartialLabBlock ? $" از {PersianDates.ToPersianDigits(next.TotalRemainingMinutes)} دقیقهٔ باقیمانده" : "") · @heroReason</span>
                 </div>
             </div>
             <StudyFolio Task="next" />
@@ -62,14 +79,21 @@
                     <h3>مسیرهای انتخابی نیازمند تکمیل پیش‌نیاز هستند</h3>
                     @foreach (var info in blocked)
                     {
-                        var reqNames = string.Join(" و ", info.RequiredCourseIds.Select(Content.CourseTitle));
                         <p>
                             مسیر <strong><LearningText Text="@Content.CourseTitle(info.CourseId)" Inline="true" /></strong>
                             @if (info.FirstBlockedChapter is { } first)
                             {
                                 @($" در فصل ")<bdi>@first.Id</bdi>@($" (")<LearningText Text="@first.Title" Inline="true" RichMarkdown="true" />@($")")
                             }
-                            به تسلط پیش‌نیاز در <strong><LearningText Text="@reqNames" Inline="true" /></strong> نیاز دارد.
+                            @if (info.RequiredCourseIds.Count > 0)
+                            {
+                                var reqNames = string.Join(" و ", info.RequiredCourseIds.Select(Content.CourseTitle));
+                                <text> به تسلط پیش‌نیاز در <strong><LearningText Text="@reqNames" Inline="true" /></strong> نیاز دارد.</text>
+                            }
+                            else
+                            {
+                                <text> به تکمیل پیش‌نیازهای قبلی همین مسیر نیاز دارد.</text>
+                            }
                         </p>
                     }
                     <div class="toolbar">
@@ -89,12 +113,12 @@
                     <h3>فعالیت بعدی از زمان باقی‌ماندهٔ امروز طولانی‌تر است</h3>
                     <p>
                         فعالیت بعدی (<strong>@StageLabel(tooLarge.Stage, tooLarge.Topic) · <LearningText Text="@tooLarge.Topic.Title" Inline="true" RichMarkdown="true" /></strong>)
-                        حدود <strong>@tooLarge.Minutes دقیقه</strong> تخمین زده شده، اما <strong>@RemainingMinutes دقیقه</strong> از بودجهٔ امروز باقی مانده است.
+                        حدود <strong>@PersianDates.ToPersianDigits(tooLarge.Minutes) دقیقه</strong> تخمین زده شده، اما <strong>@PersianDates.ToPersianDigits(RemainingMinutes) دقیقه</strong> از بودجهٔ امروز باقی مانده است.
                     </p>
                     <div class="toolbar">
-                        <button type="button" class="primary" disabled="@Busy" @onclick="() => BeginOutsideBudget.InvokeAsync(tooLarge.Topic)">شروع همین فعالیت (خارج از بودجه)</button>
+                        <button type="button" class="primary" disabled="@Busy" @onclick="() => BeginOutsideBudget.InvokeAsync(tooLarge)">شروع همین فعالیت (خارج از بودجه)</button>
                         <button type="button" disabled="@Busy" @onclick="() => QuickOverride.InvokeAsync(Math.Min(1440, (Budget - RemainingMinutes) + tooLarge.Minutes))">
-                            افزایش بودجهٔ امروز به @(Math.Min(1440, (Budget - RemainingMinutes) + tooLarge.Minutes)) دقیقه
+                            افزایش بودجهٔ امروز به @PersianDates.ToPersianDigits(Math.Min(1440, (Budget - RemainingMinutes) + tooLarge.Minutes)) دقیقه
                         </button>
                         <a class="button-link" href="@Chapter(tooLarge.Topic.Id)">مرکز فصل و تمرین آزاد</a>
                     </div>
@@ -116,7 +140,7 @@
                         }
                         @if (Diagnosis.NextTask is { } extra)
                         {
-                            <button type="button" class="@(EmergencyActive ? null : "primary")" disabled="@Busy" @onclick="() => BeginOutsideBudget.InvokeAsync(extra.Topic)">
+                            <button type="button" class="@(EmergencyActive ? null : "primary")" disabled="@Busy" @onclick="() => BeginOutsideBudget.InvokeAsync(extra)">
                                 ادامهٔ مازاد: @StageLabel(extra.Stage, extra.Topic) · @extra.Topic.Id
                             </button>
                         }
@@ -132,7 +156,7 @@
                         <button type="button" disabled="@Busy" @onclick="OpenCalendar">تغییر زمان امروز</button>
                         @if (Diagnosis.NextTask is { } restNext)
                         {
-                            <button type="button" disabled="@Busy" @onclick="() => BeginOutsideBudget.InvokeAsync(restNext.Topic)">
+                            <button type="button" disabled="@Busy" @onclick="() => BeginOutsideBudget.InvokeAsync(restNext)">
                                 شروع @StageLabel(restNext.Stage, restNext.Topic) · @restNext.Topic.Id (خارج از بودجه)
                             </button>
                         }
@@ -191,7 +215,7 @@
                 <div class="toolbar">
                     @if (Plan.Count == 0 && Diagnosis?.Reason is not (EmptyPlanReason.DailyLessonsCompleted or EmptyPlanReason.BudgetExhausted) && Diagnosis?.NextTask is { } bonusTask)
                     {
-                        <button type="button" disabled="@Busy" @onclick="() => BeginOutsideBudget.InvokeAsync(bonusTask.Topic)">تمرین مازاد بعدی</button>
+                        <button type="button" disabled="@Busy" @onclick="() => BeginOutsideBudget.InvokeAsync(bonusTask)">تمرین مازاد بعدی</button>
                     }
                     <button type="button" disabled="@Busy" @onclick="OpenPaths">تمرین و آزمون آزاد</button>
                 </div>
@@ -214,7 +238,7 @@
                 @if (totalPlanCount > 0)
                 {
                     <strong>@PersianDates.ToPersianDigits(completedPlanCount)</strong>
-                    <span> از @PersianDates.ToPersianDigits(totalPlanCount) درس امروز تکمیل شده</span>
+                    <span> از @PersianDates.ToPersianDigits(totalPlanCount) گام امروز تکمیل شده</span>
                     @if (isPlanComplete)
                     {
                         <span class="exercise-status-badge is-done">✓ تکمیل شد</span>
@@ -223,12 +247,12 @@
                 else if (Budget <= 0)
                 {
                     <strong>روز آزاد</strong>
-                    <span> · بدون درس الزامی</span>
+                    <span> · بدون گام الزامی</span>
                 }
                 else
                 {
                     <strong>@PersianDates.ToPersianDigits(0)</strong>
-                    <span> درس آماده در مسیرهای فعال</span>
+                    <span> گام آماده در مسیرهای فعال</span>
                 }
                 @if (EmergencyActive)
                 {
@@ -241,9 +265,13 @@
                 {
                     <span> · مطالعهٔ ثبت‌شده: @FormatDuration(LoggedSeconds)</span>
                 }
+                @if (DailyPlan is { ExtraOfficialStepsCount: > 0 } extraPlan)
+                {
+                    <span> · @PersianDates.ToPersianDigits(extraPlan.ExtraOfficialStepsCount) گام مازاد ثبت‌شده</span>
+                }
             </p>
             <progress class="study-budget-meter" value="@completedPlanCount" max="@Math.Max(1, totalPlanCount)"
-                      aria-label="@(totalPlanCount > 0 ? $"{completedPlanCount} از {totalPlanCount} درس امروز تکمیل شده" : "پیشرفت برنامهٔ درسی امروز")"></progress>
+                      aria-label="@(totalPlanCount > 0 ? $"{PersianDates.ToPersianDigits(completedPlanCount)} از {PersianDates.ToPersianDigits(totalPlanCount)} گام امروز تکمیل شده" : "پیشرفت برنامهٔ درسی امروز")"></progress>
 
             @if (Summary is { } stats)
             {
@@ -300,40 +328,84 @@
             {
                 <p class="muted">فعلاً درسی در برنامهٔ امروز قرار نگرفته است.</p>
             }
-            @if (completedSteps.Count > 0 || remainingSteps.Count > 1)
+            @if (completedSteps.Count > 0 || remainingSteps.Count > 0)
             {
+                var stepNumber = 0;
                 <ul class="study-list">
                     @foreach (var done in completedSteps)
                     {
-                        <li class="is-completed">
+                        stepNumber++;
+                        var doneLab = done.Stage == StudyStage.PracticalLab ? done.Topic?.Source.FindLab(done.LabId) : null;
+                        var doneLabSeq = doneLab is not null && done.Topic is not null ? done.Topic.Source.GetLabSequenceNumber(doneLab.Id) : 0;
+                        var doneLabTotal = doneLab is not null && done.Topic is not null ? done.Topic.Source.PracticalLabs.Length : 0;
+                        var doneLessonTitle = done.Stage == StudyStage.Lesson && done.Topic is { } dt
+                            ? dt.Source.Sessions.ElementAtOrDefault(done.LessonPosition)?.Title
+                            : null;
+                        <li class="@(done.IsPartial ? "is-partial" : "is-completed")">
                             <strong>
-                                @StageLabel(done.Stage, done.Topic) · <LearningText Text="@done.Title" Inline="true" RichMarkdown="true" />
-                                @if (done.Stage == StudyStage.Lesson && done.Topic is { Source.Sessions.Length: > 1 } doneTopic)
+                                <span class="study-step-num">@PersianDates.ToPersianDigits(stepNumber)</span>
+                                @if (done.Topic is { } doneTopicRef)
                                 {
-                                    <span class="muted"> (بخش @(done.LessonPosition + 1) از @doneTopic.Source.Sessions.Length)</span>
+                                    <bdi class="study-lesson-id">@doneTopicRef.Id</bdi><text> · </text>
                                 }
+                                @StageLabel(done.Stage, done.Topic)@(doneLabSeq > 0 ? $" ({PersianDates.ToPersianDigits(doneLabSeq)} از {PersianDates.ToPersianDigits(doneLabTotal)})" : done.Stage == StudyStage.Lesson && done.Topic is { } doneCntTopic && doneCntTopic.Source.ActiveSessionCount() > 1 ? $" (بخش {PersianDates.ToPersianDigits(doneCntTopic.Source.ActiveSessionNumber(done.LessonPosition))} از {PersianDates.ToPersianDigits(doneCntTopic.Source.ActiveSessionCount())})" : "")
+                                · <LearningText Text="@(doneLab is not null ? doneLab.Title : !string.IsNullOrWhiteSpace(doneLessonTitle) ? doneLessonTitle : done.Title)" Inline="true" RichMarkdown="true" />
                             </strong>
-                            <span class="muted">
-                                تخمین @done.EstimatedMinutes دقیقه@(done.LoggedSeconds > 0 ? $" · زمان ثبت‌شده: {FormatDuration(done.LoggedSeconds)}" : "")
+                            <span class="muted study-step-meta">
+                                @if (doneLab is not null && done.Topic is not null)
+                                {
+                                    <span><LearningText Text="@done.Topic.Title" Inline="true" RichMarkdown="true" /> · @(doneLab.LabTier == LabTier.CrisisLab ? "CrisisLab" : "MicroLab") · </span>
+                                }
+                                else if (!string.IsNullOrWhiteSpace(doneLessonTitle) && done.Topic is not null)
+                                {
+                                    <span><LearningText Text="@done.Topic.Title" Inline="true" RichMarkdown="true" /> · </span>
+                                }
+                                تخمین @PersianDates.ToPersianDigits(done.EstimatedMinutes) دقیقه@(done.LoggedSeconds > 0 ? $" · زمان ثبت‌شده: {FormatDuration(done.LoggedSeconds)}" : "")
                             </span>
-                            <span class="exercise-status-badge is-done">✓ انجام شد</span>
+                            <span class="@(done.IsPartial ? "exercise-kind-badge" : "exercise-status-badge is-done")">@(done.IsPartial ? "ذخیرهٔ پیشرفت (نیمه‌تمام)" : "✓ انجام شد")</span>
                         </li>
                     }
-                    @foreach (var step in remainingSteps.Skip(1))
+                    @for (var ri = 0; ri < remainingSteps.Count; ri++)
                     {
+                        stepNumber++;
+                        var step = remainingSteps[ri];
+                        var isCurrentStep = ri == 0;
                         var task = step.Task;
-                        <li>
+                        var nextStepLab = task.Stage == StudyStage.PracticalLab ? task.Topic.Source.FindLab(task.LabId) : null;
+                        var nextLabSeq = nextStepLab is not null ? task.Topic.Source.GetLabSequenceNumber(nextStepLab.Id) : 0;
+                        var nextLabTotal = nextStepLab is not null ? task.Topic.Source.PracticalLabs.Length : 0;
+                        var nextLessonTitle = task.Stage == StudyStage.Lesson
+                            ? task.Topic.Source.Sessions.ElementAtOrDefault(task.LessonPosition)?.Title
+                            : null;
+                        <li class="@(isCurrentStep ? "is-current" : null) @(task.IsPartialLabBlock ? "is-partial" : null)" aria-current="@(isCurrentStep ? "step" : null)">
                             <strong>
-                                @StageLabel(task.Stage, task.Topic) · <LearningText Text="@task.Topic.Title" Inline="true" RichMarkdown="true" />
-                                @if (task.Stage == StudyStage.Lesson)
+                                <span class="study-step-num">@PersianDates.ToPersianDigits(stepNumber)</span>
+                                <bdi class="study-lesson-id">@task.Topic.Id</bdi> ·
+                                @StageLabel(task.Stage, task.Topic)@(nextLabSeq > 0 ? $" ({PersianDates.ToPersianDigits(nextLabSeq)} از {PersianDates.ToPersianDigits(nextLabTotal)})" : task.Stage == StudyStage.Lesson && task.Topic.Source.ActiveSessionCount() > 1 ? $" (بخش {PersianDates.ToPersianDigits(task.Topic.Source.ActiveSessionNumber(task.LessonPosition))} از {PersianDates.ToPersianDigits(task.Topic.Source.ActiveSessionCount())})" : "")
+                                · <LearningText Text="@(nextStepLab is not null ? nextStepLab.Title : !string.IsNullOrWhiteSpace(nextLessonTitle) ? nextLessonTitle : task.Topic.Title)" Inline="true" RichMarkdown="true" />
+                                @if (isCurrentStep)
                                 {
-                                    <span class="muted"> (بخش @(task.LessonPosition + 1) از @task.Topic.Source.Sessions.Length)</span>
+                                    <span class="exercise-status-badge is-current">@(IsOpen(task) ? "در حال مطالعه" : "گام بعدی")</span>
+                                }
+                                @if (task.IsPartialLabBlock)
+                                {
+                                    <span class="exercise-kind-badge">برش @PersianDates.ToPersianDigits(task.Minutes) از @PersianDates.ToPersianDigits(task.TotalRemainingMinutes) دقیقه</span>
                                 }
                             </strong>
-                            <span class="muted">تخمین @task.Minutes دقیقه · @step.Reason</span>
+                            <span class="muted study-step-meta">
+                                @if (nextStepLab is not null)
+                                {
+                                    <span><LearningText Text="@task.Topic.Title" Inline="true" RichMarkdown="true" /> · @(nextStepLab.LabTier == LabTier.CrisisLab ? "CrisisLab" : "MicroLab") · </span>
+                                }
+                                else if (!string.IsNullOrWhiteSpace(nextLessonTitle))
+                                {
+                                    <span><LearningText Text="@task.Topic.Title" Inline="true" RichMarkdown="true" /> · </span>
+                                }
+                                تخمین @PersianDates.ToPersianDigits(task.Minutes) دقیقه · @step.Reason
+                            </span>
                             @if (step.ActionableNow)
                             {
-                                <button type="button" disabled="@Busy" @onclick="() => Begin.InvokeAsync(task.Topic)">@(IsOpen(task) ? "ادامه" : "شروع")</button>
+                                <button type="button" disabled="@Busy" @onclick="() => Begin.InvokeAsync(task)">@(IsOpen(task) ? "ادامه" : "شروع")</button>
                             }
                             else
                             {
@@ -349,6 +421,35 @@
                 <button type="button" disabled="@Busy" @onclick="Lighten">این برنامه برایم سنگین است</button>
             }
         </section>
+
+        @if (OptionalSuggestedLabs.Count > 0)
+        {
+            <section class="work" aria-labelledby="study-optional-labs-title">
+                <div class="study-day-heading">
+                    <h3 id="study-optional-labs-title">آزمایشگاه‌های پیشنهادی (اختیاری)</h3>
+                    <span class="badge is-optional">فصل‌های قبلاً پاس‌شده</span>
+                </div>
+                <p class="muted">این آزمایشگاه‌های عملی جدید به فصل‌های پاس‌شده اضافه شده‌اند و مسیر فصل‌های بعدی را قفل نمی‌کنند؛ هر زمان خواستی برای تمرین و رزومه‌سازی اجرا کن.</p>
+                <ul class="study-list">
+                    @foreach (var opt in OptionalSuggestedLabs)
+                    {
+                        <li>
+                            <strong>
+                                <bdi class="study-lesson-id">@opt.Topic.Id</bdi> · <LearningText Text="@opt.Lab.Title" Inline="true" RichMarkdown="true" />
+                            </strong>
+                            <span class="muted">@(opt.Lab.LabTier == LabTier.CrisisLab ? "CrisisLab" : "MicroLab") · تخمین @PersianDates.ToPersianDigits(opt.Lab.EstimatedMinutes) دقیقه · <code dir="ltr">@opt.Lab.IsolatedModulePath</code></span>
+                            <div class="toolbar">
+                                @if (OnStartOptionalLab.HasDelegate)
+                                {
+                                    <button type="button" disabled="@Busy" @onclick="() => OnStartOptionalLab.InvokeAsync((opt.Topic, opt.Lab.Id))">اجرای آزمایشگاه</button>
+                                }
+                                <a class="button-link" href="@Chapter(opt.Topic.Id)">مرکز فصل</a>
+                            </div>
+                        </li>
+                    }
+                </ul>
+            </section>
+        }
 
         @if (PathChapters.Count > 0)
         {
@@ -376,7 +477,7 @@
 </section>
 
 @code {
-    static readonly int[] EmergencyPresets = [2, 5, 10];
+    static readonly int[] EmergencyPresets = [10, 15, 20];
 
     [Parameter, EditorRequired] public IReadOnlyList<StudyTask> Plan { get; set; } = [];
     [Parameter] public StudyDailyPlan? DailyPlan { get; set; }
@@ -398,15 +499,52 @@
     [Parameter] public Course? PendingPlacementCourse { get; set; }
     [Parameter] public EventCallback<Course> OnStartPlacement { get; set; }
     [Parameter] public EventCallback<Course> OnSkipPlacement { get; set; }
-    [Parameter, EditorRequired] public EventCallback<StudyTopic> Begin { get; set; }
-    [Parameter] public EventCallback<StudyTopic> BeginOutsideBudget { get; set; }
+    [Parameter, EditorRequired] public EventCallback<StudyTask> Begin { get; set; }
+    [Parameter] public EventCallback<StudyTask> BeginOutsideBudget { get; set; }
     [Parameter] public EventCallback<int> QuickOverride { get; set; }
     [Parameter] public EventCallback OnToggleEmergency { get; set; }
     [Parameter] public EventCallback<int> OnSaveEmergencyMinutes { get; set; }
     [Parameter, EditorRequired] public EventCallback OpenCalendar { get; set; }
     [Parameter] public EventCallback OpenSettings { get; set; }
     [Parameter] public EventCallback OpenPaths { get; set; }
+    [Parameter] public EventCallback<(StudyTopic Topic, string LabId)> OnStartOptionalLab { get; set; }
     [Parameter, EditorRequired] public EventCallback Lighten { get; set; }
+
+    IReadOnlyList<(StudyTopic Topic, PracticalLab Lab)> OptionalSuggestedLabs => Planner is null
+        ? []
+        : Planner.Catalog
+            .Select((Topic, Index) => (Topic, Index))
+            .Where(x => Progress.Settings?.Paths.Contains(x.Topic.Path) == true && x.Topic.Source.PracticalLabs.Length > 0)
+            .SelectMany(x =>
+            {
+                var st = Progress.Topics.GetValueOrDefault(x.Topic.Id);
+                var mastered = st is { Mastered: true } or { EverMastered: true };
+                var lastDate = st?.InterviewAttempts.Count > 0
+                    ? st.InterviewAttempts[^1].Date
+                    : st?.Sessions.Count > 0
+                        ? st.Sessions[^1].Date
+                        : DateOnly.MinValue;
+                return x.Topic.Source.OrderedPracticalLabs()
+                    .Select((Lab, LabOrder) => (Lab, LabOrder))
+                    .Where(item => !ProgressMigrator.IsLabDone(Progress, st, item.Lab.Id) &&
+                                   ProgressMigrator.IsLabSuggestedOptional(x.Topic.Source, Progress, item.Lab.Id))
+                    .Select(item => (
+                        x.Topic,
+                        item.Lab,
+                        InProgress: Progress.LabProgress.TryGetValue(item.Lab.Id, out var lp) && lp.Status == LabProgressStatus.InProgress,
+                        Mastered: mastered,
+                        LastDate: lastDate,
+                        x.Index,
+                        item.LabOrder));
+            })
+            .OrderByDescending(x => x.InProgress)
+            .ThenByDescending(x => x.Mastered)
+            .ThenByDescending(x => x.LastDate)
+            .ThenByDescending(x => x.Index)
+            .ThenBy(x => x.LabOrder)
+            .Take(6)
+            .Select(x => (x.Topic, x.Lab))
+            .ToArray();
 
     int emergencyDraft = StudyScheduleSettings.DefaultEmergencyMinutes;
     int lastEmergencyProp = -1;
@@ -428,7 +566,11 @@
 
     Task SaveCustomEmergency() => OnSaveEmergencyMinutes.InvokeAsync(emergencyDraft);
 
-    bool IsOpen(StudyTask task) => Progress.Topics.GetValueOrDefault(task.Topic.Id)?.Open == true;
+    bool IsOpen(StudyTask task) =>
+        Progress.Topics.GetValueOrDefault(task.Topic.Id) is { Open: true } st &&
+        st.Stage == task.Stage &&
+        (task.Stage != StudyStage.Lesson || st.LessonPosition == task.LessonPosition) &&
+        (task.Stage != StudyStage.PracticalLab || string.IsNullOrWhiteSpace(task.LabId) || string.Equals(st.ActiveLabId, task.LabId, StringComparison.Ordinal));
 
     string ChapterStatus(StudyTopic topic, bool current)
     {
@@ -438,11 +580,14 @@
             return state.ReviewOn is { } weakDue && weakDue <= Today ? "مرور تقویتی سررسیدشده (+۳/+۷)" : "مرور تقویتی در تقویم";
         if (state?.Mastered == true)
             return state.ReviewOn is { } due && due <= Today ? "مرور سررسیدشده" : "تسلط تأیید شد";
+        if (state?.Skipped == true) return "ردشده (Skip ✓)";
         if (state?.Open == true) return $"در حال مطالعه ({StageLabel(state.Stage, topic)})";
         if (state is not null)
         {
+            if (state.Stage == StudyStage.PracticalLab && !string.IsNullOrWhiteSpace(state.ActiveLabId))
+                return "در حال انجام آزمایشگاه عملی";
             return state.Stage == StudyStage.Lesson
-                ? $"بخش {Math.Clamp(state.LessonPosition, 0, topic.Source.Sessions.Length - 1) + 1} از {topic.Source.Sessions.Length}"
+                ? $"بخش {PersianDates.ToPersianDigits(topic.Source.ActiveSessionNumber(state.LessonPosition))} از {PersianDates.ToPersianDigits(topic.Source.ActiveSessionCount())}"
                 : $"مرحلهٔ {StageLabel(state.Stage, topic)}";
         }
         if (Planner is not null && !Planner.Unlocked(topic, Progress)) return "نیازمند پیش‌نیاز";
@@ -457,11 +602,15 @@
             : "کمتر از ۱ دقیقه";
     }
 
-    static string TaskReason(StudyTask task) => task.Stage switch
-    {
-        StudyStage.Review => "زمان مرور رسیده است",
-        StudyStage.Recovery => "تمرین مهارت نیازمند تقویت",
-        StudyStage.Lesson => "درس آماده در مسیر انتخابی",
-        _ => "قدم بعد برای تکمیل هدف"
-    };
+    static string TaskReason(StudyTask task) => task.IsPartialLabBlock
+        ? $"ادامه آزمایش ({PersianDates.ToPersianDigits(task.Minutes)} از {PersianDates.ToPersianDigits(task.TotalRemainingMinutes)} دقیقه باقیمانده)"
+        : task.Stage switch
+        {
+            StudyStage.ChapterBriefing => "آشنایی سریع و نقشهٔ فصل",
+            StudyStage.PracticalLab => "آزمایشگاه عملی هم‌تراز با درس",
+            StudyStage.Review => "زمان مرور رسیده است",
+            StudyStage.Recovery => "تمرین مهارت نیازمند تقویت",
+            StudyStage.Lesson => "درس آماده در مسیر انتخابی",
+            _ => "قدم بعد برای تکمیل هدف"
+        };
 }

@@ -1,50 +1,85 @@
 @{
     var chapter = Topic.Source;
-    var task = Planner.Task(Topic, Current.Stage, Current.LessonPosition);
+    var task = Planner.Task(Topic, Current.Stage, Current.LessonPosition, Current.ActiveLabId, Data);
     var hints = StudyHintProvider.Hints(Topic, Current);
-    var hasNextPart = Current.LessonPosition + 1 < chapter.Sessions.Length;
+    var hasNextPart = chapter.NextActiveSessionPosition(Current.LessonPosition) is not null;
     var assessmentCycle = Topic.AssessmentCycle(Current.Attempts.Count);
     var jobReady = chapter.JobReady;
     var isReviewMode = jobReady is { IsFoundationPrimer: false } && CoursePlacementService.EffectiveMode(Current) == TopicStudyMode.Review;
     var showSimulatorDirectly =
-        (Current.Stage is StudyStage.Assessment or StudyStage.Review && jobReady?.Interview is not null) ||
-        (Current.Stage == StudyStage.Lesson && isReviewMode && jobReady?.Interview is not null);
-    var isOfficialReview = Current.Stage == StudyStage.Review;
+        ForceShowSimulator ||
+        IsTestOut ||
+        (Current.Stage is StudyStage.Assessment or StudyStage.Review && jobReady?.Interview is not null);
+    var isOfficialReview = Current.Open && Current.Stage == StudyStage.Review;
+    var headingStage = (ForceShowSimulator || IsTestOut) && Current.Stage is StudyStage.ChapterBriefing or StudyStage.Lesson or StudyStage.PracticalLab
+        ? StudyStage.Assessment
+        : Current.Stage;
     var initialScenario = isOfficialReview
         ? InterviewSimulatorService.SelectReviewScenarioIndex(chapter, Current)
         : 0;
+    var activeLab = Current.Stage == StudyStage.PracticalLab
+        ? (chapter.FindLab(Current.ActiveLabId) ?? chapter.OrderedPracticalLabs().FirstOrDefault())
+        : null;
+    var customFlowHandlesFooter = showSimulatorDirectly ||
+                                  Current.Stage == StudyStage.ChapterBriefing ||
+                                  (Current.Stage == StudyStage.PracticalLab && activeLab is not null);
+    var isBeginnerCourse = Data?.CoursePlacements.GetValueOrDefault(Topic.Path)?.SkippedAsBeginner == true;
 }
 <section class="work study-session" aria-labelledby="study-session-title">
-    <h2 id="study-session-title" tabindex="-1" @ref="sessionHeading">@StageLabel(Current.Stage, Topic) · <LearningText Text="@Topic.Title" Inline="true" RichMarkdown="true" /></h2>
+    <h2 id="study-session-title" tabindex="-1" @ref="sessionHeading">@StageLabel(headingStage, Topic) · <LearningText Text="@Topic.Title" Inline="true" RichMarkdown="true" /></h2>
     <p><LearningText Text="@Topic.Goal" Inline="true" RichMarkdown="true" /></p>
-    <p class="muted">@(IsEmergency ? $"درس اضطراری امروز · تخمین حدود {task.Minutes} دقیقه" : $"تخمین حدود {task.Minutes} دقیقه") · @if (Topic.Prerequisites.Length == 0) { <text>سطح پایه</text> } else { <text>پیش‌نیاز: <LearningText Text="@Prerequisites" Inline="true" RichMarkdown="true" /></text> }</p>
-    <p class="muted">زمان را به اندازهٔ یادگیری عمیق خودت صرف کن؛ اگر بیشتر از تخمین (حدود @task.SuggestedMaximum دقیقه) یا کمتر طول کشید، معیار تکمیل اتمام همین درس است.</p>
+    <p class="muted">@(IsEmergency ? $"درس اضطراری امروز · تخمین حدود {PersianDates.ToPersianDigits(task.Minutes)} دقیقه" : $"تخمین حدود {PersianDates.ToPersianDigits(task.Minutes)} دقیقه") · @if (Topic.Prerequisites.Length == 0) { <text>سطح پایه</text> } else { <text>پیش‌نیاز: <LearningText Text="@Prerequisites" Inline="true" RichMarkdown="true" /></text> }</p>
+    <p class="muted">زمان را به اندازهٔ یادگیری عمیق خودت صرف کن؛ اگر بیشتر از تخمین (حدود @PersianDates.ToPersianDigits(task.SuggestedMaximum) دقیقه) یا کمتر طول کشید، معیار تکمیل اتمام همین جلسه است.</p>
     @if (showSimulatorDirectly && jobReady is { Interview: { } simChallenge })
     {
         <InterviewSimulatorPanel Topic="Topic" Lesson="chapter" Challenge="simChallenge" State="Current"
                                  Today="Today" Busy="Busy"
                                  InitialScenarioIndex="@initialScenario"
                                  OfficialReviewMode="@isOfficialReview"
-                                 OnRecordResult="OnRecordInterview" />
+                                 IsTestOut="@IsTestOut"
+                                 PassThreshold="@PassThreshold"
+                                 AttemptHistory="@ChapterAttemptHistory"
+                                 UnmetPrerequisites="@UnmetPrerequisites"
+                                 OnSkipUnmetPrerequisites="OnSkipUnmetPrerequisites"
+                                 OnJumpToLesson="OnJumpToLesson"
+                                 OnJumpToLab="OnJumpToLab"
+                                 OnRecordResult="OnRecordInterview"
+                                 OnDraftChanged="HandleInterviewDraftChanged" />
+    }
+    else if (Current.Stage == StudyStage.ChapterBriefing)
+    {
+        <ChapterBriefingView Lesson="chapter"
+                             Busy="Busy"
+                             CanTestOut="@(jobReady?.Interview is not null)"
+                             BeginnerMode="@isBeginnerCourse"
+                             OnComplete="OnSubmit"
+                             OnSkip="OnSkipBriefing"
+                             OnStartTestOut="OnStartTestOut" />
+    }
+    else if (Current.Stage == StudyStage.PracticalLab && activeLab is not null)
+    {
+        <PracticalLabView @key="activeLab.Id"
+                          Lab="activeLab"
+                          Progress="@(Data?.LabProgress.GetValueOrDefault(activeLab.Id))"
+                          IsSuggestedOptional="@(Data is not null && ProgressMigrator.IsLabSuggestedOptional(chapter, Data, activeLab.Id))"
+                          SuggestedBlockMinutes="@SuggestedLabBlockMinutes(activeLab)"
+                          Busy="Busy"
+                          OnDraftChanged="ChangeLabDraft"
+                          OnSaveCheckpoint="OnSaveLabCheckpoint"
+                          OnComplete="OnCompleteLab"
+                          OnSkip="() => OnSkipLab.InvokeAsync(activeLab.Id)" />
     }
     else if (Current.Stage == StudyStage.Lesson)
     {
         var position = Math.Clamp(Current.LessonPosition, 0, chapter.Sessions.Length - 1);
-        @if (jobReady is not null)
-        {
-            <JobReadyContextPanel Topic="Topic" Lesson="chapter" Meta="jobReady" State="Current" Busy="Busy"
-                                  ShowSimulatorJump="@(InterviewSimulatorService.CanJumpToInterviewSimulator(chapter, Current) && OnJumpToSimulator.HasDelegate)"
-                                  OnSetMode="OnSetMode"
-                                  OnToggleChecklist="OnToggleChecklist"
-                                  OnJumpToSimulator="OnJumpToSimulator" />
-        }
-        @if (chapter.Sessions.Length > 1)
+        @if (chapter.ActiveSessionCount() > 1)
         {
             <details class="session-outline">
-                <summary>نقشهٔ بخش‌های این فصل (بخش @(position + 1) از @chapter.Sessions.Length)</summary>
+                <summary>نقشهٔ بخش‌های این فصل (بخش @PersianDates.ToPersianDigits(chapter.ActiveSessionNumber(position)) از @PersianDates.ToPersianDigits(chapter.ActiveSessionCount()))</summary>
                 <ol>
                     @for (var index = 0; index < chapter.Sessions.Length; index++)
                     {
+                        if (chapter.Sessions[index].IsDeprecated) continue;
                         var isCurrent = index == position;
                         <li>
                             @if (isCurrent)
@@ -63,6 +98,7 @@
             </details>
         }
         <StudyLessonPart @key="(chapter.Id, position)" Lesson="chapter" Position="position"
+                         HidePracticePanel="true"
                          Responses="Current.GuidedResponses" PlayerId="PlayerId" Save="SaveGuided" Changed="ChangeGuided" Busy="Busy" />
     }
     else
@@ -89,6 +125,7 @@
                     <ul>
                         @for (var index = 0; index < chapter.Sessions.Length; index++)
                         {
+                            if (chapter.Sessions[index].IsDeprecated) continue;
                             <li><a href="@Chapter(chapter.Id, chapter.GetSessionResumeIndex(index))"><LearningText Text="@chapter.Sessions[index].Title" Inline="true" RichMarkdown="true" /></a></li>
                         }
                     </ul>
@@ -114,14 +151,28 @@
         }
     }
     <div class="toolbar">
-        @if (!showSimulatorDirectly)
+        @if (!customFlowHandlesFooter)
         {
             <button type="button" class="primary" disabled="@Busy" @onclick="OnSubmit">
-                @(Current.Stage != StudyStage.Lesson ? "ثبت پاسخ" : hasNextPart ? "پایان این بخش" : "پایان آموزش")
+                @(Current.Stage != StudyStage.Lesson
+                    ? "ثبت پاسخ"
+                    : "پایان این درس و گام بعد")
             </button>
+            @if (Current.Stage == StudyStage.Lesson && OnSkipLesson.HasDelegate)
+            {
+                <button type="button" class="@(isBeginnerCourse ? "btn-subtle" : null)" disabled="@Busy" @onclick="() => OnSkipLesson.InvokeAsync(Current.LessonPosition)">
+                    رد کردن این درس (Skip — بدون حذف آزمایش)
+                </button>
+            }
+            @if (Current.Stage == StudyStage.Lesson && jobReady?.Interview is not null && OnStartTestOut.HasDelegate)
+            {
+                <button type="button" class="@(isBeginnerCourse ? "btn-subtle" : null)" disabled="@Busy" @onclick="OnStartTestOut">
+                    ورود مستقیم به مصاحبه (Test-Out)
+                </button>
+            }
         }
-        <button type="button" class="@(showSimulatorDirectly && !Current.Open ? "primary" : null)" disabled="@Busy" @onclick="OnReturnToday">
-            @(showSimulatorDirectly && !Current.Open ? "بازگشت به برنامهٔ امروز" : "بازگشت / ذخیره و ادامه در زمان دیگر")
+        <button type="button" class="@(customFlowHandlesFooter && !Current.Open ? "primary" : null)" disabled="@Busy" @onclick="OnReturnToday">
+            @(customFlowHandlesFooter && !Current.Open ? "بازگشت به برنامهٔ امروز" : "بازگشت / ذخیره و ادامه در زمان دیگر")
         </button>
     </div>
 </section>
@@ -134,11 +185,17 @@
     [Parameter, EditorRequired] public string[] Answers { get; set; } = [];
     [Parameter, EditorRequired] public Guid PlayerId { get; set; }
     [Parameter] public DateOnly Today { get; set; }
+    [Parameter] public StudyProgress? Data { get; set; }
+    [Parameter] public int PassThreshold { get; set; } = InterviewEvaluationResult.DefaultPassScore;
+    [Parameter] public bool IsTestOut { get; set; }
+    [Parameter] public bool ForceShowSimulator { get; set; }
+    [Parameter] public IReadOnlyList<StudyTopic> UnmetPrerequisites { get; set; } = [];
     [Parameter] public string? Coach { get; set; }
     [Parameter] public bool Busy { get; set; }
     [Parameter] public bool AskingCoach { get; set; }
     [Parameter] public bool IsEmergency { get; set; }
     [Parameter] public int BudgetMinutes { get; set; }
+    [Parameter] public int? RemainingMinutes { get; set; }
     [Parameter] public bool ShouldFocus { get; set; }
     [Parameter] public EventCallback FocusHandled { get; set; }
     [Parameter] public Func<string, StudyGuidedResponse, Task<bool>>? SaveGuided { get; set; }
@@ -148,9 +205,39 @@
     [Parameter] public EventCallback OnSubmit { get; set; }
     [Parameter] public EventCallback OnReturnToday { get; set; }
     [Parameter] public EventCallback<TopicStudyMode> OnSetMode { get; set; }
-    [Parameter] public EventCallback<int> OnToggleChecklist { get; set; }
     [Parameter] public EventCallback OnJumpToSimulator { get; set; }
+    [Parameter] public EventCallback OnSkipBriefing { get; set; }
+    [Parameter] public EventCallback<int> OnSkipLesson { get; set; }
+    [Parameter] public EventCallback<string> OnSkipLab { get; set; }
+    [Parameter] public EventCallback OnStartTestOut { get; set; }
+    [Parameter] public EventCallback<PracticalLabView.LabCheckpointSaveRequest> OnSaveLabCheckpoint { get; set; }
+    [Parameter] public Action<PracticalLabView.LabCheckpointSaveRequest>? ChangeLabDraft { get; set; }
+    [Parameter] public EventCallback<PracticalLabView.LabCheckpointSaveRequest> OnCompleteLab { get; set; }
+    [Parameter] public EventCallback OnSkipUnmetPrerequisites { get; set; }
+    [Parameter] public EventCallback<int> OnJumpToLesson { get; set; }
+    [Parameter] public EventCallback<string> OnJumpToLab { get; set; }
     [Parameter] public EventCallback<InterviewSubmissionPayload> OnRecordInterview { get; set; }
+    [Parameter] public Action<string[]?>? ChangeInterviewDraft { get; set; }
+
+    Task HandleInterviewDraftChanged(string[]? draft)
+    {
+        ChangeInterviewDraft?.Invoke(draft);
+        return Task.CompletedTask;
+    }
+
+    IReadOnlyList<UserAssessmentAttempt> ChapterAttemptHistory => Data?.AssessmentAttempts
+        .Where(a => string.Equals(a.ChapterId, Topic.Id, StringComparison.Ordinal))
+        .ToArray() ?? [];
+
+    int SuggestedLabBlockMinutes(PracticalLab lab)
+    {
+        var lp = Data?.LabProgress.GetValueOrDefault(lab.Id);
+        var rem = lp is { Status: LabProgressStatus.InProgress }
+            ? (lp.RemainingEstimatedMinutes > 0 ? Math.Min(Math.Max(1, lab.EstimatedMinutes), lp.RemainingEstimatedMinutes) : 1)
+            : Math.Max(1, lab.EstimatedMinutes);
+        var available = RemainingMinutes ?? BudgetMinutes;
+        return available > 0 ? Math.Clamp(available, 1, Math.Max(1, rem)) : rem;
+    }
 
     ElementReference sessionHeading;
 

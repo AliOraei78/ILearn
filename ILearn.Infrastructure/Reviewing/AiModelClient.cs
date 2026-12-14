@@ -4,6 +4,7 @@ using System.Net.Http.Json;
 using System.Text;
 using System.Text.Json;
 using System.Text.Json.Serialization;
+using ILearn.Application.Common;
 
 namespace ILearn.Infrastructure.Reviewing;
 
@@ -102,7 +103,7 @@ public sealed class AiModelClient(HttpClient http)
                     return new(false, "اتصال به Ollama برقرار شد، اما هنوز هیچ مدلی روی سیستم نصب نشده است (با دستور ollama pull یک مدل نصب کن).", models);
 
                 if (string.IsNullOrWhiteSpace(profile.Model))
-                    return new(true, $"اتصال به Ollama برقرار شد؛ {models.Length} مدل برای انتخاب آماده است.", models);
+                    return new(true, $"اتصال به Ollama برقرار شد؛ {PersianDates.ToPersianDigits(models.Length)} مدل برای انتخاب آماده است.", models);
 
                 if (!models.Contains(profile.Model.Trim(), StringComparer.OrdinalIgnoreCase))
                     return new(false, $"اتصال به Ollama برقرار شد، اما مدل «{profile.Model}» در فهرست مدل‌های نصب‌شده نیست.", models);
@@ -123,30 +124,9 @@ public sealed class AiModelClient(HttpClient http)
                 ? new(false, "مدل پاسخ خالی برگرداند.", [])
                 : new(true, $"اتصال به مدل «{profile.Model}» با موفقیت برقرار شد.", []);
         }
-        catch (HttpRequestException ex) when (ex.StatusCode is HttpStatusCode.Unauthorized or HttpStatusCode.Forbidden)
+        catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException or ArgumentException or InvalidOperationException or InvalidDataException or JsonException)
         {
-            return new(false, "احراز هویت ناموفق بود (۴۰۱/۴۰۳)؛ کلید API یا دسترسی مدل را بررسی کن.", []);
-        }
-        catch (HttpRequestException ex) when (ex.StatusCode == HttpStatusCode.NotFound)
-        {
-            return new(false, "Endpoint یا نام مدل پیدا نشد (۴۰۴)؛ آدرس و نام دقیق مدل را بررسی کن.", []);
-        }
-        catch (HttpRequestException ex) when (ex.StatusCode == HttpStatusCode.PaymentRequired)
-        {
-            return new(false, "اعتبار حساب برای این مدل کافی نیست یا مدل پولی است (۴۰۲).", []);
-        }
-        catch (HttpRequestException ex)
-        {
-            var code = ex.StatusCode is { } s ? $" (کد {(int)s})" : "";
-            return new(false, $"ارتباط با سرویس هوش مصنوعی برقرار نشد{code}. آدرس Endpoint و در دسترس بودن سرویس را بررسی کن.", []);
-        }
-        catch (TaskCanceledException)
-        {
-            return new(false, "مهلت انتظار پاسخ تمام شد. اگر از مدل محلی سنگین یا Reasoning بالا استفاده می‌کنی، لحظاتی بعد دوباره امتحان کن.", []);
-        }
-        catch (Exception ex) when (ex is ArgumentException or InvalidOperationException or InvalidDataException or JsonException)
-        {
-            return new(false, ex.Message, []);
+            return new(false, AiErrorMessages.DescribeNetworkError(ex), []);
         }
     }
 

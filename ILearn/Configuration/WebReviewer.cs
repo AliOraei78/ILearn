@@ -50,6 +50,6 @@ public sealed class WebReviewer : IReviewer, ITutorModel
     public Task<Review> Get(Activity activity, string draft, CancellationToken ct, Lesson? lesson = null, string technology = "C#", string? template = null)
         => Run(reviewer => reviewer.Get(activity, draft, ct, lesson, technology, template), ct);
 
-    public Task<InterviewEvaluationResult> EvaluateInterview(Lesson lesson, string mainAnswer, string[] followUpAnswers, CancellationToken ct, int scenarioIndex = 0)
-        => Run(reviewer => reviewer.EvaluateInterview(lesson, mainAnswer, followUpAnswers, ct, scenarioIndex), ct);
+    public Task<InterviewEvaluationResult> EvaluateInterview(Lesson lesson, string mainAnswer, string[] followUpAnswers, CancellationToken ct, int scenarioIndex = 0, int passScore = InterviewEvaluationResult.DefaultPassScore)
+        => Run(reviewer => reviewer.EvaluateInterview(lesson, mainAnswer, followUpAnswers, ct, scenarioIndex, passScore), ct);
 }

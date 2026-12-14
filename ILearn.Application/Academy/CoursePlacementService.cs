@@ -1,104 +1,17 @@
 namespace ILearn.Application.Academy;
 
+public enum SelfCheckChoice { Learn, TestOut, Skip }
+
 public sealed class CoursePlacementService(StudyPlanner planner)
 {
-    public const int UnknownPlacementAnswer = -1;
-
-    static readonly IReadOnlyDictionary<string, string[]> PlacementClusterChapters =
-        new Dictionary<string, string[]>(StringComparer.Ordinal)
-        {
-            ["CSJ01"] = ["CSJ01"],
-            ["CSJ02"] = ["CSJ02"],
-            ["CSJ03"] = ["CSJ03", "CSJ04"],
-            ["CSJ05"] = ["CSJ05"],
-            ["CSJ06"] = ["CSJ06", "CSJ07", "CSJ08"],
-            ["CSJ09"] = ["CSJ09"],
-            ["CSJ10"] = ["CSJ10", "CSJ11", "CSJ12"],
-            ["CSJ13"] = ["CSJ13", "CSJ14", "CSJ15"],
-            ["CSJ16"] = ["CSJ16"],
-            ["CSJ17"] = ["CSJ17", "CSJ18"],
-            ["CSJ19"] = ["CSJ19", "CSJ20", "CSJ21"],
-            ["CSJ22"] = ["CSJ22", "CSJ23", "CSJ24"],
-            ["RAJ01"] = ["RAJ01"],
-            ["RAJ02"] = ["RAJ02", "RAJ03"],
-            ["RAJ04"] = ["RAJ04", "RAJ05"],
-            ["RAJ06"] = ["RAJ06", "RAJ07"],
-            ["RAJ08"] = ["RAJ08"],
-            ["RAJ09"] = ["RAJ09", "RAJ10"],
-            ["RAJ11"] = ["RAJ11", "RAJ12", "RAJ13"],
-            ["RAJ14"] = ["RAJ14", "RAJ15"],
-            ["RAJ16"] = ["RAJ16", "RAJ17"],
-            ["RAJ18"] = ["RAJ18"],
-            ["RAJ19"] = ["RAJ19", "RAJ20", "RAJ21"],
-            ["RAJ22"] = ["RAJ22", "RAJ23", "RAJ24"]
-        };
-
     public static bool NeedsCoursePlacement(Course course, StudyProgress progress) =>
-        course.PlacementQuestions is { Length: > 0 } &&
         !progress.CoursePlacements.ContainsKey(course.Id);
-
-    public CoursePlacementResult RecordCoursePlacement(
-        Course course,
-        StudyProgress progress,
-        int[] selectedAnswers,
-        DateOnly date)
-    {
-        var questions = course.PlacementQuestions ?? [];
-        if (questions.Length == 0 || selectedAnswers.Length != questions.Length)
-            throw new ArgumentException("به همهٔ سؤال‌های تعیین سطح پاسخ بده.");
-
-        var correct = 0;
-        var unknownCount = 0;
-        var reviewTopics = new HashSet<string>(StringComparer.Ordinal);
-        var newTopics = new HashSet<string>(StringComparer.Ordinal);
-        for (var i = 0; i < questions.Length; i++)
-        {
-            var answer = selectedAnswers[i];
-            if (answer != UnknownPlacementAnswer && (answer < 0 || answer >= questions[i].Options.Length))
-                throw new ArgumentException("گزینهٔ انتخاب‌شده معتبر نیست.");
-
-            var targetId = questions[i].RecommendedTopicId;
-            string[] cluster = !string.IsNullOrWhiteSpace(targetId)
-                ? (PlacementClusterChapters.TryGetValue(targetId!, out var mapped) ? mapped : [targetId!])
-                : [];
-
-            if (answer == UnknownPlacementAnswer)
-            {
-                unknownCount++;
-                foreach (var id in cluster)
-                    newTopics.Add(id);
-            }
-            else if (answer == questions[i].AnswerIndex)
-            {
-                correct++;
-                foreach (var id in cluster)
-                    reviewTopics.Add(id);
-            }
-            else
-            {
-                foreach (var id in cluster)
-                    newTopics.Add(id);
-            }
-        }
-
-        reviewTopics.ExceptWith(newTopics);
-        var score = (int)Math.Round(correct * 100d / questions.Length);
-        var needsPrimer = score < 70;
-        var result = new CoursePlacementResult(
-            date, score, correct, questions.Length, needsPrimer,
-            [.. reviewTopics], [.. newTopics], SkippedAsBeginner: false, UnknownCount: unknownCount);
-        progress.CoursePlacements[course.Id] = result;
-
-        ApplyPlacementToTopics(course, progress, needsPrimer, reviewTopics, newTopics, date);
-        return result;
-    }
 
     public CoursePlacementResult RecordBeginnerPlacement(
         Course course,
         StudyProgress progress,
         DateOnly date)
     {
-        var totalCount = course.PlacementQuestions?.Length ?? 0;
         var allNewTopics = planner.Catalog
             .Where(t => t.Path == course.Id && t.Source.JobReady?.IsFoundationPrimer != true)
             .Select(t => t.Id)
@@ -106,11 +19,118 @@ public sealed class CoursePlacementService(StudyPlanner planner)
         var newSet = new HashSet<string>(allNewTopics, StringComparer.Ordinal);
 
         var result = new CoursePlacementResult(
-            date, 0, 0, totalCount, NeedsFoundationPrimer: true,
-            [], allNewTopics, SkippedAsBeginner: true, UnknownCount: totalCount);
+            date, 0, 0, 0, NeedsFoundationPrimer: true,
+            [], allNewTopics, SkippedAsBeginner: true, UnknownCount: 0);
         progress.CoursePlacements[course.Id] = result;
 
+        foreach (var topic in planner.Catalog.Where(t => t.Path == course.Id))
+        {
+            if (progress.Topics.TryGetValue(topic.Id, out var existing) && !existing.Mastered)
+            {
+                existing.Skipped = false;
+                existing.PreferredMode = TopicStudyMode.New;
+                if (IsPrunableEmptyTopicState(existing))
+                {
+                    progress.Topics.Remove(topic.Id);
+                }
+            }
+        }
+
         ApplyPlacementToTopics(course, progress, needsPrimer: true, [], newSet, date);
+        return result;
+    }
+
+    public CoursePlacementResult RecordSelfCheckPlacement(
+        Course course,
+        StudyProgress progress,
+        IReadOnlyDictionary<string, SelfCheckChoice> choices,
+        DateOnly date)
+    {
+        var courseTopics = planner.Catalog.Where(t => t.Path == course.Id).ToArray();
+        var reviewTopics = new List<string>();
+        var newTopics = new List<string>();
+        var knownCount = 0;
+        StudyTopic? primerTopic = null;
+        SelfCheckChoice? primerChoice = null;
+
+        foreach (var topic in courseTopics)
+        {
+            var choice = choices.GetValueOrDefault(topic.Id, SelfCheckChoice.Learn);
+            if (topic.Source.JobReady?.IsFoundationPrimer == true)
+            {
+                primerTopic = topic;
+                primerChoice = choice;
+            }
+
+            progress.Topics.TryGetValue(topic.Id, out var state);
+            if (state?.Mastered == true)
+            {
+                knownCount++;
+                reviewTopics.Add(topic.Id);
+                continue;
+            }
+
+            switch (choice)
+            {
+                case SelfCheckChoice.Skip:
+                    state ??= (progress.Topics[topic.Id] = new());
+                    knownCount++;
+                    state.Skipped = true;
+                    state.WeakReviewPending = false;
+                    state.WeakReviewStep = 0;
+                    state.ReviewOn = null;
+                    state.RemedialLessonResumeIndices.Clear();
+                    state.RemedialLabIds.Clear();
+                    state.RemedialReturnToInterview = false;
+                    state.ActiveLabId = null;
+                    state.PreferredMode = TopicStudyMode.Review;
+                    state.Open = false;
+                    state.ActiveSince = null;
+                    state.ActiveOn = null;
+                    reviewTopics.Add(topic.Id);
+                    break;
+                case SelfCheckChoice.TestOut:
+                    state ??= (progress.Topics[topic.Id] = new());
+                    knownCount++;
+                    state.Skipped = false;
+                    state.PreferredMode = TopicStudyMode.Review;
+                    reviewTopics.Add(topic.Id);
+                    break;
+                default:
+                    if (state is not null)
+                    {
+                        state.Skipped = false;
+                        state.PreferredMode = TopicStudyMode.New;
+                        if (IsPrunableEmptyTopicState(state))
+                        {
+                            progress.Topics.Remove(topic.Id);
+                        }
+                    }
+                    newTopics.Add(topic.Id);
+                    break;
+            }
+        }
+
+        var total = Math.Max(1, courseTopics.Length);
+        var score = (int)Math.Round(knownCount * 100d / total);
+        var needsPrimer = primerTopic is not null
+            ? primerChoice == SelfCheckChoice.Learn && progress.Topics.GetValueOrDefault(primerTopic.Id)?.Mastered != true
+            : score < 70;
+        var result = new CoursePlacementResult(
+            date,
+            score,
+            knownCount,
+            courseTopics.Length,
+            needsPrimer,
+            [.. reviewTopics],
+            [.. newTopics],
+            SkippedAsBeginner: false,
+            UnknownCount: newTopics.Count);
+        progress.CoursePlacements[course.Id] = result;
+
+        if (progress.Settings is not null)
+            planner.SyncDayPlan(progress, date);
+
         return result;
     }
 
@@ -138,8 +158,10 @@ public sealed class CoursePlacementService(StudyPlanner planner)
                 else if (progress.Topics.TryGetValue(topic.Id, out var primerState) &&
                          primerState.Mastered &&
                          primerState.Attempts.Count == 0 &&
+                         primerState.InterviewAttempts.Count == 0 &&
                          primerState.Sessions.Count == 0 &&
-                         primerState.GuidedResponses.Count == 0)
+                         primerState.GuidedResponses.Count == 0 &&
+                         !progress.AssessmentAttempts.Any(a => a.ChapterId == topic.Id))
                 {
                     primerState.Mastered = false;
                     primerState.WeakReviewPending = false;
@@ -153,9 +175,12 @@ public sealed class CoursePlacementService(StudyPlanner planner)
             {
                 if (newTopics.Contains(topic.Id) || needsPrimer)
                 {
-                    if (!progress.Topics.TryGetValue(topic.Id, out var topicState))
-                        progress.Topics[topic.Id] = topicState = new();
-                    topicState.PreferredMode = TopicStudyMode.New;
+                    if (progress.Topics.TryGetValue(topic.Id, out var topicState))
+                    {
+                        topicState.PreferredMode = TopicStudyMode.New;
+                        if (!topicState.Mastered && !topicState.Skipped && IsPrunableEmptyTopicState(topicState))
+                            progress.Topics.Remove(topic.Id);
+                    }
                 }
                 else if (reviewTopics.Contains(topic.Id))
                 {
@@ -169,6 +194,13 @@ public sealed class CoursePlacementService(StudyPlanner planner)
         if (progress.Settings is not null)
             planner.SyncDayPlan(progress, date);
     }
+
+    static bool IsPrunableEmptyTopicState(StudyTopicProgress s) =>
+        !s.EverMastered && !s.WeakReviewPending && !s.BriefingCompleted && !s.SkippedBriefing &&
+        s.Sessions.Count == 0 && s.Attempts.Count == 0 && s.InterviewAttempts.Count == 0 &&
+        s.GuidedResponses.Count == 0 && s.SkippedLessonResumeIndices.Count == 0 &&
+        s.SkippedLabIds.Count == 0 && s.RemedialLessonResumeIndices.Count == 0 &&
+        s.RemedialLabIds.Count == 0 && !s.RemedialReturnToInterview && !s.Open;
 
     public static TopicStudyMode EffectiveMode(StudyTopicProgress? state) =>
         state?.PreferredMode ?? TopicStudyMode.New;

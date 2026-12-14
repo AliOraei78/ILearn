@@ -19,6 +19,13 @@ import modules_p2
 import modules_p3
 import modules_p4
 import placement
+import modular_v4_labs_p0_p1
+import modular_v4_labs_p2_p4
+
+TOOLS_PARENT = HERE.parent
+if str(TOOLS_PARENT) not in sys.path:
+    sys.path.insert(0, str(TOOLS_PARENT))
+from modular_v4_common import deticketize_text
 
 PREREQ_DAG = {
     "RAJ00": [],
@@ -50,7 +57,7 @@ PREREQ_DAG = {
 
 NEW_COURSE_SUMMARY = (
     "۲۴ مبحث کلیدی پرتکرار مصاحبه‌های REST API و ASP.NET Core + فصل شروع از صفر (جمعاً ۲۵ درس، ۵۸ جلسه و ۶۵ سناریوی مصاحبه)؛ "
-    "مهندسی‌معکوس‌شده از سؤالات واقعی بازار کار، OWASP API Top 10 و تاب‌آوری روی پروژهٔ تیکتینگ."
+    "مهندسی‌معکوس‌شده از سؤالات واقعی بازار کار، OWASP API Top 10 و تاب‌آوری روی مخزن تمرین عمومی فروشگاه آنلاین (ShopCore)."
 )
 
 SPLIT_3_CHAPTERS = {"RAJ00", "RAJ02", "RAJ06", "RAJ07", "RAJ11", "RAJ14", "RAJ16", "RAJ21"}
@@ -110,7 +117,7 @@ COURSE = {
     "Title": "REST API مصاحبه‌محور (بازار کار)",
     "DisplayTitle": "مسیر سریع و عمیق REST API و ASP.NET Core برای مصاحبهٔ بک‌اند (.NET 10)",
     "Summary": NEW_COURSE_SUMMARY,
-    "PlacementQuestions": copy.deepcopy(placement.PLACEMENT_QUESTIONS),
+    "PlacementQuestions": [],
 }
 
 NON_PERSIAN_RE = re.compile(r"[\u06C1\u064A\u0643\u0629\u0649\u06BE\u06D2\u0660-\u0669]")
@@ -167,9 +174,16 @@ def assemble_rest_api_core(course_template: dict):
         core_lessons.append(lesson)
 
     core_assess = {k: copy.deepcopy(v) for k, v in assessments.ASSESSMENTS.items()}
+    by_id_map = {l["Id"]: l for l in core_lessons}
+    modular_v4_labs_p0_p1.apply(by_id_map, core_assess)
+    modular_v4_labs_p2_p4.apply(by_id_map, core_assess)
+
     core_course = copy.deepcopy(course_template)
-    core_course["Summary"] = NEW_COURSE_SUMMARY
-    core_course["PlacementQuestions"] = copy.deepcopy(placement.PLACEMENT_QUESTIONS)
+    core_course["Summary"] = deticketize_text(NEW_COURSE_SUMMARY)
+    core_course.pop("PlacementQuestions", None)
+    for lesson in core_lessons:
+        if lesson.get("JobReady"):
+            lesson["JobReady"].pop("ProjectChecklist", None)
     return core_lessons, core_assess, core_course
 
 
@@ -202,49 +216,15 @@ def validate_rest_api_core(lessons: list[dict], assess_map: dict, course: dict) 
     total_sessions = 0
     seen_activity_kinds: set[str] = set()
     multi_file_workshops = 0
+    has_non_modular = False
 
     def _clean_opt_len(opt_text: str) -> int:
         return len(re.sub(r"`([^`]+)`", r"\1", opt_text).strip())
 
-    # Placement validation
+    # Placement validation (Modular v4 purged MCQ placements)
     pq_list = course.get("PlacementQuestions", [])
-    if len(pq_list) != 12:
-        failures.append(f"Expected 12 placement questions, got {len(pq_list)}")
-    pq_slots = Counter()
-    pq_with_code = 0
-    pq_longest_correct = 0
-    pq_shortest_correct = 0
-    for idx, q in enumerate(pq_list):
-        if len(q.get("Options", [])) < 3 or len(q.get("OptionHints", [])) != len(q.get("Options", [])):
-            failures.append(f"Placement Q{idx+1}: invalid options or hints length")
-        ans = q.get("AnswerIndex", -1)
-        if not (0 <= ans < len(q.get("Options", []))):
-            failures.append(f"Placement Q{idx+1}: invalid AnswerIndex {ans}")
-        else:
-            pq_slots[ans] += 1
-            lens = [_clean_opt_len(opt) for opt in q.get("Options", [])]
-            if lens[ans] == max(lens):
-                pq_longest_correct += 1
-            if lens[ans] == min(lens):
-                pq_shortest_correct += 1
-        if q.get("Code") is None:
-            failures.append(f"Placement Q{idx+1}: Code must be non-null string")
-        elif (q.get("Code") or "").strip():
-            pq_with_code += 1
-        for oi, _ in enumerate(q.get("Options", [])):
-            if oi != ans and not q["OptionHints"][oi].strip():
-                failures.append(f"Placement Q{idx+1}: missing OptionHint at wrong index {oi}")
-        rec = q.get("RecommendedTopicId")
-        if rec not in lessons_by_id or rec == "RAJ00":
-            failures.append(f"Placement Q{idx+1}: invalid RecommendedTopicId {rec}")
-    if pq_slots != Counter({0: 3, 1: 3, 2: 3, 3: 3}):
-        failures.append(f"Placement AnswerIndex slots imbalanced: {dict(pq_slots)}")
-    if pq_with_code < 10:
-        failures.append(f"Placement questions with Code must be >= 10, got {pq_with_code}")
-    if pq_longest_correct > 4:
-        failures.append(f"Placement longest-is-correct {pq_longest_correct}/12 > 4")
-    if pq_shortest_correct > 4:
-        failures.append(f"Placement shortest-is-correct {pq_shortest_correct}/12 > 4")
+    if pq_list:
+        failures.append(f"PlacementQuestions must be empty in Modular v4, got {len(pq_list)}")
 
     # Lesson / Activity / Interview / Assessment validation
     for lesson in lessons:
@@ -274,26 +254,34 @@ def validate_rest_api_core(lessons: list[dict], assess_map: dict, course: dict) 
         elif lid not in SPLIT_3_CHAPTERS and len(sessions) != 2:
             failures.append(f"{lid}: expected 2 sessions, got {len(sessions)}")
 
+        is_modular = bool((lesson.get("JobReady") or {}).get("UsesModularFlow"))
         act_map = {a["Id"]: a for a in lesson.get("Activities", [])}
-        for act in lesson.get("Activities", []):
-            acode = act.get("Code") or ""
-            if acode and acode != acode.strip("\r\n"):
-                failures.append(f"{lid}/{act.get('Id')}: activity Code has leading/trailing newline")
-            if (act.get("Prompt") or "").rstrip().endswith("?"):
-                failures.append(f"{lid}/{act.get('Id')}: activity Prompt ends with ASCII '?'")
-            if "`" in (act.get("Placeholder") or ""):
-                failures.append(f"{lid}/{act.get('Id')}: activity Placeholder contains raw backtick")
-            if act.get("Kind") == "bug-line":
-                alines = acode.splitlines()
-                alnum = int(act["Answers"][0]) if act.get("Answers") else -1
-                if 1 <= alnum <= len(alines) and (not alines[alnum - 1].strip() or alines[alnum - 1].strip().startswith("//")):
-                    failures.append(f"{lid}: guided bug-line '{act.get('Id')}' points to blank or pure comment line {alnum}")
-        if len(act_map) != len(lesson.get("Activities", [])):
-            failures.append(f"{lid}: duplicate activity Id")
-        act_ids = [a.get("Id", "") for a in lesson.get("Activities") or []]
-        sess_act_ids = [aid for s in sessions for aid in s.get("ActivityIds") or []]
-        if Counter(act_ids) != Counter(sess_act_ids):
-            failures.append(f"{lid}: Teaching sessions must cover each activity once (defined={act_ids}, sessions={sess_act_ids})")
+        if is_modular:
+            if lesson.get("Activities") or assess_map.get(lid):
+                failures.append(f"{lid}: modular v4 chapter must omit Activities and StudyAssessments")
+            if re.search(r"ticket|تیکت|TKT-|\bSLA\b", re.sub(r"\bAuthenticationTicket\b", "", json.dumps(lesson, ensure_ascii=False)), re.IGNORECASE):
+                failures.append(f"{lid}: modular v4 chapter still contains Ticketing/TKT/SLA reference")
+        else:
+            has_non_modular = True
+            for act in lesson.get("Activities", []):
+                acode = act.get("Code") or ""
+                if acode and acode != acode.strip("\r\n"):
+                    failures.append(f"{lid}/{act.get('Id')}: activity Code has leading/trailing newline")
+                if (act.get("Prompt") or "").rstrip().endswith("?"):
+                    failures.append(f"{lid}/{act.get('Id')}: activity Prompt ends with ASCII '?'")
+                if "`" in (act.get("Placeholder") or ""):
+                    failures.append(f"{lid}/{act.get('Id')}: activity Placeholder contains raw backtick")
+                if act.get("Kind") == "bug-line":
+                    alines = acode.splitlines()
+                    alnum = int(act["Answers"][0]) if act.get("Answers") else -1
+                    if 1 <= alnum <= len(alines) and (not alines[alnum - 1].strip() or alines[alnum - 1].strip().startswith("//")):
+                        failures.append(f"{lid}: guided bug-line '{act.get('Id')}' points to blank or pure comment line {alnum}")
+            if len(act_map) != len(lesson.get("Activities", [])):
+                failures.append(f"{lid}: duplicate activity Id")
+            act_ids = [a.get("Id", "") for a in lesson.get("Activities") or []]
+            sess_act_ids = [aid for s in sessions for aid in s.get("ActivityIds") or []]
+            if Counter(act_ids) != Counter(sess_act_ids):
+                failures.append(f"{lid}: Teaching sessions must cover each activity once (defined={act_ids}, sessions={sess_act_ids})")
 
         for s_idx, s in enumerate(sessions):
             text = s.get("Text", "")
@@ -317,14 +305,20 @@ def validate_rest_api_core(lessons: list[dict], assess_map: dict, course: dict) 
                     failures.append(f"{lid} session #{s_idx} prose paragraph > 450 chars ({len(b)})")
             if not s.get("CommonMistake", "").strip():
                 failures.append(f"{lid} session #{s_idx} missing CommonMistake")
-            p = s.get("Practice")
-            if not p or not p.get("Prompt", "").strip() or not p.get("Criteria", "").strip():
-                failures.append(f"{lid} session #{s_idx} missing Practice")
-            for aid in s.get("ActivityIds", []):
-                if aid not in act_map:
-                    failures.append(f"{lid} session #{s_idx} references unknown activity '{aid}'")
+            if is_modular:
+                if s.get("SessionType") != "Lesson" or (s.get("EstimatedMinutes") or 0) <= 0:
+                    failures.append(f"{lid} session #{s_idx}: invalid modular SessionType/EstimatedMinutes")
+                if s.get("Practice") is not None or (s.get("ActivityIds") or []):
+                    failures.append(f"{lid} session #{s_idx}: modular chapter must omit Practice and ActivityIds")
+            else:
+                p = s.get("Practice")
+                if not p or not p.get("Prompt", "").strip() or not p.get("Criteria", "").strip():
+                    failures.append(f"{lid} session #{s_idx} missing Practice")
+                for aid in s.get("ActivityIds", []):
+                    if aid not in act_map:
+                        failures.append(f"{lid} session #{s_idx} references unknown activity '{aid}'")
 
-        for act in lesson.get("Activities", []):
+        for act in ([] if is_modular else lesson.get("Activities", [])):
             kind = act["Kind"]
             seen_activity_kinds.add(kind)
             if kind == "workshop" and len(act.get("ReferenceFiles", {})) > 0:
@@ -369,7 +363,10 @@ def validate_rest_api_core(lessons: list[dict], assess_map: dict, course: dict) 
         if len(jr.get("RedFlags", [])) < 3:
             failures.append(f"{lid}: needs >= 3 RedFlags")
         chk = jr.get("ProjectChecklist", [])
-        if not (2 <= len(chk) <= 3):
+        if is_modular:
+            if chk:
+                failures.append(f"{lid}: modular v4 ProjectChecklist must be empty")
+        elif not (2 <= len(chk) <= 3):
             failures.append(f"{lid}: ProjectChecklist must have 2-3 items (has {len(chk)})")
         if lid == "RAJ00":
             if not jr.get("IsFoundationPrimer"):
@@ -412,6 +409,14 @@ def validate_rest_api_core(lessons: list[dict], assess_map: dict, course: dict) 
                     if term in sc_text and term not in taught:
                         failures.append(f"{lid} scenario[{sc_idx}]: untaught concept '{term}' not in Sessions/prerequisites")
 
+        if is_modular:
+            tools_parent = str(HERE.parent)
+            if tools_parent not in sys.path:
+                sys.path.insert(0, tools_parent)
+            from modular_v4_validator import validate_modular_v4_chapter
+
+            failures.extend(validate_modular_v4_chapter(lesson, assess_map))
+            continue
         # Validate assessments
         taught = _taught_corpus_for(lid, lessons_by_id, taught_cache)
         variants = assess_map.get(lid)
@@ -498,13 +503,14 @@ def validate_rest_api_core(lessons: list[dict], assess_map: dict, course: dict) 
 
     if total_sessions != 58:
         failures.append(f"Expected 58 core sessions after 8 chapter splits, got {total_sessions}")
-    missing_kinds = sorted(EXPECTED_GUIDED_KINDS - seen_activity_kinds)
-    if missing_kinds:
-        failures.append(f"Missing guided activity kinds across rest-api-core: {missing_kinds}")
+    if has_non_modular:
+        missing_kinds = sorted(EXPECTED_GUIDED_KINDS - seen_activity_kinds)
+        if missing_kinds:
+            failures.append(f"Missing guided activity kinds across rest-api-core: {missing_kinds}")
+        if multi_file_workshops < 4:
+            failures.append(f"Need >= 4 multi-file workshops across rest-api-core, got {multi_file_workshops}")
     if total_scenarios != 65:
         failures.append(f"Expected 65 total interview scenarios across RAJ00..RAJ24, got {total_scenarios}")
-    if multi_file_workshops < 4:
-        failures.append(f"Need >= 4 multi-file workshops across rest-api-core, got {multi_file_workshops}")
 
     session_lens = [len(s["Text"]) for l in lessons for s in l["Sessions"]]
     avg_len = sum(session_lens) / max(1, len(session_lens))
@@ -567,14 +573,8 @@ def validate_rest_api_core(lessons: list[dict], assess_map: dict, course: dict) 
         if ch_a_longest > 2:
             failures.append(f"{lid}: per-chapter assessment choice longest-is-correct {ch_a_longest} > 2")
 
-    if guided_total == 0 or max(guided_slots.values()) / guided_total > 0.35:
-        failures.append(f"Guided choice slots imbalanced: {dict(guided_slots)}/{guided_total}")
-    if guided_total == 0 or guided_longest / guided_total > 0.35:
-        failures.append(f"Guided choice longest-is-correct too high: {guided_longest}/{guided_total}")
-    if assess_total == 0 or max(assess_slots.values()) / assess_total > 0.35:
-        failures.append(f"Core MCQ slots imbalanced: {dict(assess_slots)}/{assess_total}")
-    if assess_total == 0 or assess_longest / assess_total > 0.35:
-        failures.append(f"Core MCQ longest-is-correct too high: {assess_longest}/{assess_total}")
+    if has_non_modular:
+        failures.append("All rest-api-core chapters must be migrated to Modular v4")
 
     # Language, Arabic, colloquial & Markdown leak checks
     shoma_pat = re.compile(
@@ -611,7 +611,10 @@ def validate_rest_api_core(lessons: list[dict], assess_map: dict, course: dict) 
     rich_inline_re = re.compile(
         r"(`[^`\r\n]+`)|(\*\*(?=\S)(?:[^*\r\n]|\*(?!\*))+?(?<=\S)\*\*)|((?<![A-Za-z0-9_*])\*(?=\S)[^*\r\n]+?(?<=\S)\*(?![A-Za-z0-9_*]))"
     )
-    skip_md_keys = {"Code", "Example", "ExampleOutput", "SolutionCode", "ReferenceFiles"}
+    skip_md_keys = {
+        "Code", "Example", "ExampleOutput", "SolutionCode", "ReferenceFiles",
+        "InitialExperimentCode", "ReadmeLogTemplate",
+    }
 
     def _scan_md(node, path: str):
         if isinstance(node, dict):

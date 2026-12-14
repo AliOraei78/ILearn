@@ -1,8 +1,12 @@
 @page "/study"
 @attribute [Microsoft.AspNetCore.Authorization.Authorize]
 <PageTitle>آموزشگاه و کارگاه | ILearn</PageTitle>
-<GameShell AcademyView="@EffectiveView" Player="player" Xp="@(progress is null ? 0 : ExperienceCalc.Calculate(progress))" CompactPlayer="true" ChatContext="@StudyChatContext">
-    <NavigationLock OnBeforeInternalNavigation="BeforeNavigation" ConfirmExternalNavigation="@(Current?.ActiveSince is not null)" />
+@{
+    var needsSnapshot = Data is not null && (EffectiveView is "today" or "calendar" or "progress" or "session" || notice is not null);
+    var snapshot = needsSnapshot ? BuildRenderSnapshot() : null;
+}
+<GameShell AcademyView="@EffectiveView" Player="player" Xp="@(progress is null ? 0 : ExperienceCalc.Calculate(progress))" CompactPlayer="true" ChatContext="@StudyChatContextFor(snapshot)">
+    <NavigationLock OnBeforeInternalNavigation="BeforeNavigation" ConfirmExternalNavigation="@(Current?.ActiveSince is not null || blindMockRunning)" />
     <main class="study-main" aria-busy="@(busy ? "true" : "false")">
         <header>
             <h1>آموزشگاه و کارگاه</h1>
@@ -18,15 +22,14 @@
                     <div class="toolbar">
                         <button type="button" class="primary" disabled="@busy" @onclick="RetryOutsideBudget">ادامه خارج از سقف بودجهٔ امروز</button>
                         <button type="button" disabled="@busy" @onclick='() => Show("calendar")'>تغییر زمان امروز</button>
-                        <button type="button" disabled="@busy" @onclick="() => OpenFree(blocked.Topic, StudyFreeMode.Practice)">تمرین آزاد این فصل</button>
                     </div>
                 }
             </div>
         }
         @if (notice is not null)
         {
-            var currentPlan = Plan;
-            var currentDiagnosis = Diagnosis;
+            var currentPlan = snapshot?.Plan ?? [];
+            var currentDiagnosis = snapshot?.Diagnosis;
             <div class="feedback" role="status">
                 <p>@notice</p>
                 @if (continueTopic is { } nextTopic && Data is not null && Planner.Unlocked(nextTopic, Data) &&
@@ -40,7 +43,7 @@
                     <div class="toolbar">
                         <button type="button" class="primary" disabled="@busy"
                                 @onclick="() => Start(nextTopic, new StudyStartOptions(AllowOutsideBudget: allowOutsideBudget, AllowOutsideActivePaths: allowOutsidePaths))">
-                            ادامهٔ فوری: @StageLabel(nextStep.Stage, nextTopic)@(nextStep.Stage == StudyStage.Lesson ? $" (بخش {nextStep.LessonPosition + 1} از {nextTopic.Source.Sessions.Length})" : "")
+                            ادامهٔ فوری: @StageLabel(nextStep.Stage, nextTopic)@(nextStep.Stage == StudyStage.Lesson ? $" (بخش {PersianDates.ToPersianDigits(nextTopic.Source.ActiveSessionNumber(nextStep.LessonPosition))} از {PersianDates.ToPersianDigits(nextTopic.Source.ActiveSessionCount())})" : "")
                         </button>
                         <a class="button-link" href="@Chapter(nextTopic.Id)">مرکز فصل</a>
                     </div>
@@ -53,7 +56,7 @@
             if (error is null) { <p role="status">برنامه در حال بارگذاری است…</p> }
             else { <button disabled="@busy" @onclick="Load">تلاش دوباره</button> }
         }
-        else if (view == "settings" || (Data.Settings is null && view is not ("paths" or "lesson" or "free" or "calendar" or "progress" or "placement")))
+        else if (view == "settings" || (Data.Settings is null && view is not ("paths" or "lesson" or "calendar" or "progress" or "placement")))
         {
             <StudySettingsForm Saved="Data.Settings" Progress="Data" Planner="Planner"
                                Paths="PathOptions"
@@ -65,9 +68,10 @@
             {
                 <CoursePlacementView Course="placementCourse"
                                      ExistingResult="@Data.CoursePlacements.GetValueOrDefault(placementCourse.Id)"
+                                     ExistingTopics="@Data.Topics"
                                      PlayerId="@(player?.Id ?? Guid.Empty)"
                                      Busy="busy"
-                                     OnSubmit="selected => SubmitCoursePlacement(placementCourse, selected)"
+                                     OnSubmitSelfCheck="choices => SubmitSelfCheckPlacement(placementCourse, choices)"
                                      OnSkipAsBeginner="() => SkipCoursePlacementAsBeginner(placementCourse)"
                                      OnContinueStudy='() => Show("today")' />
             }
@@ -97,7 +101,7 @@
         else if (view == "calendar")
         {
             <StudyCalendar Data="Data" Planner="Planner" Catalog="Planner.Catalog" Today="today" Busy="busy"
-                           Summary="ProgressSummary"
+                           Summary="@snapshot?.Summary"
                            @bind-WeekOffset="calendarOffset" @bind-MonthOffset="calendarMonthOffset"
                            @bind-WeeklyView="calendarWeeklyView" @bind-SelectedDate="calendarSelectedDate"
                            @bind-TodayMinutes="todayDraft"
@@ -114,20 +118,15 @@
                                  Planner="Planner" Today="today" PlayerId="@(player?.Id ?? Guid.Empty)"
                                  Busy="busy"
                                  OnStartOfficial="@(args => Start(args.Topic, new StudyStartOptions(AllowOutsideActivePaths: args.OutsidePaths, LessonPosition: args.LessonPosition)))"
-                                 OnOpenFree="@(args => OpenFree(args.Topic, args.Mode))"
+                                 OnStartLab="@(args => Start(args.Topic, new StudyStartOptions(AllowOutsideBudget: true, AllowOutsideActivePaths: true, LabId: args.LabId)))"
+                                 OnTestOut="StartTestOutStep"
+                                 OnSkipChapter="SkipChapterStep"
+                                 OnSkipBriefing="topic => SkipBriefingStep(topic, stayInPreview: true)"
+                                 OnSkipLesson="args => SkipLessonStep(args.Topic, args.Position, stayInPreview: true)"
+                                 OnSkipLab="args => SkipLabStep(args.Topic, args.LabId, stayInPreview: true)"
                                  OnSetMode="args => SetTopicStudyMode(args.Topic, args.Mode)"
-                                 OnToggleChecklist="args => ToggleProjectChecklist(args.Topic, args.Index)"
                                  OnJumpToSimulator="JumpToSimulator"
                                  OnRecordInterview="args => RecordInterviewSimulation(args.Topic, args.Payload)" />
-        }
-        else if (view == "free" && freeTopic is { } free)
-        {
-            <StudyFreePracticeView Topic="free" State="@Data.Topics.GetValueOrDefault(free.Id)" Mode="freeMode"
-                                   VariantIndex="freeVariantIndex" Questions="FreeQuestions" Answers="freeAnswers"
-                                   PlayerId="@(player?.Id ?? Guid.Empty)" HintLevel="freeHintLevel" Coach="@freeCoach"
-                                   Busy="busy" AskingCoach="askingCoach" ShouldFocus="@focusSession" FocusHandled="() => focusSession = false"
-                                   OnSelectVariant="SelectFreeVariant" OnHint="FreeHint" OnAskCoach="AskFreeCoach"
-                                   OnSubmit="SubmitFree" OnReset="ResetFreeAnswers" OnClose="CloseFree" />
         }
         else if (view == "paths")
         {
@@ -137,63 +136,86 @@
                             Today="today" Busy="busy"
                             OnStart="@(args => Start(args.Topic, new StudyStartOptions(AllowOutsideActivePaths: args.OutsidePaths)))"
                             OnJumpToSimulator="JumpToSimulator"
+                            OnStartTestOut="StartTestOutStep"
+                            OnSkipChapter="SkipChapterStep"
                             OnStartCoursePlacement="OpenPlacementForCourse"
                             OnSkipCoursePlacement="SkipCoursePlacementAsBeginner"
-                            OnOpenFree="@(args => OpenFree(args.Topic, args.Mode))" />
+                            OnStartOptionalLab="@(args => Start(args.Topic, new StudyStartOptions(AllowOutsideBudget: true, AllowOutsideActivePaths: true, LabId: args.LabId)))" />
         }
         else if (view == "progress")
         {
-            <StudyProgressView Data="Data" Planner="Planner" ActiveCatalog="Planner.Catalog" Today="today" Busy="busy" Summary="ProgressSummary"
+            <StudyProgressView Data="Data" Planner="Planner" ActiveCatalog="Planner.Catalog" Today="today" Busy="busy" Summary="@snapshot?.Summary"
                                OnAppeal="@(args => Appeal(args.Topic, args.Index, args.Reason))"
-                               OnStartOfficial="StartFromReviewOrProgress"
-                               OnOpenFree="@(args => OpenFree(args.Topic, args.Mode))" />
+                               OnStartOfficial="StartFromReviewOrProgress" />
         }
-        else if (view == "session" && activeTopic is { } topic && Current is { } current)
+        else if (view == "session" && activeTopic is { } topic && Current is { } current && Data is { } sessionData)
         {
+            var effectiveTestOut = activeIsTestOut ||
+                (!Planner.Unlocked(topic, sessionData) &&
+                 current is not { EverMastered: true } &&
+                 current.Stage is StudyStage.Assessment or StudyStage.Review &&
+                 (current.RemedialReturnToInterview || current.WeakReviewPending));
             <StudySessionView Topic="topic" Current="current" Planner="Planner" Questions="Questions" Answers="answers"
-                              PlayerId="player!.Id" Today="today" Coach="@coach" Busy="busy" AskingCoach="askingCoach" ShouldFocus="@focusSession"
-                              IsEmergency="@StudyScheduleSettings.IsEmergencyActive(Data, today)"
-                              BudgetMinutes="@StudyScheduleSettings.Budget(Data, today)"
+                              PlayerId="player!.Id" Today="today" Data="sessionData"
+                              PassThreshold="@EffectivePassThreshold"
+                              IsTestOut="@effectiveTestOut"
+                              ForceShowSimulator="@interviewResultActive"
+                              UnmetPrerequisites="@(effectiveTestOut ? Interviews.UnmetPrerequisitesForTestOut(topic, sessionData) : [])"
+                              Coach="@coach" Busy="busy" AskingCoach="askingCoach" ShouldFocus="@focusSession"
+                              IsEmergency="@StudyScheduleSettings.IsEmergencyActive(sessionData, today)"
+                              BudgetMinutes="@StudyScheduleSettings.Budget(sessionData, today)"
+                              RemainingMinutes="@snapshot?.DailyPlan.RemainingBudgetMinutes"
                               FocusHandled="() => focusSession = false" SaveGuided="SaveGuidedResponse"
                               ChangeGuided="ChangeGuidedResponse" OnHint="Hint" OnAskCoach="AskCoach"
                               OnSubmit="Submit" OnReturnToday='() => Show("today")'
                               OnSetMode="mode => SetTopicStudyMode(topic, mode)"
-                              OnToggleChecklist="idx => ToggleProjectChecklist(topic, idx)"
                               OnJumpToSimulator="() => JumpToSimulator(topic)"
-                              OnRecordInterview="payload => RecordInterviewSimulation(topic, payload)" />
+                              OnSkipBriefing="() => SkipBriefingStep(topic)"
+                              OnSkipLesson="pos => SkipLessonStep(topic, pos)"
+                              OnSkipLab="labId => SkipLabStep(topic, labId)"
+                              OnStartTestOut="() => StartTestOutStep(topic)"
+                              OnSaveLabCheckpoint="req => SaveLabCheckpointStep(topic, req)"
+                              ChangeLabDraft="ChangeLabDraft"
+                              OnCompleteLab="req => CompleteLabStep(topic, req)"
+                              OnSkipUnmetPrerequisites="() => SkipUnmetPrerequisitesAfterTestOut(topic)"
+                              OnJumpToLesson="pos => JumpToRemedialLesson(topic, pos)"
+                              OnJumpToLab="labId => JumpToRemedialLab(topic, labId)"
+                              OnRecordInterview="payload => RecordInterviewSimulation(topic, payload)"
+                              ChangeInterviewDraft="ChangeInterviewDraft" />
         }
         else
         {
-            var plan = Plan;
-            var dailyPlan = DailyPlan;
-            var projected = ProjectedPlan;
-            var diagnosis = Diagnosis;
+            var plan = snapshot?.Plan ?? [];
+            var dailyPlan = snapshot?.DailyPlan;
+            var projected = dailyPlan?.RemainingSteps ?? [];
+            var diagnosis = snapshot?.Diagnosis;
             var emergencyActive = StudyScheduleSettings.IsEmergencyActive(Data, today);
-            var loggedSeconds = StudyTracker.DayStatus(Data, Planner, today, today, DateTimeOffset.UtcNow).LoggedSeconds;
+            var loggedSeconds = snapshot?.TodayStatus.LoggedSeconds ?? 0;
             <StudyToday Plan="plan" DailyPlan="dailyPlan" ProjectedPlan="projected" Diagnosis="diagnosis" Planner="Planner" Today="today"
-                        Progress="Data" Summary="ProgressSummary" PathChapters="@ChaptersNear(plan.FirstOrDefault()?.Topic)"
+                        Progress="Data" Summary="@snapshot?.Summary" PathChapters="@ChaptersNear(plan.FirstOrDefault()?.Topic)"
                         DateLabel="@FullDateLabel(today)" Budget="@StudyScheduleSettings.Budget(Data, today)"
-                        RemainingMinutes="@RemainingMinutes" LoggedSeconds="@loggedSeconds" Goal="@Data.Settings!.Goal" Busy="@busy"
+                        RemainingMinutes="@(dailyPlan?.RemainingBudgetMinutes ?? 0)" LoggedSeconds="@loggedSeconds" Goal="@Data.Settings!.Goal" Busy="@busy"
                         EmergencyActive="@emergencyActive" EmergencyMinutes="@emergencyMinutesDraft"
                         PendingPlacementCourse="PendingPlacementCourse"
                         OnStartPlacement="OpenPlacementForCourse"
                         OnSkipPlacement="SkipCoursePlacementAsBeginner"
-                        Begin="@(topic => Start(topic))"
-                        BeginOutsideBudget="@(topic => Start(topic, new StudyStartOptions(AllowOutsideBudget: true)))"
+                        Begin="@(task => StartTask(task))"
+                        BeginOutsideBudget="@(task => StartTask(task, allowOutsideBudget: true))"
                         QuickOverride="@(minutes => SaveOverride(minutes))"
                         OnToggleEmergency="ToggleEmergency"
                         OnSaveEmergencyMinutes="SaveEmergencyMinutes"
                         OpenCalendar='() => Show("calendar")'
                         OpenSettings='() => Show("settings")'
                         OpenPaths='() => Show("paths")'
+                        OnStartOptionalLab="@(args => Start(args.Topic, new StudyStartOptions(AllowOutsideBudget: true, AllowOutsideActivePaths: true, LabId: args.LabId)))"
                         Lighten="TooHeavy" />
             @if (!emergencyActive && (lighten ? StudyTime.LightenToday(Data, Planner, today) : Time.Suggest(Data, today)) is { } suggestion)
             {
                 <section class="work">
                     <h3>پیشنهاد تنظیم برنامه</h3>
-                    <p>@(suggestion.TodayOnly ? "برنامهٔ درسی امروز را سبک‌تر کن." : "با توجه به عملکرد و بازخورد اخیر، زمان روزانهٔ تخصیص برنامه را تغییر بده.") پیشنهاد @suggestion.Minutes دقیقه است.</p>
+                    <p>@(suggestion.TodayOnly ? "برنامهٔ درسی امروز را سبک‌تر کن." : "با توجه به عملکرد و بازخورد اخیر، زمان روزانهٔ تخصیص برنامه را تغییر بده.") پیشنهاد @PersianDates.ToPersianDigits(suggestion.Minutes) دقیقه است.</p>
                     <div class="toolbar">
-                        <button disabled="@busy" @onclick="() => AcceptSuggestion(suggestion)">اعمال @suggestion.Minutes دقیقه</button>
+                        <button disabled="@busy" @onclick="() => AcceptSuggestion(suggestion)">اعمال @PersianDates.ToPersianDigits(suggestion.Minutes) دقیقه</button>
                         <button disabled="@busy" @onclick="KeepBudget">حفظ زمان فعلی</button>
                         @if (!suggestion.TodayOnly)
                         {

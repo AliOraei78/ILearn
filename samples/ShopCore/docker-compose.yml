@@ -1,0 +1,19 @@
+services:
+  postgres:
+    image: postgres:18-alpine
+    environment:
+      POSTGRES_DB: shopcore
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: DevPassword!123
+    ports:
+      - "5432:5432"
+    volumes:
+      - shopcore_pg:/var/lib/postgresql
+
+  redis:
+    image: redis:7-alpine
+    ports:
+      - "6379:6379"
+
+volumes:
+  shopcore_pg:

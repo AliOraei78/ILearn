@@ -31,8 +31,8 @@ public static class CurriculumPublisher
 
         await using var batch = new NpgsqlBatch(connection, transaction);
         AcademyWriter.AppendCore(batch, content);
-        AcademyWriter.AppendActivitiesAndAssessments(batch, content);
-        batch.BatchCommands.Add(new NpgsqlBatchCommand("UPDATE curriculum_revision SET schema_version = 3 WHERE singleton"));
+        AcademyWriter.AppendLabsAndJobReady(batch, content);
+        batch.BatchCommands.Add(new NpgsqlBatchCommand("UPDATE curriculum_revision SET schema_version = 5 WHERE singleton"));
 
         await batch.ExecuteNonQueryAsync();
         await transaction.CommitAsync();

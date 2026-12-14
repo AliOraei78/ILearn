@@ -10,7 +10,12 @@ public sealed class PrerequisiteGraph(IReadOnlyList<StudyTopic> catalog)
     public StudyTopic? Find(string id) => byId.GetValueOrDefault(id);
 
     static bool IsMet(string topicId, StudyProgress progress, IReadOnlySet<string>? projectedMastered) =>
-        progress.Topics.GetValueOrDefault(topicId) is { Mastered: true } or { WeakReviewPending: true } ||
+        progress.Topics.GetValueOrDefault(topicId) is { Mastered: true } or { Skipped: true } ||
+        (progress.Topics.GetValueOrDefault(topicId) is { WeakReviewPending: true } st &&
+         (st.EverMastered ||
+          st.Attempts.Any(a => a.Passed) ||
+          st.InterviewAttempts.Any(a => a.Passed && a.ScenarioIndex == 0) ||
+          progress.AssessmentAttempts.Any(a => a.ChapterId == topicId && a.Passed && a.ScenarioOrder == 0 && a.AttemptMode is AssessmentAttemptMode.Official or AssessmentAttemptMode.Review or AssessmentAttemptMode.TestOut))) ||
         (projectedMastered is not null && projectedMastered.Contains(topicId));
 
     public bool Unlocked(StudyTopic topic, StudyProgress progress, IReadOnlySet<string>? projectedMastered = null)
@@ -29,6 +34,27 @@ public sealed class PrerequisiteGraph(IReadOnlyList<StudyTopic> catalog)
             .Select(id => byId[id])
             .ToArray();
 
+    public IReadOnlyList<StudyTopic> AllUnmetPrerequisites(StudyTopic topic, StudyProgress progress)
+    {
+        var result = new List<StudyTopic>();
+        var visited = new HashSet<string>(StringComparer.Ordinal);
+
+        void Walk(StudyTopic current)
+        {
+            foreach (var id in current.Prerequisites)
+            {
+                if (IsMet(id, progress, null) || !byId.TryGetValue(id, out var parent))
+                    continue;
+                if (!visited.Add(id)) continue;
+                Walk(parent);
+                result.Add(parent);
+            }
+        }
+
+        Walk(topic);
+        return result;
+    }
+
     public IReadOnlyList<StudyTopic> RootPrerequisites(StudyTopic topic, StudyProgress progress)
     {
         var roots = new List<StudyTopic>();
@@ -41,7 +67,7 @@ public sealed class PrerequisiteGraph(IReadOnlyList<StudyTopic> catalog)
                 if (IsMet(id, progress, null) || !byId.TryGetValue(id, out var parent))
                     continue;
                 if (!visited.Add(id)) continue;
-                var parentUnmet = parent.Prerequisites.Any(grandId => !IsMet(grandId, progress, null));
+                var parentUnmet = parent.Prerequisites.Any(grandId => byId.ContainsKey(grandId) && !IsMet(grandId, progress, null));
                 if (!parentUnmet)
                     roots.Add(parent);
                 else
@@ -56,15 +82,16 @@ public sealed class PrerequisiteGraph(IReadOnlyList<StudyTopic> catalog)
     public CourseReadinessInfo CourseReadiness(string courseId, StudyProgress progress)
     {
         var chapters = Catalog.Where(topic => topic.Path == courseId).ToArray();
-        var mastered = chapters.Count(topic => progress.Topics.GetValueOrDefault(topic.Id)?.Mastered == true);
+        var mastered = chapters.Count(topic =>
+            progress.Topics.GetValueOrDefault(topic.Id) is { Mastered: true } or { Skipped: true });
         var unlocked = chapters.Count(topic => Unlocked(topic, progress));
         var available = chapters.Count(topic =>
-            progress.Topics.GetValueOrDefault(topic.Id)?.Mastered != true && Unlocked(topic, progress));
+            progress.Topics.GetValueOrDefault(topic.Id) is not { Mastered: true } and not { Skipped: true } && Unlocked(topic, progress));
 
         var firstBlocked = available > 0
             ? null
             : chapters.FirstOrDefault(topic =>
-                progress.Topics.GetValueOrDefault(topic.Id)?.Mastered != true && !Unlocked(topic, progress));
+                progress.Topics.GetValueOrDefault(topic.Id) is not { Mastered: true } and not { Skipped: true } && !Unlocked(topic, progress));
 
         var immediate = firstBlocked is null ? [] : BlockingPrerequisites(firstBlocked, progress);
         var roots = firstBlocked is null ? [] : RootPrerequisites(firstBlocked, progress);
@@ -119,5 +146,7 @@ public sealed class PrerequisiteGraph(IReadOnlyList<StudyTopic> catalog)
     }
 
     public static string SessionProgressKey(string topicId, StudyTopic? topic, StudySession session) =>
-        StudyTask.ProgressKey(topicId, session.Stage, SessionResumeIndex(topic, session));
+        session.Stage == StudyStage.PracticalLab && !string.IsNullOrWhiteSpace(session.LabId)
+            ? StudyTask.ProgressKey(topicId, session.Stage, 0, session.LabId)
+            : StudyTask.ProgressKey(topicId, session.Stage, SessionResumeIndex(topic, session));
 }

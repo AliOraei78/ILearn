@@ -1,0 +1,101 @@
+@{
+    var meta = Lesson.JobReady;
+    var coreQuestion = !string.IsNullOrWhiteSpace(meta?.CoreQuestion)
+        ? meta!.CoreQuestion
+        : meta?.Interview?.MainQuestion;
+}
+
+<section class="chapter-briefing" aria-labelledby="briefing-heading">
+    <header class="briefing-header">
+        <h3 id="briefing-heading">معارفهٔ سریع و نقشهٔ فصل</h3>
+        <p class="muted">این نقشهٔ ساده فقط یک‌بار در ابتدای فصل می‌آید تا تصویر کلی، هدف عملی و خطاهای رایج را با زبان ساده ببینی و وارد اولین درس شوی.</p>
+    </header>
+
+    @if (!string.IsNullOrWhiteSpace(coreQuestion))
+    {
+        <div class="briefing-card is-highlight">
+            <h4>سؤال محوری فصل</h4>
+            <p><LearningText Text="@coreQuestion" Inline="true" RichMarkdown="true" /></p>
+        </div>
+    }
+
+    @if (!string.IsNullOrWhiteSpace(meta?.BigPicture))
+    {
+        <div class="briefing-card">
+            <h4>تصویر کلی (Big Picture)</h4>
+            <LearningText Text="@meta.BigPicture" RichMarkdown="true" />
+        </div>
+    }
+
+    @if (meta is not null)
+    {
+        <div class="briefing-grid">
+            @if (!string.IsNullOrWhiteSpace(meta.ProblemSolved))
+            {
+                <div class="briefing-card">
+                    <h4>چه مشکلی را حل می‌کند؟</h4>
+                    <LearningText Text="@meta.ProblemSolved" RichMarkdown="true" />
+                </div>
+            }
+            @if (!string.IsNullOrWhiteSpace(meta.WhenNotToUse))
+            {
+                <div class="briefing-card">
+                    <h4>چه زمانی نباید استفاده شود؟</h4>
+                    <LearningText Text="@meta.WhenNotToUse" RichMarkdown="true" />
+                </div>
+            }
+        </div>
+
+        @if (!string.IsNullOrWhiteSpace(meta.EssentialPrerequisitesNote))
+        {
+            <div class="briefing-card">
+                <h4>پیش‌نیازهای ضروری این فصل</h4>
+                <LearningText Text="@meta.EssentialPrerequisitesNote" RichMarkdown="true" />
+            </div>
+        }
+
+        @if (meta.RedFlags.Length > 0)
+        {
+            <section class="job-ready-red-flags" aria-label="دام‌های کلان مصاحبه">
+                <h4>دام‌های کلان مصاحبه در این فصل (Red Flags)</h4>
+                <ul>
+                    @foreach (var flag in meta.RedFlags)
+                    {
+                        <li><LearningText Text="@flag" Inline="true" RichMarkdown="true" /></li>
+                    }
+                </ul>
+            </section>
+        }
+    }
+
+    <div class="toolbar">
+        @if (OnComplete.HasDelegate)
+        {
+            <button type="button" class="primary" disabled="@Busy" @onclick="OnComplete">
+                شروع درس اول فصل
+            </button>
+        }
+        @if (OnSkip.HasDelegate)
+        {
+            <button type="button" class="@(BeginnerMode ? "btn-subtle" : null)" disabled="@Busy" @onclick="OnSkip">
+                رد کردن معارفه (Skip)
+            </button>
+        }
+        @if (CanTestOut && OnStartTestOut.HasDelegate)
+        {
+            <button type="button" class="@(BeginnerMode ? "btn-subtle" : null)" disabled="@Busy" @onclick="OnStartTestOut">
+                قبلاً مسلطم · ورود مستقیم به مصاحبه (Test-Out)
+            </button>
+        }
+    </div>
+</section>
+
+@code {
+    [Parameter, EditorRequired] public Lesson Lesson { get; set; } = null!;
+    [Parameter] public bool Busy { get; set; }
+    [Parameter] public bool CanTestOut { get; set; } = true;
+    [Parameter] public bool BeginnerMode { get; set; }
+    [Parameter] public EventCallback OnComplete { get; set; }
+    [Parameter] public EventCallback OnSkip { get; set; }
+    [Parameter] public EventCallback OnStartTestOut { get; set; }
+}

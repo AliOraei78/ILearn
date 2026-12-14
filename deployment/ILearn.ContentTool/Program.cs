@@ -3,6 +3,7 @@ using System.Text.Json;
 using System.Text.Json.Nodes;
 using ILearn.ContentTool;
 using ILearn.Domain.Academy;
+using ILearn.Infrastructure.Accounts;
 using ILearn.Infrastructure.Curriculum;
 using Npgsql;
 
@@ -12,10 +13,20 @@ if (args is ["migrate-schema"])
     {
         var store = new PostgresCurriculum(source);
         await store.Initialize();
-        var content = await DatabaseValidator.VerifyAsync(source);
-        Console.WriteLine(
-            $"Database schema verified at Core v3 ({content.Courses.Count} courses, {content.Lessons.Count} chapters, " +
-            $"{content.Lessons.Sum(l => l.Sessions.Length)} sessions, {CountScenarios(content)} interview scenarios).");
+        await new SchemaInitializer(source).Initialize();
+        await DatabaseValidator.VerifySchemaAsync(source);
+        var revision = await store.ReadUnvalidated();
+        if (revision is { Content: { } content } && (content.Courses.Count > 0 || content.Lessons.Count > 0))
+        {
+            content.Validate().RequirePublishedEdition();
+            Console.WriteLine(
+                $"Database schema verified at Core v4 ({content.Courses.Count} courses, {content.Lessons.Count} chapters, " +
+                $"{content.Lessons.Sum(l => l.Sessions.Length)} sessions, {content.Lessons.Sum(l => l.PracticalLabs.Length)} labs, {CountScenarios(content)} interview scenarios).");
+        }
+        else
+        {
+            Console.WriteLine("Database schema migrated and verified at Core v4 (curriculum not yet imported).");
+        }
         return 0;
     });
 }
@@ -28,9 +39,7 @@ if (args is ["verify-db"])
         Console.WriteLine(
             $"Verified PostgreSQL Core curriculum: {content.Courses.Count} courses, " +
             $"{content.Lessons.Count} chapters, {content.Lessons.Sum(l => l.Sessions.Length)} sessions, " +
-            $"{content.Lessons.Sum(l => l.Activities.Count)} activities, " +
-            $"{content.StudyAssessments.Values.Sum(v => v.Sum(q => q.Length))} assessments, " +
-            $"{CountPlacements(content)} placement questions, {CountScenarios(content)} interview scenarios.");
+            $"{content.Lessons.Sum(l => l.PracticalLabs.Length)} labs, {CountScenarios(content)} interview scenarios.");
         return 0;
     });
 }
@@ -64,7 +73,7 @@ return await RunWithDatabase(async source =>
         Console.WriteLine(
             $"Published {content.Courses.Count} courses, {content.Lessons.Count} chapters, " +
             $"{content.Lessons.Sum(lesson => lesson.Sessions.Length)} sessions, " +
-            $"{CountPlacements(content)} placement questions, and {CountScenarios(content)} interview scenarios.");
+            $"{content.Lessons.Sum(lesson => lesson.PracticalLabs.Length)} labs, and {CountScenarios(content)} interview scenarios.");
         return 0;
     }
 
@@ -108,9 +117,6 @@ return await RunWithDatabase(async source =>
 static int CountScenarios(CurriculumSnapshot snapshot) =>
     snapshot.Lessons.Sum(l => l.JobReady?.AllInterviews.Count ?? 0);
 
-static int CountPlacements(CurriculumSnapshot snapshot) =>
-    snapshot.Courses.Sum(c => c.PlacementQuestions?.Length ?? 0);
-
 static async Task<int> RunWithDatabase(Func<NpgsqlDataSource, Task<int>> action)
 {
     var connectionString = Environment.GetEnvironmentVariable("ConnectionStrings__ILearn");
@@ -135,13 +141,32 @@ static async Task<int> RunWithDatabase(Func<NpgsqlDataSource, Task<int>> action)
 static JsonNode Comparable(CurriculumSnapshot snapshot)
 {
     var json = JsonSerializer.SerializeToNode(snapshot, CurriculumSnapshot.Serialization)!;
-    foreach (var lesson in json["Lessons"]!.AsArray())
+    json.AsObject().Remove("StudyAssessments");
+    foreach (var lessonNode in json["Lessons"]!.AsArray())
     {
-        var id = lesson!["Id"]!.GetValue<string>();
+        var lesson = lessonNode!.AsObject();
+        var id = lesson["Id"]!.GetValue<string>();
         lesson["CourseId"] ??= Lesson.SubjectFor(id);
+
         var sessions = lesson["Sessions"]!.AsArray();
         for (int position = 0; position < sessions.Count; position++)
             sessions[position]!["ResumeIndex"] ??= position;
+
+        if (lesson["PracticalLabs"] is JsonArray labs && labs.Count > 0)
+        {
+            foreach (var labNode in labs)
+            {
+                if (labNode?["LinkedLessonResumeIndices"] is JsonArray linked && linked.Count > 1)
+                {
+                    var sortedIndices = linked.Select(x => x!.GetValue<int>()).Order().Select(v => (JsonNode)v).ToArray();
+                    linked.Clear();
+                    foreach (var item in sortedIndices) linked.Add(item);
+                }
+            }
+            var sortedLabs = labs.OrderBy(l => l!["SortOrder"]!.GetValue<int>()).Select(l => l!.DeepClone()).ToArray();
+            labs.Clear();
+            foreach (var l in sortedLabs) labs.Add(l);
+        }
     }
     return json;
 }

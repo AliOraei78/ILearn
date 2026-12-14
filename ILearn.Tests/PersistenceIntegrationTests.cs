@@ -22,7 +22,7 @@ public sealed class PersistenceIntegrationTests(PostgresTestCluster cluster)
             await cmd.ExecuteNonQueryAsync();
         }
 
-        var store = new PlayerRepository(source);
+        var store = new PlayerRepository(source, new SchemaInitializer(source));
         var firstProgress = await store.Load(first);
         firstProgress.Study.Topics["CSJ01"] = new()
         {
@@ -94,5 +94,104 @@ public sealed class PersistenceIntegrationTests(PostgresTestCluster cluster)
         Assert.Equal(1, migrated.TurnCount);
         var migratedTurns = await chat.ReadNewest(second, migrated.Id, null, 5, default);
         Assert.Equal("سؤال قدیمی", Assert.Single(migratedTurns).Question);
+
+        // Relational UserLabProgress + append-only UserAssessmentAttempts round-trip via atomic Save + pruning + anti-IDOR
+        var lab = new UserLabProgress
+        {
+            ChapterId = "CSJ18",
+            LabId = "CSJ18-LAB-02",
+            Status = LabProgressStatus.InProgress,
+            CurrentStep = 2,
+            PredictAnswer = "Multiple enumeration",
+            CompletedCheckpoints = ["predict", "run"],
+            SpentSeconds = 420,
+            RemainingEstimatedMinutes = 15,
+            ReadmeLogDraft = "Saved benchmark note",
+            StartedAt = new DateTimeOffset(2026, 12, 6, 10, 0, 0, TimeSpan.FromHours(3.5)),
+            UpdatedAt = new DateTimeOffset(2026, 12, 6, 10, 7, 0, TimeSpan.FromHours(3.5))
+        };
+        var attemptId = Guid.NewGuid();
+        var studyDate = new DateOnly(2026, 12, 6);
+        var attempt = new UserAssessmentAttempt(
+            attemptId, "CSJ18", 0, AssessmentAttemptMode.TestOut, "offline-rubric",
+            "پاسخ TestOut", ["پیگیری"], [1, 2], [], 75, 70, true, [], [], [],
+            new DateTimeOffset(2026, 12, 6, 10, 10, 0, TimeSpan.FromHours(3.5)),
+            StudyDate: studyDate);
+        var practiceAttemptId = Guid.NewGuid();
+        var practiceAttempt = new UserAssessmentAttempt(
+            practiceAttemptId, "CSJ18", 1, AssessmentAttemptMode.Practice, "offline-rubric",
+            "پاسخ تکمیلی", ["پیگیری"], [0], [], 90, 70, true, [], [], [],
+            new DateTimeOffset(2026, 12, 6, 10, 12, 0, TimeSpan.FromHours(3.5)),
+            StudyDate: studyDate);
+
+        var firstToSave = await store.Load(first);
+        firstToSave.Study.LabProgress[lab.LabId] = lab;
+        firstToSave.Study.AssessmentAttempts.Add(attempt);
+        firstToSave.Study.AssessmentAttempts.Add(attempt); // duplicate must deduplicate cleanly
+        firstToSave.Study.AssessmentAttempts.Add(practiceAttempt);
+        await store.Save(first, firstToSave);
+
+        var loadedFirstAfterRelational = await store.Load(first);
+        Assert.Equal(15, loadedFirstAfterRelational.Study.LabProgress["CSJ18-LAB-02"].RemainingEstimatedMinutes);
+        Assert.Equal(2, loadedFirstAfterRelational.Study.LabProgress["CSJ18-LAB-02"].CurrentStep);
+        Assert.Equal(2, loadedFirstAfterRelational.Study.AssessmentAttempts.Count);
+        var savedAttempt = loadedFirstAfterRelational.Study.AssessmentAttempts.Single(a => a.Id == attemptId);
+        Assert.Equal(AssessmentAttemptMode.TestOut, savedAttempt.AttemptMode);
+        Assert.Equal(studyDate, savedAttempt.StudyDate);
+        Assert.Contains(loadedFirstAfterRelational.Study.AssessmentAttempts,
+            a => a.Id == practiceAttemptId && a.AttemptMode == AssessmentAttemptMode.Practice && a.StudyDate == studyDate);
+
+        // Two distinct profiles may reuse the same attempt GUID cleanly (composite PK (profile_id, id))
+        var secondForSharedId = await store.Load(second);
+        secondForSharedId.Study.AssessmentAttempts.Add(attempt);
+        await store.Save(second, secondForSharedId);
+        Assert.Single((await store.Load(second)).Study.AssessmentAttempts);
+
+        // Optimistic concurrency conflict rolls back relational attempt writes cleanly
+        var conflictStale = await store.Load(first);
+        var conflictFresh = await store.Load(first);
+        await store.Save(first, conflictFresh);
+        conflictStale.Study.AssessmentAttempts.Add(attempt with { Id = Guid.NewGuid(), Score = 40 });
+        await Assert.ThrowsAsync<InvalidOperationException>(() => store.Save(first, conflictStale));
+        Assert.Equal(2, (await store.Load(first)).Study.AssessmentAttempts.Count);
+
+        // CHECK constraint rejects invalid attempt_mode
+        var checkEx = await Assert.ThrowsAsync<PostgresException>(async () =>
+        {
+            await using var badCmd = source.CreateCommand(
+                "INSERT INTO user_assessment_attempts(id, profile_id, chapter_id, scenario_order, attempt_mode, evaluation_mode, score, pass_threshold, passed) VALUES ($1, $2, 'CSJ18', 0, 'InvalidMode', 'offline-rubric', 50, 70, false)");
+            badCmd.Parameters.AddWithValue(Guid.NewGuid());
+            badCmd.Parameters.AddWithValue(first);
+            await badCmd.ExecuteNonQueryAsync();
+        });
+        Assert.Equal("23514", checkEx.SqlState);
+
+        // Both LabProgress (upsert-only) and AssessmentAttempts (append-only) must resist accidental deletion from partial/empty payloads.
+        var beforeDelete = await store.Load(first);
+        beforeDelete.Study.LabProgress.Remove("CSJ18-LAB-02");
+        beforeDelete.Study.AssessmentAttempts.Clear();
+        beforeDelete.Study.AssessmentAttempts.Add(attempt with { Score = 10, Passed = false });
+        await store.Save(first, beforeDelete);
+        var loadedAfterSave = await store.Load(first);
+        Assert.True(loadedAfterSave.Study.LabProgress.ContainsKey("CSJ18-LAB-02"));
+        Assert.Equal(2, loadedAfterSave.Study.AssessmentAttempts.Count);
+        Assert.Equal(75, loadedAfterSave.Study.AssessmentAttempts.Single(a => a.Id == attemptId).Score);
+
+        // Deleting profile row cascades cleanly to user_assessment_attempts (after clearing non-cascading progress row)
+        await using (var delProgress = source.CreateCommand("DELETE FROM progress WHERE profile_id = $1"))
+        {
+            delProgress.Parameters.AddWithValue(second);
+            await delProgress.ExecuteNonQueryAsync();
+        }
+        await using (var delProfile = source.CreateCommand("DELETE FROM profiles WHERE id = $1"))
+        {
+            delProfile.Parameters.AddWithValue(second);
+            await delProfile.ExecuteNonQueryAsync();
+        }
+        await using (var countRemaining = source.CreateCommand("SELECT COUNT(*) FROM user_assessment_attempts WHERE profile_id = $1"))
+        {
+            countRemaining.Parameters.AddWithValue(second);
+            Assert.Equal(0L, (long)(await countRemaining.ExecuteScalarAsync())!);
+        }
     }
 }

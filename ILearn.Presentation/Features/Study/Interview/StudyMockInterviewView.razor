@@ -40,10 +40,10 @@
                     <option value="unlocked">فصل‌های بازشده یا مطالعه‌شده</option>
                     <option value="mastered">فقط فصل‌های تسلط‌یافته (مرور ترکیبی)</option>
                     <option value="all">@ScopeAllLabel</option>
-                    <option value="p1">@PhaseLabel(1)</option>
-                    <option value="p2">@PhaseLabel(2)</option>
-                    <option value="p3">@PhaseLabel(3)</option>
-                    <option value="p4">@PhaseLabel(4)</option>
+                    @foreach (var phaseNum in AvailablePhases)
+                    {
+                        <option value="@($"p{phaseNum}")">@PhaseLabel(phaseNum)</option>
+                    }
                 </select>
             </label>
 
@@ -108,7 +108,8 @@
                                RubricHeading="چک‌لیست Rubric (مجموع ۱۰۰ امتیاز)"
                                ScoreBarLabel="امتیاز این سؤال:"
                                SubmitOfflineLabel="@(IsLastQuestion ? "ثبت نهایی و نمایش کارنامه" : "ثبت و رفتن به سؤال بعدی")"
-                               GetScoreStatusText="@((score, flags) => score >= 80 && flags == 0 ? "✓ قبول" : "نیازمند مرور +۳ روزه در تقویم")"
+                               PassThreshold="@EffectivePassThreshold"
+                               GetScoreStatusText="@((score, flags) => score >= EffectivePassThreshold && flags == 0 ? "✓ قبول" : "نیازمند مرور +۳ روزه در تقویم")"
                                OnSubmitOffline="SubmitOfflineAndAdvance">
             <ExtraActions>
                 <button type="button" disabled="@(Busy || evaluatingAi)" @onclick="CancelMock">انصراف</button>
@@ -120,19 +121,32 @@
         var avg = completed.Count == 0 ? 0 : (int)Math.Round(completed.Average(c => c.Record.Score));
         var passedCount = completed.Count(c => c.Record.Passed);
         var weakCount = completed.Count - passedCount;
-        var summaryPass = avg >= 80 && weakCount == 0;
+        var scheduledWeakCount = completed
+            .Where(c => !c.Record.Passed && Data.Topics.GetValueOrDefault(c.Topic.Id)?.WeakReviewPending == true)
+            .Select(c => c.Topic.Id)
+            .Distinct(StringComparer.Ordinal)
+            .Count();
+        var summaryPass = avg >= EffectivePassThreshold && weakCount == 0;
 
         <div class="interview-eval-card @(summaryPass ? "is-pass" : "is-fail")" role="status">
             <div class="study-day-heading">
                 <h3>کارنامهٔ نهایی مصاحبهٔ آزمایشی · میانگین @PersianDates.ToPersianDigits(avg) از ۱۰۰</h3>
                 <span class="exercise-status-badge @(summaryPass ? "is-done" : "is-weak")">
-                    @(summaryPass ? "آمادگی عالی ✓" : $"{PersianDates.ToPersianDigits(weakCount)} مبحث زمان‌بندی‌شده (+۳ روز)")
+                    @(summaryPass
+                        ? "آمادگی عالی ✓"
+                        : scheduledWeakCount > 0
+                            ? $"{PersianDates.ToPersianDigits(scheduledWeakCount)} مبحث زمان‌بندی‌شده (+۳ روز)"
+                            : $"{PersianDates.ToPersianDigits(weakCount)} سناریو نیازمند مرور")
                 </span>
             </div>
             <p>
                 از @PersianDates.ToPersianDigits(completed.Count) سناریوی ترکیبی،
                 <strong>@PersianDates.ToPersianDigits(passedCount)</strong> مورد با موفقیت قبول شد.
-                @(weakCount > 0 ? "برای تمام موضوعات زیر ۸۰ یا دارای Red Flag، مرور تقویتی +۳ روزه خودکار در تقویم شمسی ثبت شد." : "")
+                @(scheduledWeakCount > 0
+                    ? $"برای مباحث پاس‌شده‌ای که زیر {PersianDates.ToPersianDigits(EffectivePassThreshold)} بودند یا Red Flag داشتند، مرور تقویتی +۳ روزه در تقویم شمسی ثبت شد."
+                    : weakCount > 0
+                        ? "مباحث نیازمند تمرین در مسیر اصلی مطالعه باقی ماندند."
+                        : "")
             </p>
         </div>
 
@@ -197,6 +211,7 @@
     readonly CancellationTokenSource disposeCts = new();
 
     Course[] CoreCourses => [.. Content.Courses];
+    int EffectivePassThreshold => StudyScheduleSettings.EffectivePassThreshold(Data?.Settings);
 
     string ScopeAllLabel
     {
@@ -210,13 +225,20 @@
         }
     }
 
+    int[] AvailablePhases => Content.Lessons
+        .Where(l => (courseScope == "all-core" || l.Subject == courseScope) && l.JobReady?.AllInterviews is { Count: > 0 } && l.Phase > 0)
+        .Select(l => l.Phase)
+        .Distinct()
+        .Order()
+        .ToArray();
+
     string PhaseLabel(int phaseNum)
     {
         if (courseScope != "all-core" &&
             Content.Lessons.FirstOrDefault(l => l.Subject == courseScope && l.Phase == phaseNum) is { } match &&
             !string.IsNullOrWhiteSpace(match.PhaseTitle))
             return match.PhaseTitle;
-        return $"فاز {PersianDates.ToPersianDigits(phaseNum)} (همهٔ دوره‌های بازار کار)";
+        return $"فاز {PersianDates.ToPersianDigits(phaseNum)}";
     }
 
     protected override void OnParametersSet()
@@ -300,7 +322,8 @@
         localError = null;
         try
         {
-            var eval = await Reviewer.EvaluateInterview(item.Topic.Source, mainAnswer, followUpAnswers, disposeCts.Token, item.ScenarioIndex);
+            var threshold = EffectivePassThreshold;
+            var eval = await Reviewer.EvaluateInterview(item.Topic.Source, mainAnswer, followUpAnswers, disposeCts.Token, item.ScenarioIndex, threshold);
             var met = eval.CriterionScores.Where(c => c.Covered).Select(c => c.Criterion).ToArray();
             var missed = eval.CriterionScores.Where(c => !c.Covered).Select(c => c.Criterion).Concat(eval.MissingPoints).Distinct().ToArray();
             var record = new InterviewSimulationRecord(
@@ -321,7 +344,7 @@
         catch (Exception ex) when (ex is not OperationCanceledException || !disposeCts.IsCancellationRequested)
         {
             showRubric = true;
-            localError = $"{ex.Message} — پاسخ تو حفظ شد؛ هم‌اکنون با چک‌لیست آفلاین Rubric در پایین امتیاز این سؤال را ثبت کن.";
+            localError = $"{AiErrorMessages.DescribeNetworkError(ex)} — پاسخ تو حفظ شد؛ هم‌اکنون با چک‌لیست آفلاین Rubric در پایین امتیاز این سؤال را ثبت کن.";
         }
         finally
         {
@@ -332,8 +355,9 @@
     async Task SubmitOfflineAndAdvance()
     {
         if (CurrentItem is not { } item || !ValidateDraft() || evaluatingAi || Busy) return;
-        var graded = InterviewSimulatorService.GradeOfflineRubric(item.Challenge, metMask, redFlagMask, isPrimaryScenario: true);
-        var passed = graded.Score >= 80 && graded.TriggeredRedFlags.Length == 0;
+        var threshold = EffectivePassThreshold;
+        var graded = InterviewSimulatorService.GradeOfflineRubric(item.Challenge, metMask, redFlagMask, isPrimaryScenario: true, passScore: threshold);
+        var passed = graded.Score >= threshold && graded.TriggeredRedFlags.Length == 0;
         var record = new InterviewSimulationRecord(
             Today,
             mainAnswer.Trim(),
@@ -397,7 +421,7 @@
                 await InvokeAsync(StateHasChanged);
             }
         }
-        catch (OperationCanceledException) { }
+        catch (Exception ex) when (ex is OperationCanceledException or ObjectDisposedException) { }
     }
 
     void StopTimer()

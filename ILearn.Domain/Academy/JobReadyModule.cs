@@ -5,7 +5,9 @@ namespace ILearn.Domain.Academy;
 public sealed record InterviewRubricItem(
     string Criterion,
     int Weight,
-    string RedFlagHint = "");
+    string RedFlagHint = "",
+    int? LinkedLessonResumeIndex = null,
+    string? LinkedLabId = null);
 
 public sealed record InterviewChallenge(
     string ScenarioTitle,
@@ -34,9 +36,13 @@ public sealed record JobReadyModuleMeta(
     string EssentialPrerequisitesNote,
     string ReviewDeepSummary,
     string[] RedFlags,
-    string[] ProjectChecklist,
     InterviewChallenge? Interview = null,
-    InterviewChallenge[]? AdditionalInterviews = null)
+    InterviewChallenge[]? AdditionalInterviews = null,
+    string CoreQuestion = "",
+    string BigPicture = "",
+    int BriefingEstimatedMinutes = 7,
+    int InterviewEstimatedMinutes = 20,
+    bool UsesModularFlow = false)
 {
     [JsonIgnore]
     public IReadOnlyList<InterviewChallenge> AllInterviews =>
@@ -54,9 +60,15 @@ public sealed record JobReadyModuleMeta(
         EssentialPrerequisitesNote == other.EssentialPrerequisitesNote &&
         ReviewDeepSummary == other.ReviewDeepSummary &&
         RedFlags.SequenceEqual(other.RedFlags) &&
-        ProjectChecklist.SequenceEqual(other.ProjectChecklist) &&
         EqualityComparer<InterviewChallenge?>.Default.Equals(Interview, other.Interview) &&
-        (AdditionalInterviews ?? []).SequenceEqual(other.AdditionalInterviews ?? []);
+        (AdditionalInterviews ?? []).SequenceEqual(other.AdditionalInterviews ?? []) &&
+        CoreQuestion == other.CoreQuestion &&
+        BigPicture == other.BigPicture &&
+        BriefingEstimatedMinutes == other.BriefingEstimatedMinutes &&
+        InterviewEstimatedMinutes == other.InterviewEstimatedMinutes &&
+        UsesModularFlow == other.UsesModularFlow;
 
-    public override int GetHashCode() => HashCode.Combine(IsFoundationPrimer, ProblemSolved, WhenNotToUse, AdditionalInterviews?.Length ?? 0);
+    public override int GetHashCode() => HashCode.Combine(
+        IsFoundationPrimer, ProblemSolved, WhenNotToUse, AdditionalInterviews?.Length ?? 0,
+        CoreQuestion, BriefingEstimatedMinutes, InterviewEstimatedMinutes, UsesModularFlow);
 }

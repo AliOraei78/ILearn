@@ -4,6 +4,51 @@ export function localDate() {
         .map(part => String(part).padStart(2, "0")).join("-");
 }
 
+const dialogPreviousFocus = new WeakMap();
+
+function isRestorableFocusTarget(element) {
+    return element instanceof HTMLElement &&
+        element !== document.body &&
+        element !== document.documentElement &&
+        element.tabIndex >= 0 &&
+        isElementFocusableVisible(element);
+}
+
+export function showDialogModal(dialog) {
+    if (!(dialog instanceof HTMLDialogElement)) return;
+    if (isRestorableFocusTarget(document.activeElement))
+        dialogPreviousFocus.set(dialog, document.activeElement);
+    if (!dialog.open) {
+        try { dialog.showModal(); } catch { }
+    }
+}
+
+function isElementFocusableVisible(element) {
+    if (!element || !element.isConnected || typeof element.focus !== "function") return false;
+    if (element.getClientRects().length === 0) return false;
+    return getComputedStyle(element).visibility !== "hidden";
+}
+
+export function closeDialogModal(dialog) {
+    if (dialog instanceof HTMLDialogElement && dialog.open) {
+        try { dialog.close(); } catch { }
+    }
+    const prev = dialog ? dialogPreviousFocus.get(dialog) : null;
+    if (isRestorableFocusTarget(prev)) {
+        try { prev.focus(); } catch { }
+    } else {
+        const fallback = [document.querySelector(".sidebar-toggle"), document.querySelector("main")]
+            .find(el => isElementFocusableVisible(el));
+        if (fallback) {
+            if (!fallback.hasAttribute("tabindex") && fallback.tagName === "MAIN") {
+                fallback.setAttribute("tabindex", "-1");
+            }
+            try { fallback.focus(); } catch { }
+        }
+    }
+    if (dialog) dialogPreviousFocus.delete(dialog);
+}
+
 const dragControllers = new WeakMap();
 
 export function detachPriorityDrag(list) {

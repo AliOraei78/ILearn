@@ -3,7 +3,7 @@
     {
         var id = $"avatar-{i:00}";
         <button disabled="@Disabled"
-                aria-label="@($"کاراکتر {i}")"
+                aria-label="@($"کاراکتر {PersianDates.ToPersianDigits(i)}")"
                 aria-pressed="@(SelectedAvatar == id ? "true" : "false")"
                 @onclick="() => OnSelect.InvokeAsync(id)">
             <Avatar Id="@id" />

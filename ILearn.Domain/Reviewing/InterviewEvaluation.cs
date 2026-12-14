@@ -15,11 +15,12 @@ public sealed record InterviewEvaluationResult(
     string[] MissingPoints,
     string[] DetectedRedFlags,
     string FollowUpFeedback,
-    string NextHint)
+    string NextHint,
+    int PassScore = InterviewEvaluationResult.DefaultPassScore)
 {
-    public const int DefaultPassScore = 80;
+    public const int DefaultPassScore = 70;
 
-    public bool Passed => IsPassed(Score, DetectedRedFlags);
+    public bool Passed => IsPassed(Score, DetectedRedFlags, PassScore);
 
     public static bool IsPassed(int score, string[] detectedRedFlags, int passScore = DefaultPassScore) =>
         score >= passScore && detectedRedFlags.Length == 0;

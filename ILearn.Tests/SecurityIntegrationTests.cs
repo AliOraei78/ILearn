@@ -81,7 +81,7 @@ public sealed class SecurityIntegrationTests(PostgresTestCluster cluster)
             Assert.NotEqual(PasswordVerificationResult.Failed, AccountPasswords.Hasher.VerifyHashedPassword(first, hash, password));
         }
 
-        var repo = new PlayerRepository(source);
+        var repo = new PlayerRepository(source, new SchemaInitializer(source));
         var save = await repo.Load(first.Id);
         save.Study.Topics["CSJ01"] = new()
         {
