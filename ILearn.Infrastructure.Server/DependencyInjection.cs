@@ -1,10 +1,14 @@
-using ILearn.Application.Reviewing;
-using ILearn.Infrastructure.Accounts;
+using ILearn.Infrastructure.Server.AiTutor;
+using ILearn.Infrastructure.Server.Curriculum;
+using ILearn.Infrastructure.Server.Identity;
+using ILearn.Infrastructure.Server.Learning;
+using ILearn.Infrastructure.Server.Shared;
 using Microsoft.Extensions.DependencyInjection;
 using Npgsql;
 
 namespace ILearn.Infrastructure.Server;
 
+/// <summary>Composition root wiring PostgreSQL data sources and modular server adapters.</summary>
 public static class DependencyInjection
 {
     public static IServiceCollection AddServerInfrastructure(this IServiceCollection services, IConfiguration configuration)
@@ -17,34 +21,13 @@ public static class DependencyInjection
         services.AddSingleton(_ => NpgsqlDataSource.Create(configuration.GetConnectionString("ILearn")
             ?? "Host=localhost;Port=5441;Database=ilearn;Username=ilearn_app"));
 
-        services.AddAccountsModule();
-        services.AddCurriculumModule();
-        return services;
-    }
-
-    static IServiceCollection AddAccountsModule(this IServiceCollection services)
-    {
         services.AddHttpClient();
         services.AddSingleton<SchemaInitializer>();
-        services.AddHostedService<CredentialCleanup>();
-        services.AddSingleton<PostgresAccounts>();
-        services.AddSingleton<IAccounts>(p => p.GetRequiredService<PostgresAccounts>());
-        services.AddSingleton<IEmailSender, EmailSender>();
-        services.AddSingleton<IEmailVerification, EmailVerification>();
-        services.AddScoped<IPlayerRepository, PlayerRepository>();
-        services.AddScoped<ITutorChatStore, TutorChatStore>();
-        services.AddScoped<ServerAiSettingsStore>();
-        services.AddScoped<IAiSettingsStore>(sp => sp.GetRequiredService<ServerAiSettingsStore>());
-        services.AddScoped<IAiProfileResolver>(sp => sp.GetRequiredService<ServerAiSettingsStore>());
-        return services;
-    }
 
-    static IServiceCollection AddCurriculumModule(this IServiceCollection services)
-    {
-        services.AddSingleton<PostgresCurriculum>();
-        services.AddSingleton<CurriculumRuntime>();
-        services.AddHostedService(p => p.GetRequiredService<CurriculumRuntime>());
-        services.AddScoped<IAcademyCatalog>(p => p.GetRequiredService<CurriculumRuntime>().Content);
+        services.AddIdentityModule();
+        services.AddCurriculumModule();
+        services.AddLearningModule();
+        services.AddAiTutorModule();
         return services;
     }
 }

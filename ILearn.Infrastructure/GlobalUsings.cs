@@ -1,6 +1,9 @@
 global using ILearn.Domain.Academy;
 global using ILearn.Domain.Progress;
 global using ILearn.Domain.Reviewing;
-global using ILearn.Application.Academy;
-global using ILearn.Application.Reviewing;
+global using ILearn.Application.AiTutor;
+global using ILearn.Application.Assessment;
+global using ILearn.Application.Assessment.Classic;
+global using ILearn.Application.Curriculum;
+global using ILearn.Application.Learning;
 global using Microsoft.Extensions.Configuration;

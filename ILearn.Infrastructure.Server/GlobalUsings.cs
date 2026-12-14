@@ -1,9 +1,10 @@
 global using ILearn.Domain.Academy;
 global using ILearn.Domain.Accounts;
 global using ILearn.Domain.Progress;
-global using ILearn.Application.Academy;
-global using ILearn.Application.Accounts;
+global using ILearn.Application.AiTutor;
+global using ILearn.Application.Curriculum;
+global using ILearn.Application.Identity;
+global using ILearn.Application.Learning;
 global using ILearn.Infrastructure.Curriculum;
 global using Microsoft.AspNetCore.Hosting;
 global using Microsoft.Extensions.Configuration;
-global using static ILearn.Infrastructure.Accounts.AccountTransaction;

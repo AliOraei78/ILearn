@@ -3,8 +3,8 @@ using System.Text.Json;
 using System.Text.Json.Nodes;
 using ILearn.ContentTool;
 using ILearn.Domain.Academy;
-using ILearn.Infrastructure.Accounts;
 using ILearn.Infrastructure.Curriculum;
+using ILearn.Infrastructure.Server.Shared;
 using Npgsql;
 
 if (args is ["migrate-schema"])
