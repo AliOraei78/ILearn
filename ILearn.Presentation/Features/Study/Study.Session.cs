@@ -1,4 +1,3 @@
-using ILearn.Features.Study.Calendar;
 using ILearn.Features.Study.Interview;
 using ILearn.Features.Study.Session;
 using Microsoft.Extensions.Logging;
@@ -11,84 +10,15 @@ public partial class Study
     {
         if (activeTopic is not { } topic || Current?.ActiveSince is null)
         {
-            activeTopic = null;
-            activeIsTestOut = false;
-            interviewResultActive = false;
-            coach = null;
+            ResetSessionUiState();
             return (true, null);
         }
-        if (!await Update((data, now) =>
-        {
-            var state = data.Topics[topic.Id];
-            if (state.Stage == StudyStage.PracticalLab &&
-                pendingLabDraft is { } labDraft &&
-                string.Equals(labDraft.LabId, state.ActiveLabId, StringComparison.Ordinal))
-            {
-                Sessions.SaveLabCheckpoint(
-                    topic,
-                    data,
-                    labDraft.LabId,
-                    labDraft.CurrentStep,
-                    labDraft.PredictAnswer,
-                    labDraft.CompletedCheckpoints,
-                    labDraft.ReadmeLogDraft,
-                    minutesWorkedToday: 0,
-                    date: today,
-                    now: now,
-                    pauseForToday: false);
-            }
-            StudySessionEngine.Draft(topic, state, answers);
-            if (topic.Source.IsModularV4 &&
-                state.Stage is StudyStage.Assessment or StudyStage.Review &&
-                pendingInterviewDraft is { Length: >= 2 } interviewDraft)
-            {
-                state.Draft = [.. interviewDraft];
-            }
-            SaveGuidedDrafts(topic, state);
-            var elapsedBeforePause = StudySessionEngine.Elapsed(state, now);
-            var hadMeaningfulWork = elapsedBeforePause >= 30 ||
-                                    (state.Stage == StudyStage.PracticalLab && !string.IsNullOrWhiteSpace(state.ActiveLabId) &&
-                                     StudyPlanner.HasMeaningfulLabProgress(topic, state.ActiveLabId, data)) ||
-                                    (state.Stage is StudyStage.Assessment or StudyStage.Review &&
-                                     (pendingInterviewDraft?.Any(s => !string.IsNullOrWhiteSpace(s)) == true ||
-                                      state.Draft.Any(s => !string.IsNullOrWhiteSpace(s)))) ||
-                                    guidedDrafts.Count > 0;
-            var activeStage = state.Stage;
-            var activePos = state.LessonPosition;
-            var activeLab = state.ActiveLabId;
 
-            StudySessionEngine.Pause(state, now);
-            if (!hadMeaningfulWork && topic.Source.IsModularV4 && !state.Mastered)
-            {
-                var savedOpen = state.Open;
-                var savedLabId = state.ActiveLabId;
-                state.Open = false;
-                state.ActiveLabId = null;
-                var canonicalNext = Planner.Next(topic, data, today);
-                var isCanonicalStep = canonicalNext is not null &&
-                    canonicalNext.Stage == activeStage &&
-                    (activeStage != StudyStage.Lesson || canonicalNext.LessonPosition == activePos) &&
-                    (activeStage != StudyStage.PracticalLab || string.Equals(canonicalNext.LabId, activeLab, StringComparison.Ordinal));
-                if (isCanonicalStep)
-                {
-                    state.Open = savedOpen;
-                    state.ActiveLabId = savedLabId;
-                }
-                else
-                {
-                    Sessions.AdvanceModularStateCursor(topic, data, state, today);
-                }
-            }
-            StudyTracker.SyncDayCompletion(data, Planner, today, today, now);
-        })) return (false, null);
-        pendingLabDraft = null;
-        pendingInterviewDraft = null;
-        guidedDrafts.Clear();
-        activeTopic = null;
-        activeIsTestOut = false;
-        transientTestOutState = null;
-        interviewResultActive = false;
-        coach = null;
+        if (!await Update((data, now) => Workflow.PauseActiveSession(
+            data, topic, today, now, ToWorkflowLabDraft(pendingLabDraft), answers, pendingInterviewDraft)))
+            return (false, null);
+
+        ResetSessionUiState();
         return (true, null);
     }
 
@@ -102,11 +32,8 @@ public partial class Study
             LessonPosition: task.Stage == StudyStage.Lesson ? task.LessonPosition : null,
             LabId: task.Stage == StudyStage.PracticalLab ? task.LabId : null));
 
-    Task StartFromReviewOrProgress(StudyTopic topic)
-    {
-        var outsidePaths = Data?.Settings?.Paths.Contains(topic.Path) != true;
-        return Start(topic, new StudyStartOptions(AllowOutsideActivePaths: outsidePaths));
-    }
+    Task StartFromReviewOrProgress(StudyTopic topic) =>
+        Start(topic, new StudyStartOptions(AllowOutsideActivePaths: Data?.Settings?.Paths.Contains(topic.Path) != true));
 
     async Task Start(StudyTopic topic, StudyStartOptions options)
     {
@@ -142,7 +69,6 @@ public partial class Study
 
         pendingLabDraft = null;
         pendingInterviewDraft = null;
-        guidedDrafts.Clear();
         activeTopic = topic;
         activeIsTestOut = options.TestOut;
         transientTestOutState = options.TestOut ? new StudyTopicProgress { Stage = StudyStage.Assessment } : null;
@@ -153,121 +79,61 @@ public partial class Study
         focusSession = true;
     }
 
-    Task RetryOutsideBudget()
-    {
-        if (budgetBlockedStart is not { } blocked) return Task.CompletedTask;
-        return Start(blocked.Topic, blocked.Options with { AllowOutsideBudget = true });
-    }
+    Task RetryOutsideBudget() =>
+        budgetBlockedStart is { } blocked
+            ? Start(blocked.Topic, blocked.Options with { AllowOutsideBudget = true })
+            : Task.CompletedTask;
 
     void ChangeLabDraft(PracticalLabView.LabCheckpointSaveRequest draft) => pendingLabDraft = draft;
-
     void ChangeInterviewDraft(string[]? draft) => pendingInterviewDraft = draft;
-
-    void ChangeGuidedResponse(string id, StudyGuidedResponse response) => guidedDrafts[id] = response;
-
-    async Task<bool> SaveGuidedResponse(string id, StudyGuidedResponse response)
-    {
-        if (activeTopic is not { } topic) return false;
-        var saving = Update((data, _) => GuidedResponseValidator.Record(topic, data.Topics[topic.Id], id, response));
-        StateHasChanged();
-        var saved = await saving;
-        if (saved) guidedDrafts.Remove(id);
-        StateHasChanged();
-        return saved;
-    }
-
-    void SaveGuidedDrafts(StudyTopic topic, StudyTopicProgress state)
-    {
-        foreach (var (id, response) in guidedDrafts)
-            GuidedResponseValidator.Record(topic, state, id, response);
-    }
 
     void ResetAnswers() => answers = Enumerable.Range(0, Questions.Length)
         .Select(index => Current!.Draft.ElementAtOrDefault(index) ?? "")
         .ToArray();
+
+    void ResetSessionUiState()
+    {
+        pendingLabDraft = null;
+        pendingInterviewDraft = null;
+        activeTopic = null;
+        activeIsTestOut = false;
+        transientTestOutState = null;
+        interviewResultActive = false;
+        coach = null;
+    }
+
+    static StudyLabDraftInput? ToWorkflowLabDraft(PracticalLabView.LabCheckpointSaveRequest? draft) =>
+        draft is null
+            ? null
+            : new(draft.LabId, draft.CurrentStep, draft.PredictAnswer, draft.CompletedCheckpoints, draft.ReadmeLogDraft);
 
     async Task Submit()
     {
         if (activeTopic is not { } topic || Current is not { } currentBefore) return;
         var questions = Questions;
         var submittedStage = currentBefore.Stage;
-        var wasCompletedBefore = Data is not null && StudyTracker.DayStatus(Data, Planner, today, today, DateTimeOffset.UtcNow).IsCompleted;
-        var wasRestDay = Data is { Settings: not null } && StudyScheduleSettings.Budget(Data, today) == 0;
-        StudyAttempt? result = null;
-        StudyExtraRewardResult? extraReward = null;
-        if (!await Update((data, now) =>
-        {
-            var state = data.Topics[topic.Id];
-            StudySessionEngine.Draft(topic, state, answers);
-            SaveGuidedDrafts(topic, state);
-            result = Sessions.Submit(topic, data, today, now);
-            var succeededStep = result is null || result.Passed;
-            if (succeededStep && (wasCompletedBefore || wasRestDay))
-                extraReward = StudyTracker.RecordOfficialExtra(data, Planner, today, now, topic, submittedStage);
-            if (result is null && topic.Source.IsModularV4 && submittedStage is StudyStage.ChapterBriefing or StudyStage.Lesson)
-            {
-                var freshDaily = Planner.BuildDailyPlan(data, today);
-                var stAfter = data.Topics.GetValueOrDefault(topic.Id);
-                var isLockedOrRemedial = stAfter is not null &&
-                    (!Planner.Unlocked(topic, data) || stAfter.RemedialLessonResumeIndices.Count > 0 || stAfter.RemedialLabIds.Count > 0 || stAfter.RemedialReturnToInterview);
-                var isOutsideActivePath = data.Settings?.Paths.Contains(topic.Path) != true;
-                if (Planner.Next(topic, data, today) is { } nextStep &&
-                    nextStep.Topic.Id == topic.Id &&
-                    (isLockedOrRemedial ||
-                     (isOutsideActivePath
-                         ? !freshDaily.IsRestDay && nextStep.Minutes <= freshDaily.RemainingBudgetMinutes
-                         : freshDaily.RemainingSteps.Any(s => s.ActionableNow && s.Task.Key == nextStep.Key))))
-                {
-                    Sessions.Start(data, topic, today, now, new StudyStartOptions(AllowOutsideBudget: true, AllowOutsideActivePaths: true));
-                }
-            }
-            StudyTracker.SyncDayCompletion(data, Planner, today, today, now);
-        })) return;
-        guidedDrafts.Clear();
+        StudySubmitOutcome? outcome = null;
 
-        notice = result switch
-        {
-            null when submittedStage == StudyStage.ChapterBriefing =>
-                "معارفهٔ فصل تمام شد. درس اول آماده است.",
-            null when submittedStage == StudyStage.PracticalLab =>
-                "آزمایشگاه عملی ثبت شد ✓",
-            null when Current?.Stage == StudyStage.PracticalLab =>
-                "این درس ثبت شد. آزمایشگاه عملی هم‌تراز آن آماده است.",
-            null when Current?.Stage == StudyStage.Lesson => DailyPlan is { RemainingCount: > 0 }
-                ? "این بخش ذخیره شد. بخش بعدی درس در برنامهٔ امروز آماده است."
-                : "این بخش ذخیره شد و بخش بعدی برای ادامه یا تمرین مازاد آماده است.",
-            null => "آموزش انجام شد. گام بعدی آماده است.",
-            { Passed: true, Stage: StudyStage.Practice or StudyStage.Recovery } => topic.Source.JobReady?.Interview is not null
-                ? "تمرین انجام شد. حالا می‌توانی سراغ شبیه‌ساز مصاحبه بروی."
-                : "تمرین انجام شد. حالا می‌توانی سراغ آزمون مستقل بروی.",
-            { Passed: true } => "تسلط تأیید شد. می‌توانی برای امروز تمام کنی یا به برنامه برگردی.",
-            { Stage: StudyStage.Assessment or StudyStage.Review } => "مرحلهٔ بعد تمرین همین مهارت‌هاست.",
-            _ => $"نیاز به تمرین بیشتر: {string.Join("، ", result.WeakSkills)}. این مهارت‌ها را در مثال تازه امتحان کن."
-        };
-        if (result is not null && !StudyHintProvider.AllowsHelp(result.Stage))
-            notice += $" امتیاز {PersianDates.ToPersianDigits(result.Score)} از ۱۰۰.";
-        if (extraReward is { Recorded: true } reward)
-            notice += $" {reward.Message}";
-        else if (!wasCompletedBefore && Data is not null &&
-                 StudyTracker.DayStatus(Data, Planner, today, today, DateTimeOffset.UtcNow).IsCompleted)
-            notice += " برنامهٔ امروزت تیک خورد ✓";
-        if (result is not null) lastReview = (result, questions);
-        if (Current?.Open == true)
+        if (!await Update((data, now) => outcome = Workflow.SubmitActiveStep(data, topic, today, now, answers)))
+            return;
+        if (outcome is null) return;
+
+        notice = StudyNoticeFormatter.FormatStepSubmit(topic, submittedStage, outcome, DailyPlan);
+        if (outcome.Attempt is { } result)
+            lastReview = (result, questions);
+
+        if (outcome.SessionStillOpen)
         {
             ResetAnswers();
             coach = null;
             focusSession = true;
+            return;
         }
-        else
-        {
-            if (Data?.Topics.GetValueOrDefault(topic.Id) is { Mastered: false })
-                continueTopic = topic;
-            activeTopic = null;
-            activeIsTestOut = false;
-            interviewResultActive = false;
-            coach = null;
-            await SetView("today");
-        }
+
+        if (Data?.Topics.GetValueOrDefault(topic.Id) is { Mastered: false })
+            continueTopic = topic;
+        ResetSessionUiState();
+        await SetView("today");
     }
 
     async Task Hint()
@@ -327,148 +193,49 @@ public partial class Study
         })) return;
 
         if (placement is { } res)
-        {
             notice = $"مسیر شخصی ثبت شد: {PersianDates.ToPersianDigits(res.RecommendedReviewTopics.Length)} فصل Test-Out/Skip و {PersianDates.ToPersianDigits(res.RecommendedNewTopics.Length)} فصل آموزش کامل.";
-        }
     }
 
-    async Task SkipBriefingStep(StudyTopic topic, bool stayInPreview = false)
-    {
-        var continued = false;
-        if (!await Update((data, now) =>
-        {
-            Sessions.SkipBriefing(topic, data, today);
-            var nextAfterSkip = Planner.Next(topic, data, today);
-            var skipDaily = Planner.BuildDailyPlan(data, today);
-            if (!stayInPreview && nextAfterSkip is not null &&
-                !skipDaily.IsRestDay &&
-                skipDaily.RemainingSteps.Any(s => s.ActionableNow && s.Task.Key == nextAfterSkip.Key))
-            {
-                Sessions.Start(data, topic, today, now, new StudyStartOptions(AllowOutsideBudget: false, AllowOutsideActivePaths: true));
-                continued = true;
-            }
-            StudyTracker.SyncDayCompletion(data, Planner, today, today, now);
-        })) return;
+    Task SkipBriefingStep(StudyTopic topic, bool stayInPreview = false) =>
+        ExecuteSkipAsync(topic, StudySkipTarget.Briefing, 0, null, stayInPreview);
 
+    Task SkipLessonStep(StudyTopic topic, int lessonPosition, bool stayInPreview = false) =>
+        ExecuteSkipAsync(topic, StudySkipTarget.Lesson, lessonPosition, null, stayInPreview);
+
+    Task SkipLabStep(StudyTopic topic, string labId, bool stayInPreview = false) =>
+        ExecuteSkipAsync(topic, StudySkipTarget.Lab, 0, labId, stayInPreview);
+
+    async Task ExecuteSkipAsync(StudyTopic topic, StudySkipTarget target, int lessonPosition, string? labId, bool stayInPreview)
+    {
+        StudySkipOutcome? outcome = null;
+        if (!await Update((data, now) =>
+            outcome = Workflow.SkipAndAdvance(data, topic, today, now, target, lessonPosition, labId, autoContinue: !stayInPreview)))
+            return;
+        if (outcome is null) return;
+
+        if (target == StudySkipTarget.Lab) pendingLabDraft = null;
         if (stayInPreview)
         {
-            notice = "معارفهٔ فصل Skip شد و آموزش از بخش اول آماده است.";
+            notice = StudyNoticeFormatter.FormatSkip(target, outcome, stayInPreview: true);
             return;
         }
-
-        if (continued)
-        {
-            pendingLabDraft = null;
-            interviewResultActive = false;
-            activeTopic = topic;
-            focusSession = true;
-            coach = null;
-            ResetAnswers();
-            notice = "معارفهٔ فصل Skip شد و وارد درس اول شدی.";
-        }
-        else
-        {
-            pendingLabDraft = null;
-            interviewResultActive = false;
-            activeIsTestOut = false;
-            activeTopic = null;
-            coach = null;
-            await SetView("today");
-            notice = "معارفهٔ فصل Skip شد.";
-        }
-    }
-
-    async Task SkipLessonStep(StudyTopic topic, int lessonPosition, bool stayInPreview = false)
-    {
-        var continued = false;
-        if (!await Update((data, now) =>
-        {
-            Sessions.SkipLesson(topic, data, lessonPosition, today);
-            var nextAfterSkip = Planner.Next(topic, data, today);
-            var skipDaily = Planner.BuildDailyPlan(data, today);
-            if (!stayInPreview && nextAfterSkip is not null &&
-                !skipDaily.IsRestDay &&
-                skipDaily.RemainingSteps.Any(s => s.ActionableNow && s.Task.Key == nextAfterSkip.Key))
-            {
-                Sessions.Start(data, topic, today, now, new StudyStartOptions(AllowOutsideBudget: false, AllowOutsideActivePaths: true));
-                continued = true;
-            }
-            StudyTracker.SyncDayCompletion(data, Planner, today, today, now);
-        })) return;
-
-        if (stayInPreview)
-        {
-            notice = "این درس Skip شد؛ آزمایشگاه عملی مرتبط با آن بدون تغییر فعال است.";
-            return;
-        }
-
-        if (continued)
-        {
-            pendingLabDraft = null;
-            interviewResultActive = false;
-            activeTopic = topic;
-            focusSession = true;
-            coach = null;
-            ResetAnswers();
-            notice = Current?.Stage == StudyStage.PracticalLab
-                ? "این درس Skip شد؛ آزمایشگاه عملی مرتبط با آن برای تمرین فعال است."
-                : "این درس Skip شد و به گام بعدی رفتی.";
-        }
-        else
-        {
-            pendingLabDraft = null;
-            interviewResultActive = false;
-            activeIsTestOut = false;
-            activeTopic = null;
-            coach = null;
-            await SetView("today");
-            notice = "درس Skip شد.";
-        }
-    }
-
-    async Task SkipLabStep(StudyTopic topic, string labId, bool stayInPreview = false)
-    {
-        var continued = false;
-        if (!await Update((data, now) =>
-        {
-            Sessions.SkipLab(topic, data, labId, today);
-            var nextAfterSkip = Planner.Next(topic, data, today);
-            var skipDaily = Planner.BuildDailyPlan(data, today);
-            if (!stayInPreview && nextAfterSkip is not null &&
-                !skipDaily.IsRestDay &&
-                skipDaily.RemainingSteps.Any(s => s.ActionableNow && s.Task.Key == nextAfterSkip.Key))
-            {
-                Sessions.Start(data, topic, today, now, new StudyStartOptions(AllowOutsideBudget: false, AllowOutsideActivePaths: true));
-                continued = true;
-            }
-            StudyTracker.SyncDayCompletion(data, Planner, today, today, now);
-        })) return;
 
         pendingLabDraft = null;
-        if (stayInPreview)
+        interviewResultActive = false;
+        coach = null;
+        if (outcome.ContinuedInSession)
         {
-            notice = "آزمایشگاه Skip شد و وضعیت فصل به‌روز گردید.";
-            return;
-        }
-
-        if (continued)
-        {
-            interviewResultActive = false;
             activeTopic = topic;
             focusSession = true;
-            coach = null;
             ResetAnswers();
-            notice = "آزمایشگاه Skip شد و به گام بعدی رفتی.";
         }
         else
         {
-            interviewResultActive = false;
             activeIsTestOut = false;
             activeTopic = null;
-            coach = null;
             await SetView("today");
-            notice = "آزمایشگاه Skip شد.";
         }
+        notice = StudyNoticeFormatter.FormatSkip(target, outcome, stayInPreview: false);
     }
 
     async Task SkipChapterStep(StudyTopic topic)
@@ -479,10 +246,7 @@ public partial class Study
             StudyTracker.SyncDayCompletion(data, Planner, today, today, now);
         })) return;
 
-        activeTopic = null;
-        activeIsTestOut = false;
-        transientTestOutState = null;
-        interviewResultActive = false;
+        ResetSessionUiState();
         await SetView("paths");
         notice = $"فصل «{topic.Title}» Skip شد و پیش‌نیازهای بعدی آن باز شدند ✓";
     }
@@ -517,95 +281,39 @@ public partial class Study
             return;
         }
 
-        activeTopic = null;
-        activeIsTestOut = false;
-        transientTestOutState = null;
-        interviewResultActive = false;
-        coach = null;
+        ResetSessionUiState();
         await SetView("today");
         notice = "پیشرفت آزمایشگاه ذخیره شد و بقیهٔ زمان روی برنامهٔ بعدی قرار گرفت ✓";
     }
 
     async Task CompleteLabStep(StudyTopic topic, PracticalLabView.LabCheckpointSaveRequest req)
     {
-        var wasCompletedBefore = Data is not null && StudyTracker.DayStatus(Data, Planner, today, today, DateTimeOffset.UtcNow).IsCompleted;
-        var wasRestDay = Data is { Settings: not null } && StudyScheduleSettings.Budget(Data, today) == 0;
-        StudyExtraRewardResult? extraReward = null;
-        var continued = false;
-
+        StudyLabCompleteOutcome? outcome = null;
         if (!await Update((data, now) =>
-        {
-            if (data.LabProgress.TryGetValue(req.LabId, out var existing))
-            {
-                existing.CurrentStep = req.CurrentStep;
-                existing.PredictAnswer = req.PredictAnswer;
-                existing.CompletedCheckpoints = [.. req.CompletedCheckpoints];
-                existing.ReadmeLogDraft = req.ReadmeLogDraft;
-            }
-            else
-            {
-                var lab = topic.Source.FindLab(req.LabId);
-                data.LabProgress[req.LabId] = new UserLabProgress
-                {
-                    ChapterId = topic.Id,
-                    LabId = req.LabId,
-                    Status = LabProgressStatus.InProgress,
-                    CurrentStep = req.CurrentStep,
-                    PredictAnswer = req.PredictAnswer,
-                    CompletedCheckpoints = [.. req.CompletedCheckpoints],
-                    ReadmeLogDraft = req.ReadmeLogDraft,
-                    RemainingEstimatedMinutes = lab?.EstimatedMinutes ?? 15,
-                    StartedAt = now,
-                    UpdatedAt = now
-                };
-            }
-
-            Sessions.Submit(topic, data, today, now);
-            if (wasCompletedBefore || wasRestDay)
-                extraReward = StudyTracker.RecordOfficialExtra(data, Planner, today, now, topic, StudyStage.PracticalLab);
-
-            StudyTracker.SyncDayCompletion(data, Planner, today, today, now);
-            var freshDaily = Planner.BuildDailyPlan(data, today);
-            var stAfter = data.Topics.GetValueOrDefault(topic.Id);
-            var isLockedOrRemedial = stAfter is not null &&
-                (!Planner.Unlocked(topic, data) || stAfter.RemedialLessonResumeIndices.Count > 0 || stAfter.RemedialLabIds.Count > 0 || stAfter.RemedialReturnToInterview);
-            var isOutsideActivePath = data.Settings?.Paths.Contains(topic.Path) != true;
-            if (Planner.Next(topic, data, today) is { } nextStep &&
-                nextStep.Topic.Id == topic.Id &&
-                (isLockedOrRemedial ||
-                 (isOutsideActivePath
-                     ? !freshDaily.IsRestDay && nextStep.Minutes <= freshDaily.RemainingBudgetMinutes
-                     : freshDaily.RemainingSteps.Any(s => s.ActionableNow && s.Task.Key == nextStep.Key))))
-            {
-                Sessions.Start(data, topic, today, now, new StudyStartOptions(AllowOutsideBudget: true, AllowOutsideActivePaths: true));
-                StudyTracker.SyncDayCompletion(data, Planner, today, today, now);
-                continued = true;
-            }
-        })) return;
+            outcome = Workflow.CompletePracticalLab(data, topic, today, now, ToWorkflowLabDraft(req)!)))
+            return;
+        if (outcome is null) return;
 
         pendingLabDraft = null;
         pendingInterviewDraft = null;
         interviewResultActive = false;
-        notice = "آزمایشگاه عملی با موفقیت ثبت شد ✓";
-        if (extraReward is { Recorded: true } reward)
-            notice += $" {reward.Message}";
+        notice = StudyNoticeFormatter.FormatLabComplete(outcome);
 
-        if (continued)
+        if (outcome.ContinuedInSession)
         {
             activeTopic = topic;
             focusSession = true;
             coach = null;
             ResetAnswers();
+            return;
         }
-        else
-        {
-            if (Data is not null && Planner.Next(topic, Data, today) is not null)
-                continueTopic = topic;
-            activeIsTestOut = false;
-            activeTopic = null;
-            coach = null;
-            await SetView("today");
-        }
+
+        if (outcome.HasNextStepForTopic)
+            continueTopic = topic;
+        activeIsTestOut = false;
+        activeTopic = null;
+        coach = null;
+        await SetView("today");
     }
 
     async Task SkipUnmetPrerequisitesAfterTestOut(StudyTopic topic)
@@ -673,14 +381,10 @@ public partial class Study
             await OpenPlacementForCourse(course);
             return;
         }
-        if (!await Update((data, now) =>
-        {
-            Interviews.JumpToInterviewSimulator(topic, data, today, now);
-        })) return;
+        if (!await Update((data, now) => Interviews.JumpToInterviewSimulator(topic, data, today, now))) return;
 
         pendingLabDraft = null;
         pendingInterviewDraft = null;
-        guidedDrafts.Clear();
         activeTopic = topic;
         activeIsTestOut = false;
         interviewResultActive = false;
@@ -699,77 +403,41 @@ public partial class Study
             return;
         }
 
-        var wasCompletedBefore = StudyTracker.DayStatus(Data, Planner, today, today, DateTimeOffset.UtcNow).IsCompleted;
-        var wasRestDay = StudyScheduleSettings.Budget(Data, today) == 0;
-        InterviewSimulationRecord? record = null;
-        StudyExtraRewardResult? extraReward = null;
-
-        var topicStateBefore = Data.Topics.GetValueOrDefault(topic.Id);
-        var isTestOutAttempt = (activeIsTestOut && topicStateBefore is not { EverMastered: true }) ||
-            (!Planner.Unlocked(topic, Data) &&
-             topicStateBefore is not { EverMastered: true } &&
-             (topicStateBefore is { RemedialReturnToInterview: true } or { WeakReviewPending: true }));
+        StudyInterviewOutcome? outcome = null;
         var isSessionReview = activeTopic?.Id == topic.Id && Current?.Stage == StudyStage.Review;
-        var countAsOfficialReview = payload.CountAsOfficialReview && isSessionReview;
-        var isOfficialAttempt = payload.ScenarioIndex == 0 || isTestOutAttempt || countAsOfficialReview;
+        var input = new StudyInterviewInput(
+            payload.MainAnswer,
+            payload.FollowUpAnswers,
+            payload.Score,
+            payload.EvaluationMode,
+            payload.Summary,
+            payload.MetCriteria,
+            payload.MissedCriteria,
+            payload.DetectedRedFlags,
+            payload.NextHint,
+            payload.ScenarioIndex,
+            payload.ElapsedSeconds,
+            payload.CountAsOfficialReview,
+            activeIsTestOut,
+            isSessionReview);
 
-        if (!await Update((data, now) =>
-        {
-            record = Interviews.SubmitInterviewSimulation(
-                topic,
-                data,
-                today,
-                now,
-                payload.MainAnswer,
-                payload.FollowUpAnswers,
-                payload.Score,
-                payload.EvaluationMode,
-                payload.Summary,
-                payload.MetCriteria,
-                payload.MissedCriteria,
-                payload.DetectedRedFlags,
-                payload.NextHint,
-                payload.ScenarioIndex,
-                payload.ElapsedSeconds,
-                countAsOfficialReview,
-                isTestOutAttempt);
-            if (data.Topics.TryGetValue(topic.Id, out var topicStateAfterSubmit))
-            {
-                topicStateAfterSubmit.Draft = [];
-                topicStateAfterSubmit.DraftQuestionVersions = [];
-            }
-            if (isOfficialAttempt)
-            {
-                if (record.Passed && (wasCompletedBefore || wasRestDay))
-                    extraReward = StudyTracker.RecordOfficialExtra(data, Planner, today, now, topic, StudyStage.Assessment);
-                StudyTracker.SyncDayCompletion(data, Planner, today, today, now);
-            }
-        })) return;
+        if (!await Update((data, now) => outcome = Workflow.SubmitInterview(data, topic, today, now, input)))
+            return;
 
         pendingInterviewDraft = null;
-
-        if (record is null) return;
+        if (outcome is null) return;
 
         var topicState = Data.Topics.GetValueOrDefault(topic.Id);
-        var scoreText = PersianDates.ToPersianDigits(record.Score);
-        if (!isOfficialAttempt)
+        notice = StudyNoticeFormatter.FormatInterview(topic, topicState, outcome);
+
+        if (!outcome.IsOfficialAttempt)
+            return;
+
+        if (outcome.Record.Passed)
         {
-            notice = record.Passed
-                ? $"سناریوی تکمیلی مصاحبه با امتیاز {scoreText} از ۱۰۰ ثبت شد ✓"
-                : $"امتیاز سناریوی تکمیلی مصاحبه {scoreText} از ۱۰۰ شد؛ می‌توانی بدون تغییر وضعیت تسلط اصلی، دوباره تمرین کنی.";
-        }
-        else if (record.Passed)
-        {
-            var hasUnmetPrereqs = isTestOutAttempt && Interviews.UnmetPrerequisitesForTestOut(topic, Data).Count > 0;
-            interviewResultActive = hasUnmetPrereqs && activeTopic?.Id == topic.Id && view == "session";
+            interviewResultActive = outcome.HasUnmetPrerequisites && activeTopic?.Id == topic.Id && view == "session";
             activeIsTestOut = interviewResultActive;
             if (!activeIsTestOut) transientTestOutState = null;
-
-            notice = $"شبیه‌ساز مصاحبه با امتیاز {scoreText} از ۱۰۰ قبول شد ✓";
-            if (extraReward is { Recorded: true } reward)
-                notice += $" {reward.Message}";
-            else if (!wasCompletedBefore && StudyTracker.DayStatus(Data, Planner, today, today, DateTimeOffset.UtcNow).IsCompleted)
-                notice += " برنامهٔ امروزت تیک خورد ✓";
             if (Plan.FirstOrDefault() is { } nextStep && nextStep.Topic.Id != topic.Id)
                 continueTopic = nextStep.Topic;
         }
@@ -777,22 +445,13 @@ public partial class Study
         {
             interviewResultActive = false;
             activeIsTestOut = false;
-            notice = $"امتیاز شبیه‌ساز مصاحبه {scoreText} از ۱۰۰ شد. تمرین مقدمات را مرور کن و در همین روز دوباره پاسخ بده.";
             continueTopic = topic;
             activeTopic = null;
             await SetView("today");
         }
-        else if (topicState is { RemedialLessonResumeIndices.Count: > 0 } or { RemedialLabIds.Count: > 0 } && !topicState.WeakReviewPending)
-        {
-            interviewResultActive = activeTopic?.Id == topic.Id && view == "session";
-            notice = $"امتیاز {scoreText} از ۱۰۰ شد؛ سیستم فقط بخش‌ها و آزمایشگاه‌های مرتبط با معیارهای ردشده را برای مرور برایت انتخاب کرد.";
-        }
         else
         {
             interviewResultActive = activeTopic?.Id == topic.Id && view == "session";
-            notice = topicState?.ReviewOn is { } rev
-                ? $"امتیاز شبیه‌ساز مصاحبه {scoreText} از ۱۰۰ شد؛ مرور تقویتی این مبحث به‌صورت خودکار برای {StudyDates.DateLabel(rev)} روی تقویم زمان‌بندی شد."
-                : $"امتیاز شبیه‌ساز مصاحبه {scoreText} از ۱۰۰ شد و در کارنامه ثبت گردید.";
         }
     }
 
@@ -800,15 +459,8 @@ public partial class Study
     {
         if (Data is null || results.Count == 0) return;
         var scheduledWeakCount = 0;
-        if (!await Update((data, now) =>
-        {
-            scheduledWeakCount = Interviews.RecordMockInterviewBatch(data, today, results, now: now);
-        })) return;
-        var failedCount = results.Count(r => !r.Record.Passed);
-        notice = failedCount == 0
-            ? $"مصاحبهٔ آزمایشی کور ({PersianDates.ToPersianDigits(results.Count)} سناریو) با موفقیت کامل ثبت شد ✓"
-            : scheduledWeakCount > 0
-                ? $"کارنامهٔ مصاحبهٔ آزمایشی ثبت شد؛ {PersianDates.ToPersianDigits(scheduledWeakCount)} مبحث نیازمند تقویت برای مرور +۳ روزه در تقویم قرار گرفت."
-                : $"کارنامهٔ مصاحبهٔ آزمایشی ثبت شد؛ {PersianDates.ToPersianDigits(failedCount)} سناریو نیاز به مطالعه و تثبیت بیشتر دارد.";
+        if (!await Update((data, now) => scheduledWeakCount = Interviews.RecordMockInterviewBatch(data, today, results, now: now)))
+            return;
+        notice = StudyNoticeFormatter.FormatBlindMockResult(results.Count, results.Count(r => !r.Record.Passed), scheduledWeakCount);
     }
 }

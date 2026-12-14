@@ -72,9 +72,7 @@
 
             @if (!isReviewMode)
             {
-                <StudyLessonPart @key="(Lesson.Id, Position)" Lesson="Lesson" Position="Position"
-                                 HidePracticePanel="true"
-                                 Responses="State?.GuidedResponses" PlayerId="PlayerId" />
+                <StudyLessonPart @key="(Lesson.Id, Position)" Lesson="Lesson" Position="Position" />
 
                 var prevPos = Lesson.PreviousActiveSessionPosition(Position);
                 var nextPos = Lesson.NextActiveSessionPosition(Position);
@@ -103,75 +101,14 @@
 
             @if (Lesson.PracticalLabs.Length > 0 && Topic is not null)
             {
-                <section class="chapter-hub-panel" aria-label="آزمایشگاه‌های عملی PRIMM">
-                    <h4>آزمایشگاه‌های عملی (PRIMM · ShopCore)</h4>
-                    <ul class="study-list">
-                        @{
-                            var orderedLabs = Lesson.OrderedPracticalLabs();
-                        }
-                        @for (var li = 0; li < orderedLabs.Length; li++)
-                        {
-                            var lab = orderedLabs[li];
-                            var labNum = li + 1;
-                            var linkedLessonNum = Lesson.PrimaryLinkedLessonNumber(lab);
-                            var lp = Data?.LabProgress.GetValueOrDefault(lab.Id);
-                            var optional = Data is not null && ProgressMigrator.IsLabSuggestedOptional(Lesson, Data, lab.Id);
-                            var skippedLab = State?.SkippedLabIds.Contains(lab.Id) == true || lp?.Status == LabProgressStatus.Skipped;
-                            var doneLab = lp?.Status == LabProgressStatus.Completed;
-                            var previouslyCompletedLab = !doneLab && lp?.CompletedOnce == true;
-                            <li @key="lab.Id">
-                                <strong>
-                                    <span class="study-step-num">@PersianDates.ToPersianDigits(labNum)</span>
-                                    <bdi class="study-lesson-id">@lab.Id</bdi> · <LearningText Text="@lab.Title" Inline="true" RichMarkdown="true" />
-                                    @if (optional && !doneLab && !previouslyCompletedLab)
-                                    {
-                                        <span class="badge is-optional">آزمایشگاه پیشنهادی (اختیاری)</span>
-                                    }
-                                    else if (doneLab)
-                                    {
-                                        <span class="exercise-status-badge is-done">تکمیل‌شده ✓</span>
-                                    }
-                                    else if (previouslyCompletedLab)
-                                    {
-                                        <span class="exercise-status-badge">قبلاً تکمیل‌شده · نیازمند مرور</span>
-                                    }
-                                    else if (skippedLab)
-                                    {
-                                        <span class="exercise-kind-badge">Skip‌شده</span>
-                                    }
-                                    else if (lp?.Status == LabProgressStatus.InProgress)
-                                    {
-                                        <span class="exercise-kind-badge">در حال انجام (@PersianDates.ToPersianDigits(Math.Max(1, lp.RemainingEstimatedMinutes)) دقیقه باقیمانده)</span>
-                                    }
-                                </strong>
-                                <span class="muted">@(linkedLessonNum is { } ln ? $"پس از درس {PersianDates.ToPersianDigits(ln)} · " : "")@(lab.LabTier == LabTier.CrisisLab ? "CrisisLab" : "MicroLab") · تخمین @PersianDates.ToPersianDigits(lab.EstimatedMinutes) دقیقه · مسیر <code dir="ltr">@lab.IsolatedModulePath</code></span>
-                                @if (Data?.Settings is not null && OnStartLab.HasDelegate)
-                                {
-                                    var canRunLab = unlocked || State is { Mastered: true } or { EverMastered: true } || State?.RemedialLabIds.Contains(lab.Id) == true;
-                                    if (canRunLab)
-                                    {
-                                        <div class="toolbar">
-                                            <button type="button" class="@(!doneLab && !optional ? "primary" : null)" disabled="@Busy"
-                                                    @onclick="() => OnStartLab.InvokeAsync((Topic, lab.Id))">
-                                                @(doneLab ? "مرور دوبارهٔ آزمایش" : lp?.Status == LabProgressStatus.InProgress ? "ادامهٔ آزمایش" : "اجرای آزمایشگاه")
-                                            </button>
-                                            @if (!doneLab && !skippedLab && State is not { Mastered: true } and not { Skipped: true } && OnSkipLab.HasDelegate)
-                                            {
-                                                <button type="button" disabled="@Busy" @onclick="() => OnSkipLab.InvokeAsync((Topic, lab.Id))">
-                                                    رد کردن آزمایشگاه (Skip)
-                                                </button>
-                                            }
-                                        </div>
-                                    }
-                                    else
-                                    {
-                                        <p class="muted">برای اجرای رسمی این آزمایشگاه ابتدا پیش‌نیازهای فصل را کامل کن یا Test-Out بده.</p>
-                                    }
-                                }
-                            </li>
-                        }
-                    </ul>
-                </section>
+                <ChapterLabsPanel Lesson="Lesson"
+                                  Topic="Topic"
+                                  Data="Data"
+                                  State="State"
+                                  Unlocked="unlocked"
+                                  Busy="Busy"
+                                  OnStartLab="OnStartLab"
+                                  OnSkipLab="OnSkipLab" />
             }
 
             @if (canOpenInterview && jobReady?.Interview is { } simChallenge && Topic is not null)

@@ -1,5 +1,5 @@
 using System.Threading.RateLimiting;
-using ILearn.Infrastructure.Reviewing;
+using ILearn.Infrastructure.AiTutor;
 using Microsoft.Extensions.DependencyInjection;
 
 namespace ILearn.Configuration;

@@ -1,0 +1,57 @@
+@using ILearn.Features.Study.Session
+
+@if (Error is not null)
+{
+    <div class="feedback error" role="alert">
+        <p>@Error</p>
+        @if (BudgetBlockedStart is not null)
+        {
+            <div class="toolbar">
+                <button type="button" class="primary" disabled="@Busy" @onclick="OnRetryOutsideBudget">ادامه خارج از سقف بودجهٔ امروز</button>
+                <button type="button" disabled="@Busy" @onclick="OnOpenCalendar">تغییر زمان امروز</button>
+            </div>
+        }
+    </div>
+}
+@if (Notice is not null)
+{
+    <div class="feedback" role="status">
+        <p>@Notice</p>
+        @if (ContinueTopic is { } nextTopic && Data is not null && Planner.Unlocked(nextTopic, Data) &&
+             Planner.Next(nextTopic, Data, Today) is { } nextStep && CurrentView != "session" &&
+             (EffectiveView != "today" || (Plan.Count > 0
+                 ? Plan[0].Topic.Id != nextTopic.Id
+                 : Diagnosis?.NextTask?.Topic.Id != nextTopic.Id)))
+        {
+            var allowOutsidePaths = Data.Settings?.Paths.Contains(nextTopic.Path) != true;
+            var allowOutsideBudget = Plan.All(t => t.Topic.Id != nextTopic.Id);
+            <div class="toolbar">
+                <button type="button" class="primary" disabled="@Busy"
+                        @onclick="() => OnContinueTopic.InvokeAsync((nextTopic, allowOutsideBudget, allowOutsidePaths))">
+                    ادامهٔ فوری: @StageLabel(nextStep.Stage, nextTopic)@(nextStep.Stage == StudyStage.Lesson ? $" (بخش {PersianDates.ToPersianDigits(nextTopic.Source.ActiveSessionNumber(nextStep.LessonPosition))} از {PersianDates.ToPersianDigits(nextTopic.Source.ActiveSessionCount())})" : "")
+                </button>
+                <a class="button-link" href="@Chapter(nextTopic.Id)">مرکز فصل</a>
+            </div>
+        }
+    </div>
+}
+<StudyReviewPanel Review="Review" />
+
+@code {
+    [Parameter] public string? Error { get; set; }
+    [Parameter] public string? Notice { get; set; }
+    [Parameter] public bool Busy { get; set; }
+    [Parameter] public StudyProgress? Data { get; set; }
+    [Parameter] [EditorRequired] public StudyPlanner Planner { get; set; } = null!;
+    [Parameter] public DateOnly Today { get; set; }
+    [Parameter] public string EffectiveView { get; set; } = "";
+    [Parameter] public string CurrentView { get; set; } = "";
+    [Parameter] public IReadOnlyList<StudyTask> Plan { get; set; } = [];
+    [Parameter] public StudyDayDiagnosis? Diagnosis { get; set; }
+    [Parameter] public (StudyTopic Topic, StudyStartOptions Options)? BudgetBlockedStart { get; set; }
+    [Parameter] public StudyTopic? ContinueTopic { get; set; }
+    [Parameter] public (StudyAttempt Attempt, StudyQuestion[] Questions)? Review { get; set; }
+    [Parameter] public EventCallback OnRetryOutsideBudget { get; set; }
+    [Parameter] public EventCallback OnOpenCalendar { get; set; }
+    [Parameter] public EventCallback<(StudyTopic Topic, bool AllowOutsideBudget, bool AllowOutsideActivePaths)> OnContinueTopic { get; set; }
+}

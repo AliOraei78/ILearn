@@ -26,7 +26,7 @@
         @if (!Policy.FixedOpenRouter)
         {
             <div class="ai-provider-grid" role="group" aria-label="انتخاب سرویس‌دهندهٔ هوش مصنوعی">
-                @foreach (var item in Providers)
+                @foreach (var item in AiSettingsHelpers.Providers)
                 {
                     <button type="button"
                             class="ai-provider-btn"
@@ -154,7 +154,7 @@
                 <div class="ai-field">
                     <span class="ai-field-label" id="ai-reasoning-label">سطح تحلیل مدل (Reasoning)</span>
                     <div class="ai-reasoning-group" role="group" aria-labelledby="ai-reasoning-label">
-                        @foreach (var option in ReasoningOptions)
+                        @foreach (var option in AiSettingsHelpers.ReasoningOptions)
                         {
                             <button type="button"
                                     class="ai-reasoning-btn"
@@ -192,21 +192,6 @@
 </section>
 
 @code {
-    static readonly (AiProviderKind Kind, string Title, string Subtitle)[] Providers =
-    [
-        (AiProviderKind.OpenRouter, "OpenRouter (پیش‌فرض)", "مدل فعلی و کلید پیش‌فرض"),
-        (AiProviderKind.CustomOpenAi, "API سازگار با OpenAI", "Endpoint، مدل و کلید دلخواه"),
-        (AiProviderKind.Ollama, "Ollama (مدل محلی)", "مدل‌های سیستم با Reasoning")
-    ];
-
-    static readonly (AiReasoningLevel Level, string Title)[] ReasoningOptions =
-    [
-        (AiReasoningLevel.Off, "خاموش"),
-        (AiReasoningLevel.Low, "کم"),
-        (AiReasoningLevel.Medium, "متوسط"),
-        (AiReasoningLevel.High, "زیاد")
-    ];
-
     AiProviderKind provider = AiProviderKind.OpenRouter;
     AiReasoningLevel reasoning = AiReasoningLevel.Off;
     string endpoint = AiDefaults.OpenRouterEndpoint;
@@ -219,34 +204,10 @@
     string[] ollamaModels = [];
 
     bool ShowManualOllamaInput => manualOllamaModel || ollamaModels.Length == 0;
-
-    string EndpointPlaceholder => provider switch
-    {
-        AiProviderKind.Ollama => AiDefaults.OllamaEndpoint,
-        AiProviderKind.CustomOpenAi => "https://api.openai.com/v1/chat/completions",
-        _ => defaultOpenRouterEndpoint
-    };
-
-    string ModelPlaceholder => provider switch
-    {
-        AiProviderKind.OpenRouter => defaultOpenRouterModel,
-        AiProviderKind.CustomOpenAi => "gpt-4o-mini",
-        _ => "qwen2.5-coder:7b"
-    };
-
-    string ApiKeyPlaceholder => hasCustomKey
-        ? "برای جایگزینی کلید ذخیره شده، کلید جدید وارد کن"
-        : provider == AiProviderKind.OpenRouter && hasServerDefaultKey
-            ? "کلید پیش‌فرض سرور فعال است (اختیاری)"
-            : "کلید API را وارد کن";
-
-    string ApiKeyHelpText => hasCustomKey
-        ? "کلید اختصاصی ذخیره شده است؛ در هر تغییر، بدون وارد کردن دوباره هم حفظ می‌شود."
-        : provider == AiProviderKind.OpenRouter && hasServerDefaultKey
-            ? "در حال حاضر کلید پیش‌فرض سرور برای OpenRouter فعال است."
-            : provider == AiProviderKind.OpenRouter
-                ? "کلید OpenRouter روی همین دستگاه ذخیره می‌شود و وارد فایل پشتیبان نمی‌شود."
-                : "در صورت نیاز سرویس‌دهنده به توکن احراز هویت، کلید API را وارد کن.";
+    string EndpointPlaceholder => AiSettingsHelpers.EndpointPlaceholder(provider, defaultOpenRouterEndpoint);
+    string ModelPlaceholder => AiSettingsHelpers.ModelPlaceholder(provider, defaultOpenRouterModel);
+    string ApiKeyPlaceholder => AiSettingsHelpers.ApiKeyPlaceholder(provider, hasCustomKey, hasServerDefaultKey);
+    string ApiKeyHelpText => AiSettingsHelpers.ApiKeyHelpText(provider, hasCustomKey, hasServerDefaultKey);
 
     protected override async Task OnInitializedAsync()
     {
@@ -276,28 +237,12 @@
         manualOllamaModel = false;
         provider = target;
 
-        if (target == AiProviderKind.OpenRouter)
-        {
-            if (string.IsNullOrWhiteSpace(endpoint) || IsOllamaUrl(endpoint))
-                endpoint = defaultOpenRouterEndpoint;
-            if (string.IsNullOrWhiteSpace(model) || ollamaModels.Contains(model, StringComparer.OrdinalIgnoreCase))
-                model = defaultOpenRouterModel;
-        }
-        else if (target == AiProviderKind.CustomOpenAi)
-        {
-            if (string.Equals(endpoint, defaultOpenRouterEndpoint, StringComparison.OrdinalIgnoreCase) || IsOllamaUrl(endpoint))
-                endpoint = "";
-            if (string.Equals(model, defaultOpenRouterModel, StringComparison.OrdinalIgnoreCase))
-                model = "";
-        }
-        else if (target == AiProviderKind.Ollama)
-        {
-            if (string.IsNullOrWhiteSpace(endpoint) || !IsOllamaUrl(endpoint))
-                endpoint = AiDefaults.OllamaEndpoint;
-            if (string.Equals(model, defaultOpenRouterModel, StringComparison.OrdinalIgnoreCase))
-                model = "";
+        var (nextEndpoint, nextModel, shouldFetch) = AiSettingsHelpers.SwitchProviderDefaults(
+            target, endpoint, model, defaultOpenRouterEndpoint, defaultOpenRouterModel, ollamaModels);
+        endpoint = nextEndpoint;
+        model = nextModel;
+        if (shouldFetch)
             await RefreshOllamaModels(announce: false);
-        }
     }
 
     void OnOllamaModelSelected(ChangeEventArgs e) =>
@@ -464,11 +409,4 @@
             if (!string.IsNullOrWhiteSpace(view.DefaultModel)) defaultOpenRouterModel = view.DefaultModel;
         }
     }
-
-    static bool IsOllamaUrl(string? value) =>
-        !string.IsNullOrWhiteSpace(value) &&
-        (value.Contains("11434", StringComparison.Ordinal) ||
-         value.Contains("ollama", StringComparison.OrdinalIgnoreCase) ||
-         value.Contains("localhost", StringComparison.OrdinalIgnoreCase) ||
-         value.Contains("127.0.0.1", StringComparison.OrdinalIgnoreCase));
 }

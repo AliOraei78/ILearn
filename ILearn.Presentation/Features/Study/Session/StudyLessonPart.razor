@@ -12,12 +12,6 @@
 @code {
     [Parameter, EditorRequired] public Lesson Lesson { get; set; } = null!;
     [Parameter] public int Position { get; set; }
-    [Parameter] public Guid PlayerId { get; set; }
-    [Parameter] public bool Busy { get; set; }
-    [Parameter] public bool HidePracticePanel { get; set; }
-    [Parameter] public IReadOnlyDictionary<string, StudyGuidedResponse>? Responses { get; set; }
-    [Parameter] public Func<string, StudyGuidedResponse, Task<bool>>? Save { get; set; }
-    [Parameter] public Action<string, StudyGuidedResponse>? Changed { get; set; }
 
     LessonSession Part => Lesson.Sessions[Position];
 }

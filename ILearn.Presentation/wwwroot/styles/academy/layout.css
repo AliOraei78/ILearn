@@ -1,0 +1,107 @@
+.game-content > .study-main { display: grid; gap: 14px; min-width: 0; padding-block-start: 0; }
+.study-main > header { width: 100%; padding-inline: 0; }
+.study-main:has(> .study-today) > header { padding-block-end: 0; border-block-end: 0; }
+.study-main:has(> .study-today) > header h1 { margin-block-end: 0; color: var(--muted); font-size: .88rem; }
+.study-main > .feedback, .study-main > .work { margin-block: 0; }
+.study-main :is(h2, h3) { margin-block: 0 10px; }
+.study-main [aria-pressed=true] { border-color: var(--accent); background: var(--selected); }
+.study-nav { gap: 4px 10px; margin-block: 8px 0; }
+.study-nav > :is(.button-link, button) {
+    border-color: transparent;
+    background: transparent;
+    color: var(--muted);
+    text-align: center;
+}
+.study-nav > [aria-current=page] {
+    background: var(--selected);
+    color: var(--ink);
+    box-shadow: inset 0 -2px 0 var(--accent);
+    font-weight: 700;
+}
+.study-path-filters {
+    display: grid;
+    gap: 12px;
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 11rem), 1fr));
+}
+.study-path-filters > label { display: grid; align-content: start; gap: 4px; }
+.study-main :is(fieldset, details, .study-attempt) { min-width: 0; margin-block: 12px; }
+.study-main fieldset { border: 1px solid var(--line); border-radius: var(--radius); padding: 12px; }
+.study-main :is(label, li, dd, dt) { overflow-wrap: anywhere; }
+
+.study-fields, .study-answer { display: grid; gap: 8px; }
+.study-fields > label { display: grid; gap: 4px; }
+.study-main :is(input:not([type=checkbox], [type=radio]), select, textarea) { width: 100%; min-width: 0; }
+.study-main .study-option, .study-choice {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    min-height: 44px;
+}
+.study-choices { display: grid; gap: 8px; }
+.study-choice { padding: 8px; border: 1px solid var(--control-line); border-radius: var(--radius); }
+.study-choice:has(input:checked) { border-color: var(--accent); background: var(--selected); }
+.study-choice:focus-within { outline: 2px solid var(--focus); outline-offset: 2px; }
+.study-choice .learning-text { white-space: pre-wrap; }
+
+.study-question-head { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-block-end: 6px; }
+.exercise-kind-badge {
+    display: inline-block;
+    padding: 2px 8px;
+    border-radius: var(--radius);
+    background: var(--selected);
+    border: 1px solid var(--control-line);
+    color: var(--muted);
+    font-size: .78rem;
+    font-weight: 600;
+}
+.exercise-status-badge {
+    display: inline-block;
+    padding: 2px 8px;
+    border-radius: var(--radius);
+    background: var(--control);
+    border: 1px solid var(--line);
+    color: var(--muted);
+    font-size: .76rem;
+    font-weight: 600;
+    margin-inline-start: 6px;
+}
+.exercise-status-badge.is-done {
+    border-color: var(--accent);
+    background: var(--selected);
+    color: var(--accent);
+}
+.study-prereq-warning p,
+.study-empty-diagnosis p { margin-block: 0 10px; }
+.study-part-check { color: var(--accent); font-weight: 700; }
+
+.study-stats {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(min(9rem, 100%), 1fr));
+    gap: 10px;
+}
+.study-today .study-stats { grid-template-columns: repeat(auto-fit, minmax(min(5.7rem, 100%), 1fr)); }
+.study-stats > div { min-width: 0; padding-block: 6px; border-block-end: 1px solid var(--line); }
+.study-stats dt { color: var(--muted); font-size: .83rem; }
+.study-stats dd { margin-inline: 0; margin-block-start: 4px; font-weight: 700; }
+
+.game-body:has(.game-sidebar) .study-main > header:has(.study-nav):not(:has(.study-nav button)) .study-nav { display: none; }
+
+.workspace-nav-action {
+    width: 100%;
+    text-align: start;
+    padding: 8px 12px;
+    border-radius: var(--radius);
+    border: 1px dashed var(--accent);
+    background: var(--inset);
+    color: var(--accent);
+    font-weight: 600;
+    cursor: pointer;
+}
+
+button.btn-subtle {
+    opacity: 0.78;
+    border-style: dashed;
+}
+button.btn-subtle:hover, button.btn-subtle:focus-visible {
+    opacity: 1;
+}

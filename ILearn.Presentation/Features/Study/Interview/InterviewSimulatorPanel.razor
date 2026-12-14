@@ -122,103 +122,17 @@
                            GetScoreStatusText="SimulatorStatusText"
                            OnSubmitOffline="SubmitOfflineEvaluation" />
 
-    @if (aiResult is { } aiEval)
-    {
-        <div class="interview-eval-card @(aiEval.Passed ? "is-pass" : "is-fail")" role="status">
-            <div class="study-day-heading">
-                <h4>نتیجهٔ ارزیابی هوش مصنوعی: @aiEval.Verdict · @PersianDates.ToPersianDigits(aiEval.Score) از ۱۰۰</h4>
-                <span class="exercise-status-badge @(aiEval.Passed ? "is-done" : "is-weak")">@(aiEval.Passed ? "قبول ✓" : "مرور زمان‌بندی‌شده")</span>
-            </div>
-            <p><LearningText Text="@aiEval.Summary" Inline="true" RichMarkdown="true" /></p>
-            <ul class="interview-criterion-breakdown">
-                @foreach (var c in aiEval.CriterionScores)
-                {
-                    <li>
-                        <strong><LearningText Text="@c.Criterion" Inline="true" RichMarkdown="true" /></strong> (@PersianDates.ToPersianDigits(c.EarnedPoints) از @PersianDates.ToPersianDigits(c.MaxPoints))
-                        — <span class="muted"><LearningText Text="@c.Note" Inline="true" RichMarkdown="true" /></span>
-                    </li>
-                }
-            </ul>
-            @if (aiEval.DetectedRedFlags.Length > 0)
-            {
-                <div class="feedback error">
-                    <strong>دام‌های مصاحبه (Red Flags) مشاهده‌شده:</strong>
-                    <ul>
-                        @foreach (var flag in aiEval.DetectedRedFlags)
-                        {
-                            <li><LearningText Text="@flag" Inline="true" RichMarkdown="true" /></li>
-                        }
-                    </ul>
-                </div>
-            }
-            <p><strong>بازخورد پیگیری:</strong> <LearningText Text="@aiEval.FollowUpFeedback" Inline="true" RichMarkdown="true" /></p>
-            <p class="muted"><strong>قدم بعدی:</strong> <LearningText Text="@aiEval.NextHint" Inline="true" RichMarkdown="true" /></p>
-        </div>
-    }
-
-    @if (State?.InterviewAttempts.LastOrDefault(a => a.ScenarioIndex == activeScenarioIndex) is { } lastAttempt)
-    {
-        <div class="interview-last-record" role="status">
-            <p>
-                <strong>@(activeScenarioIndex == 0 ? "آخرین ثبت سناریوی اصلی:" : $"آخرین ثبت سناریوی {PersianDates.ToPersianDigits(activeScenarioIndex + 1)}:")</strong>
-                <bdi>@DateLabel(lastAttempt.Date)</bdi> ·
-                @PersianDates.ToPersianDigits(lastAttempt.Score) از ۱۰۰ ·
-                @(lastAttempt.EvaluationMode == "ai" ? "ارزیابی AI" : "خودارزیابی آفلاین Rubric") ·
-                @(lastAttempt.Passed ? "قبول ✓" : "نیازمند مرور تقویتی")
-            </p>
-            <p class="muted"><LearningText Text="@lastAttempt.Summary" Inline="true" RichMarkdown="true" /></p>
-            @if ((activeScenarioIndex == 0 || OfficialReviewMode) && State.WeakReviewPending && State.ReviewOn is { } nextReview)
-            {
-                <p class="feedback error">
-                    مرور تقویتی این مبحث به‌صورت خودکار برای تاریخ <bdi>@DateLabel(nextReview)</bdi> روی تقویم شمسی ثبت شد (گام @PersianDates.ToPersianDigits(State.WeakReviewStep) از ۳).
-                </p>
-            }
-        </div>
-    }
-
-    @if (IsTestOut && State?.Mastered == true && UnmetPrerequisites.Count > 0 && OnSkipUnmetPrerequisites.HasDelegate)
-    {
-        <div class="interview-eval-card is-pass" role="status">
-            <p><strong>تسلط در Test-Out ثبت شد ✓</strong></p>
-            <p>این فصل @PersianDates.ToPersianDigits(UnmetPrerequisites.Count) پیش‌نیاز پاس‌نشده دارد؛ می‌توانی با یک کلیک آن‌ها را Skip کنی تا فصل‌های بعدی هم بلافاصله باز شوند:</p>
-            <div class="toolbar">
-                <button type="button" class="primary" disabled="@Busy" @onclick="OnSkipUnmetPrerequisites">
-                    Skip کردن خودکار پیش‌نیازهای بازنشده
-                </button>
-            </div>
-        </div>
-    }
-
-    @if (State is { Mastered: false } && (State.RemedialLessonResumeIndices.Count > 0 || State.RemedialLabIds.Count > 0))
-    {
-        <section class="interview-eval-card is-fail" aria-label="مسیر هدفمند رفع ضعف">
-            <h4>فقط بخش‌های نیازمند تقویت (Remedial Routing)</h4>
-            <p class="muted">نیازی به خواندن کل فصل نیست؛ فقط روی درس‌ها و آزمایشگاه‌های مرتبط با معیارهای ردشده تمرکز کن:</p>
-            <div class="toolbar">
-                @foreach (var resumeIdx in State.RemedialLessonResumeIndices.OrderBy(x => x))
-                {
-                    var lessonPos = Lesson.GetSessionPosition(resumeIdx);
-                    var lessonTitle = Lesson.Sessions.ElementAtOrDefault(lessonPos)?.Title ?? $"درس {PersianDates.ToPersianDigits(resumeIdx)}";
-                    @if (OnJumpToLesson.HasDelegate)
-                    {
-                        <button type="button" disabled="@Busy" @onclick="() => OnJumpToLesson.InvokeAsync(lessonPos)">
-                            درس: <LearningText Text="@lessonTitle" Inline="true" RichMarkdown="true" />
-                        </button>
-                    }
-                }
-                @foreach (var labId in State.RemedialLabIds)
-                {
-                    var labTitle = Lesson.FindLab(labId)?.Title ?? labId;
-                    @if (OnJumpToLab.HasDelegate)
-                    {
-                        <button type="button" class="primary" disabled="@Busy" @onclick="() => OnJumpToLab.InvokeAsync(labId)">
-                            آزمایش: <LearningText Text="@labTitle" Inline="true" RichMarkdown="true" />
-                        </button>
-                    }
-                }
-            </div>
-        </section>
-    }
+    <InterviewEvalResultCard Lesson="Lesson"
+                             State="State"
+                             AiResult="aiResult"
+                             ActiveScenarioIndex="@activeScenarioIndex"
+                             OfficialReviewMode="@OfficialReviewMode"
+                             IsTestOut="@IsTestOut"
+                             Busy="@Busy"
+                             UnmetPrerequisites="UnmetPrerequisites"
+                             OnSkipUnmetPrerequisites="OnSkipUnmetPrerequisites"
+                             OnJumpToLesson="OnJumpToLesson"
+                             OnJumpToLab="OnJumpToLab" />
 
     <AssessmentAttemptHistory Attempts="AttemptHistory" />
 </section>

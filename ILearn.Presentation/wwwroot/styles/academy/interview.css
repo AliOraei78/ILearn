@@ -1,0 +1,126 @@
+.interview-simulator {
+    display: grid;
+    gap: 14px;
+    margin-block: 16px;
+    padding: var(--panel-space);
+    border: 1px solid var(--accent);
+    border-radius: var(--radius);
+    background: var(--inset);
+    min-width: 0;
+}
+.interview-scenario-box { display: grid; gap: 8px; padding: var(--panel-space); border-radius: var(--radius); }
+.interview-answer-fields, .interview-followup-field { display: grid; gap: 8px; min-width: 0; }
+.interview-offline-rubric {
+    display: grid;
+    gap: 10px;
+    padding: var(--panel-space);
+    border: 1px solid var(--line);
+    border-radius: var(--radius);
+    background: var(--surface);
+}
+.interview-model-body { margin-block-start: 10px; }
+.rubric-list { display: grid; gap: 8px; }
+div.rubric-list { padding-inline-start: 0; }
+.rubric-row {
+    display: grid;
+    gap: 6px;
+    padding: 10px;
+    border: 1px solid var(--control-line);
+    border-radius: var(--radius);
+    background: var(--inset);
+}
+.rubric-row.is-met { border-color: var(--accent); background: var(--selected); }
+.rubric-redflag-check { font-size: .88rem; color: var(--error-ink); }
+.rubric-score-bar {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    padding: 10px 12px;
+    border: 1px solid var(--control-line);
+    border-radius: var(--radius);
+    background: var(--control);
+}
+.interview-eval-card, .interview-last-record {
+    display: grid;
+    gap: 8px;
+    padding: var(--panel-space);
+    border: 1px solid var(--control-line);
+    border-radius: var(--radius);
+    background: var(--surface);
+}
+.interview-eval-card.is-pass { border-color: var(--accent); }
+.interview-eval-card.is-fail { border-color: var(--error-ink); }
+.interview-criterion-breakdown { margin: 0; padding-inline-start: 1.25rem; display: grid; gap: 6px; }
+.exercise-status-badge.is-weak,
+.calendar-review-dot.is-weak {
+    border-color: var(--error-ink);
+    color: var(--error-ink);
+    background: var(--inset);
+    font-weight: 700;
+}
+.chapter-simulator-details { margin-block-start: 14px; }
+.interview-scenario-tabs { display: flex; flex-wrap: wrap; gap: 8px; }
+.interview-scenario-tab { min-height: 44px; min-width: 44px; white-space: normal; text-align: start; }
+.interview-scenario-tab.is-active {
+    border-color: var(--accent);
+    background: var(--selected);
+    color: var(--accent);
+    font-weight: 700;
+}
+.interview-scenario-role { margin: 0; font-size: .92rem; }
+.interview-structure-guide {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+    padding: 8px 12px;
+    border-radius: var(--radius);
+    background: var(--inset);
+    border: 1px dashed var(--line);
+    font-size: .88rem;
+}
+.mock-interview { display: grid; gap: 12px; }
+.mock-timer-badge {
+    display: inline-flex;
+    align-items: center;
+    padding: 4px 12px;
+    border-radius: var(--radius);
+    border: 1px solid var(--accent);
+    background: var(--selected);
+    color: var(--accent);
+    font-weight: 700;
+    font-variant-numeric: tabular-nums;
+}
+.mock-timer-badge.is-expired {
+    border-color: var(--error-ink);
+    color: var(--error-ink);
+    background: var(--inset);
+}
+.mock-score-grid {
+    display: grid;
+    gap: 10px;
+    list-style: none;
+    margin: 0;
+    padding: 0;
+}
+.mock-card {
+    display: grid;
+    gap: 8px;
+    padding: 12px;
+    border: 1px solid var(--line);
+    border-radius: var(--panel-radius);
+    background: var(--inset);
+}
+.free-recall-box {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    padding: 10px 12px;
+    border: 1px solid var(--accent);
+    border-radius: var(--radius);
+    background: var(--selected);
+    color: var(--ink);
+}

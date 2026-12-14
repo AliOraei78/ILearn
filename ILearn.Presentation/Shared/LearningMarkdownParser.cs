@@ -1,0 +1,287 @@
+using System.Text.RegularExpressions;
+using Microsoft.AspNetCore.Components;
+
+namespace ILearn.Shared;
+
+public enum MarkdownBlockKind { Heading, UnorderedList, OrderedList, Blockquote, Paragraph }
+
+public sealed record MarkdownBlock(MarkdownBlockKind Kind, int Level, List<string> Lines);
+
+/// <summary>Parses code blocks, pipe tables, markdown prose blocks, and mixed RTL/LTR Bidi spans.</summary>
+public static class LearningMarkdownParser
+{
+    public static readonly Regex Blocks = new(
+        @"```(?<language>[^\r\n]*)\r?\n(?<code>[\s\S]*?)```|^\|[^\r\n]+\|\r?\n\|[ \t]*(?:-{3,}[ \t]*\|[ \t]*)+\r?\n(?:\|[^\r\n]+\|(?:\r?\n|$))+",
+        RegexOptions.Compiled | RegexOptions.Multiline);
+
+    static readonly Regex HeadingLine = new(@"^(?<hashes>#{1,4})[ \t]+(?<text>.+?)[ \t]*#*$", RegexOptions.Compiled);
+    static readonly Regex UnorderedItemLine = new(@"^[-*•][ \t]+(?<text>.+)$", RegexOptions.Compiled);
+    static readonly Regex OrderedItemLine = new(@"^\d+[.)][ \t]+(?<text>.+)$", RegexOptions.Compiled);
+    static readonly Regex BlockquoteLine = new(@"^>[ \t]?(?<text>.*)$", RegexOptions.Compiled);
+
+    public static readonly Regex RichInlineRegex = new(
+        @"(?<code>`[^`\r\n]+`)|(?<bold>\*\*(?=\S)(?:[^*\r\n]|\*(?!\*))+?(?<=\S)\*\*)|(?<italic>(?<![A-Za-z0-9_*])\*(?=\S)[^*\r\n]+?(?<=\S)\*(?![A-Za-z0-9_*]))",
+        RegexOptions.Compiled);
+
+    const string Word = "[A-Za-z0-9_]+";
+    const string StringLiteral = @"(?:(?:\$@|@\$|@)""(?:[^""\r\n]|"""")*""|\$?""(?:[^""\\\r\n]|\\[^\r\n])*"")";
+    const string CharacterLiteral = @"'(?:[^'\\\r\n]|\\.)+'";
+    const string Escape = @"\\(?:u[0-9a-fA-F]{4}|U[0-9a-fA-F]{8}|x[0-9a-fA-F]{1,4}|[pP]\{[A-Za-z0-9_]+\}|[0-9A-Za-z\\'""?])";
+    const string Parenthesized = $@"\((?:{StringLiteral}|{CharacterLiteral}|[^()'""\r\n\u0600-\u06ff]|\([^()\r\n\u0600-\u06ff]*\))*\)";
+    const string Bracketed = @"\[[^\]\r\n\u0600-\u06ff]*\]";
+    // Match the outer closing bracket only after any nested type arguments close.
+    const string TypeArguments = @"<(?:[A-Za-z0-9_.,?()\[\] \t]|(?<typeDepth><)|(?<-typeDepth>>))*(?(typeDepth)(?!))>";
+    const string CompoundOperator = @"(?:\?\?=?|&&|\|\||->>?|\#>>?|@>|<@|@@|::|<>|<<=?|>>=?|[<>!+*/%&|^=-]=|=>)";
+    const string Operand = $@"(?:(?:\+\+|--|[-+.!~#])?{Word}|{StringLiteral}|{CharacterLiteral}|{Bracketed}|{Parenthesized}(?:{Word}|{Parenthesized})?)";
+    const string PathSegment = @"(?:[A-Za-z0-9._~%\-]|\{[A-Za-z0-9_.:*?=\-]+\})+";
+    const string Route = $@"(?:\.{{1,2}})?/{PathSegment}(?:/{PathSegment})*/?(?:\?[A-Za-z0-9._~%=&+\-]+)?(?<!\.)";
+    const string WindowsPath = @"(?<![A-Za-z0-9_])(?:[A-Za-z]:\\+|\\\\[A-Za-z0-9._$-]+\\+)[A-Za-z0-9._$-]*(?:\\+[A-Za-z0-9._$-]+)*\\?";
+    const string HttpMethod = @"(?:GET|HEAD|POST|PUT|PATCH|DELETE|OPTIONS)";
+    const string Timestamp = @"[0-9]{4}-[0-9]{2}-[0-9]{2}[T ][0-9]{2}:[0-9]{2}(?::[0-9]{2}(?:\.[0-9]+)?)?(?:Z|[+-][0-9]{2}(?::?[0-9]{2})?)?";
+
+    static readonly Regex Latin = new($@"
+        `[^`\r\n]+` | [0-9۰-۹]+٪ |
+        https?://[A-Za-z0-9._:%/?#=&+~-]+[A-Za-z0-9_/%#] | (?<![A-Za-z0-9_])(?:{HttpMethod}[ \t]+)?{Route} | {Timestamp} | {WindowsPath} |
+        {Operand}(?:
+            \+\+ | -- | (?:[.#-]|\?\.|\\+){Word} | [ \t]*{Parenthesized}
+            | {TypeArguments} | {Bracketed} | [ \t]*\{{[^\r\n\u0600-\u06ff]*?\}}
+            | [ \t]*(?:{CompoundOperator}|[<>+*/%&|^=?:-])[ \t]*{Operand}
+            | [,;][ \t]*{Operand} | [+/#?!;] | [ \t]+(?!https?://|{HttpMethod}[ \t]+/){Word}
+        )* | {Escape} | \+\+ | -- | \?: | // | /\* | \*/ | {CompoundOperator}",
+        RegexOptions.Compiled | RegexOptions.IgnorePatternWhitespace);
+
+    static readonly Regex InlineBacktick = new(@"`([^`\r\n]+)`", RegexOptions.Compiled);
+
+    public static List<MarkdownBlock> ParseMarkdownBlocks(string text)
+    {
+        var blocks = new List<MarkdownBlock>();
+        var rawLines = text.Replace("\r\n", "\n", StringComparison.Ordinal).Split('\n');
+        var i = 0;
+        while (i < rawLines.Length)
+        {
+            var trimmed = rawLines[i].Trim();
+            if (trimmed.Length == 0)
+            {
+                i++;
+                continue;
+            }
+
+            if (HeadingLine.Match(trimmed) is { Success: true } headingMatch)
+            {
+                blocks.Add(new(MarkdownBlockKind.Heading, headingMatch.Groups["hashes"].Value.Length, [headingMatch.Groups["text"].Value]));
+                i++;
+                continue;
+            }
+
+            if (UnorderedItemLine.IsMatch(trimmed))
+            {
+                var items = CollectMatchingLines(rawLines, ref i, UnorderedItemLine);
+                blocks.Add(new(MarkdownBlockKind.UnorderedList, 0, items));
+                continue;
+            }
+
+            if (OrderedItemLine.IsMatch(trimmed))
+            {
+                var items = CollectMatchingLines(rawLines, ref i, OrderedItemLine);
+                blocks.Add(new(MarkdownBlockKind.OrderedList, 0, items));
+                continue;
+            }
+
+            if (BlockquoteLine.IsMatch(trimmed))
+            {
+                var lines = CollectMatchingLines(rawLines, ref i, BlockquoteLine);
+                blocks.Add(new(MarkdownBlockKind.Blockquote, 0, lines));
+                continue;
+            }
+
+            var paragraph = new List<string>();
+            while (i < rawLines.Length)
+            {
+                var line = rawLines[i].Trim();
+                if (line.Length == 0 ||
+                    HeadingLine.IsMatch(line) ||
+                    UnorderedItemLine.IsMatch(line) ||
+                    OrderedItemLine.IsMatch(line) ||
+                    BlockquoteLine.IsMatch(line))
+                    break;
+                paragraph.Add(rawLines[i].TrimEnd());
+                i++;
+            }
+            if (paragraph.Count > 0)
+                blocks.Add(new(MarkdownBlockKind.Paragraph, 0, paragraph));
+        }
+        return blocks;
+    }
+
+    public static string FirstCodeExcerpt(string text)
+    {
+        var first = Blocks.Matches(text).Cast<Match>()
+            .FirstOrDefault(match => match.Groups["code"].Success && match.Groups["language"].Value.Trim() != "output");
+        if (first is null) return "";
+        var lines = first.Groups["code"].Value.TrimEnd().Split('\n');
+        var excerpt = string.Join('\n', lines.Take(3).Select(line => line.TrimEnd('\r')));
+        return lines.Length > 3 ? excerpt + "\n…" : excerpt;
+    }
+
+    public static string? CodeLabel(string language)
+    {
+        if (language.StartsWith("csharp-error ", StringComparison.Ordinal))
+            return "خطای کامپایل " + language["csharp-error ".Length..];
+        return language.ToLowerInvariant() switch
+        {
+            "csharp" or "cs" or "c#" or "cs-snippet" or "file-csharp" => "C#",
+            "output" => "خروجی",
+            "shell" or "bash" or "sh" or "zsh" => "ترمینال",
+            "powershell" or "ps1" => "PowerShell",
+            "xml" or "xaml" => "XML",
+            "json" => "JSON",
+            "sql" or "pgsql" or "tsql" => "SQL",
+            "http" => "HTTP",
+            "ini" => "INI",
+            "js" or "javascript" => "JavaScript",
+            "ts" or "typescript" => "TypeScript",
+            "html" => "HTML",
+            "css" => "CSS",
+            "yaml" or "yml" => "YAML",
+            "dockerfile" or "docker" => "Dockerfile",
+            "python" or "py" => "Python",
+            "diff" => "Diff",
+            "text" or "plaintext" => "متن",
+            _ => null
+        };
+    }
+
+    public static string Direction(string value) =>
+        value.Any(c => c is >= '\u0600' and <= '\u06ff') ? "rtl" : "ltr";
+
+    // Native select options cannot contain <bdi>.
+    public static string Isolate(string value) =>
+        Latin.Replace(value, match => "\u2066" + FragmentText(match) + "\u2069");
+
+    public static MatchCollection MatchBidiSegments(string value) => Latin.Matches(value);
+
+    public static string FragmentText(Match match)
+    {
+        var text = InlineBacktick.Replace(match.Value, "$1");
+        return text.EndsWith('٪')
+            ? string.Concat(text.Select(c => c is >= '0' and <= '9' ? (char)('۰' + c - '0') : c))
+            : text;
+    }
+
+    public static RenderFragment RenderProse(string text) => builder =>
+    {
+        foreach (var block in ParseMarkdownBlocks(text))
+        {
+            switch (block.Kind)
+            {
+                case MarkdownBlockKind.Heading:
+                    builder.OpenElement(10, "p");
+                    builder.AddAttribute(11, "class", $"md-heading md-h{block.Level}");
+                    builder.AddContent(12, RenderRichInline(block.Lines[0]));
+                    builder.CloseElement();
+                    break;
+                case MarkdownBlockKind.UnorderedList:
+                    RenderList(builder, "ul", block.Lines);
+                    break;
+                case MarkdownBlockKind.OrderedList:
+                    RenderList(builder, "ol", block.Lines);
+                    break;
+                case MarkdownBlockKind.Blockquote:
+                    RenderLineContainer(builder, "blockquote", "md-quote", block.Lines);
+                    break;
+                default:
+                    RenderLineContainer(builder, "p", "md-paragraph", block.Lines);
+                    break;
+            }
+        }
+    };
+
+    public static RenderFragment RenderRichInline(string value, bool allowBold = true, bool allowItalic = true) => builder =>
+    {
+        var position = 0;
+        foreach (Match match in RichInlineRegex.Matches(value))
+        {
+            if (match.Index > position)
+                builder.AddContent(0, RenderBidiContent(value[position..match.Index]));
+
+            if (match.Groups["code"].Success)
+            {
+                builder.OpenElement(10, "code");
+                builder.AddAttribute(11, "class", "inline-code");
+                builder.AddAttribute(12, "dir", "ltr");
+                builder.AddContent(13, match.Value[1..^1]);
+                builder.CloseElement();
+            }
+            else if (allowBold && match.Groups["bold"].Success)
+            {
+                builder.OpenElement(20, "strong");
+                builder.AddContent(21, RenderRichInline(match.Value[2..^2], allowBold: false, allowItalic: allowItalic));
+                builder.CloseElement();
+            }
+            else if (allowItalic && match.Groups["italic"].Success)
+            {
+                builder.OpenElement(25, "em");
+                builder.AddContent(26, RenderRichInline(match.Value[1..^1], allowBold: allowBold, allowItalic: false));
+                builder.CloseElement();
+            }
+            else
+            {
+                builder.AddContent(30, RenderBidiContent(match.Value));
+            }
+            position = match.Index + match.Length;
+        }
+        if (position < value.Length)
+            builder.AddContent(40, RenderBidiContent(value[position..]));
+    };
+
+    public static RenderFragment RenderBidiContent(string value) => builder =>
+    {
+        var position = 0;
+        foreach (Match match in MatchBidiSegments(value))
+        {
+            builder.AddContent(0, value[position..match.Index]);
+            builder.OpenElement(1, "bdi");
+            builder.AddAttribute(2, "dir", "ltr");
+            builder.AddContent(3, FragmentText(match));
+            builder.CloseElement();
+            position = match.Index + match.Length;
+        }
+        builder.AddContent(4, value[position..]);
+    };
+
+    static List<string> CollectMatchingLines(string[] rawLines, ref int index, Regex pattern)
+    {
+        var items = new List<string>();
+        while (index < rawLines.Length && pattern.Match(rawLines[index].Trim()) is { Success: true } m)
+        {
+            items.Add(m.Groups["text"].Value);
+            index++;
+        }
+        return items;
+    }
+
+    static void RenderList(Microsoft.AspNetCore.Components.Rendering.RenderTreeBuilder builder, string tagName, List<string> items)
+    {
+        builder.OpenElement(20, tagName);
+        builder.AddAttribute(21, "class", "md-list");
+        foreach (var item in items)
+        {
+            builder.OpenElement(22, "li");
+            builder.AddContent(23, RenderRichInline(item));
+            builder.CloseElement();
+        }
+        builder.CloseElement();
+    }
+
+    static void RenderLineContainer(Microsoft.AspNetCore.Components.Rendering.RenderTreeBuilder builder, string tagName, string cssClass, List<string> lines)
+    {
+        builder.OpenElement(40, tagName);
+        builder.AddAttribute(41, "class", cssClass);
+        for (var j = 0; j < lines.Count; j++)
+        {
+            if (j > 0) builder.AddContent(42, "\n");
+            builder.AddContent(43, RenderRichInline(lines[j]));
+        }
+        builder.CloseElement();
+    }
+}

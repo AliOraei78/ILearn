@@ -2,10 +2,8 @@
     var chapter = Topic.Source;
     var task = Planner.Task(Topic, Current.Stage, Current.LessonPosition, Current.ActiveLabId, Data);
     var hints = StudyHintProvider.Hints(Topic, Current);
-    var hasNextPart = chapter.NextActiveSessionPosition(Current.LessonPosition) is not null;
     var assessmentCycle = Topic.AssessmentCycle(Current.Attempts.Count);
     var jobReady = chapter.JobReady;
-    var isReviewMode = jobReady is { IsFoundationPrimer: false } && CoursePlacementService.EffectiveMode(Current) == TopicStudyMode.Review;
     var showSimulatorDirectly =
         ForceShowSimulator ||
         IsTestOut ||
@@ -97,9 +95,7 @@
                 </ol>
             </details>
         }
-        <StudyLessonPart @key="(chapter.Id, position)" Lesson="chapter" Position="position"
-                         HidePracticePanel="true"
-                         Responses="Current.GuidedResponses" PlayerId="PlayerId" Save="SaveGuided" Changed="ChangeGuided" Busy="Busy" />
+        <StudyLessonPart @key="(chapter.Id, position)" Lesson="chapter" Position="position" />
     }
     else
     {
@@ -198,14 +194,10 @@
     [Parameter] public int? RemainingMinutes { get; set; }
     [Parameter] public bool ShouldFocus { get; set; }
     [Parameter] public EventCallback FocusHandled { get; set; }
-    [Parameter] public Func<string, StudyGuidedResponse, Task<bool>>? SaveGuided { get; set; }
-    [Parameter] public Action<string, StudyGuidedResponse>? ChangeGuided { get; set; }
     [Parameter] public EventCallback OnHint { get; set; }
     [Parameter] public EventCallback OnAskCoach { get; set; }
     [Parameter] public EventCallback OnSubmit { get; set; }
     [Parameter] public EventCallback OnReturnToday { get; set; }
-    [Parameter] public EventCallback<TopicStudyMode> OnSetMode { get; set; }
-    [Parameter] public EventCallback OnJumpToSimulator { get; set; }
     [Parameter] public EventCallback OnSkipBriefing { get; set; }
     [Parameter] public EventCallback<int> OnSkipLesson { get; set; }
     [Parameter] public EventCallback<string> OnSkipLab { get; set; }

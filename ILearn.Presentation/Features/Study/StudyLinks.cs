@@ -8,9 +8,6 @@ internal static class StudyLinks
         $"/study?section=lesson&unit={Uri.EscapeDataString(id)}" +
         (session is { } index ? $"&session={index}" : "");
 
-    public static string ChapterTab(string id, string tab) =>
-        $"/study?section=lesson&unit={Uri.EscapeDataString(id)}&tab={Uri.EscapeDataString(tab)}";
-
     public static string StageLabel(StudyStage stage, StudyTopic? topic = null)
     {
         if (topic?.Source.JobReady?.Interview is not null)

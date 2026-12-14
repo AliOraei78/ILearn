@@ -70,7 +70,7 @@ public partial class Study
 
     async Task Feel(StudyFeeling feeling) => await Update((data, now) =>
     {
-        Remember(data, now);
+        Remember(data);
         StudyScheduleSettings.Day(data, today).Feeling = feeling;
     });
 
@@ -97,7 +97,7 @@ public partial class Study
         if (!await Update((data, now) =>
         {
             Time.Decide(data, today, decision, agreedMinutes);
-            Remember(data, now);
+            Remember(data);
         })) return;
         todayDraft = StudyScheduleSettings.Budget(Data!, today);
         notice = "انتخابت ذخیره شد.";

@@ -1,5 +1,4 @@
 @using System.Globalization
-@using System.Text.Json
 @implements IAsyncDisposable
 @inject IAcademyCatalog Content
 @inject IJSRuntime JS
@@ -253,7 +252,7 @@
             settings = new() { Paths = Paths.Count > 0 ? [Paths[0]] : [] };
             return;
         }
-        settings = JsonSerializer.Deserialize<StudySettings>(JsonSerializer.Serialize(Saved))!;
+        settings = StudySettingsHelpers.CloneSettings(Saved);
         if (Paths.Count > 0)
         {
             var kept = settings.Paths.Where(Paths.Contains).Distinct(StringComparer.Ordinal).ToArray();
@@ -289,57 +288,21 @@
     CourseReadinessInfo? Readiness(string pathId) =>
         Planner is null || Progress is null ? null : Planner.CourseReadiness(pathId, Progress);
 
-    string CourseStatusText(CourseReadinessInfo? readiness, int total, int mastered)
-    {
-        var totalFa = PersianDates.ToPersianDigits(total);
-        if (readiness is { AvailableChapters: 0, RequiredCourseIds.Count: > 0 } && mastered < total)
-        {
-            var req = string.Join(" و ", readiness.RequiredCourseIds.Select(Content.CourseTitle));
-            return $"{totalFa} فصل · نیازمند {req}";
-        }
-        if (mastered > 0 && mastered >= total) return $"{totalFa} فصل · کامل تسلط‌یافته ✓";
-        if (mastered > 0) return $"{totalFa} فصل · {PersianDates.ToPersianDigits(mastered)} تسلط‌یافته";
-        return $"{totalFa} فصل · آمادهٔ شروع";
-    }
+    string CourseStatusText(CourseReadinessInfo? readiness, int total, int mastered) =>
+        StudySettingsHelpers.CourseStatusText(Content, readiness, total, mastered);
 
-    IReadOnlyList<string> MissingPrerequisiteCourses()
-    {
-        if (Planner is null || Progress is null || settings.Paths.Length == 0) return [];
-        var infos = settings.Paths.Select(p => Planner.CourseReadiness(p, Progress)).ToArray();
-        if (infos.Any(i => i.AvailableChapters > 0)) return [];
-        return infos
-            .SelectMany(i => i.RequiredCourseIds)
-            .Distinct(StringComparer.Ordinal)
-            .Where(req => !settings.Paths.Contains(req))
-            .ToArray();
-    }
+    IReadOnlyList<string> MissingPrerequisiteCourses() =>
+        StudySettingsHelpers.MissingPrerequisiteCourses(Planner, Progress, settings.Paths);
 
-    Course CourseInfo(string id) =>
-        Content.Courses.FirstOrDefault(course => course.Id == id)
-        ?? new(id, Content.CourseTitle(id), Content.CourseTitle(id), "");
+    Course CourseInfo(string id) => StudySettingsHelpers.CourseInfo(Content, id);
 
-    int LessonCount(string pathId) => Content.Lessons.Count(lesson => lesson.Subject == pathId);
+    int LessonCount(string pathId) => StudySettingsHelpers.LessonCount(Content, pathId);
 
-    int MasteredCount(string pathId) => Progress is null
-        ? 0
-        : Content.Lessons.Count(lesson =>
-            lesson.Subject == pathId && Progress.Topics.GetValueOrDefault(lesson.Id)?.Mastered == true);
+    int MasteredCount(string pathId) => StudySettingsHelpers.MasteredCount(Content, Progress, pathId);
 
-    static string FormatSummary(Course course, int count)
-    {
-        if (string.IsNullOrWhiteSpace(course.Summary)) return "";
-        return course.Summary.StartsWith("واحد", StringComparison.Ordinal)
-            ? $"{PersianDates.ToPersianDigits(count)} {course.Summary}"
-            : course.Summary;
-    }
+    static string FormatSummary(Course course, int count) => StudySettingsHelpers.FormatSummary(course, count);
 
-    static string CourseEmblem(Course course)
-    {
-        if (course.Id == Lesson.DevFoundationsSubject) return "DEV CORE";
-        if (course.Id == Lesson.CSharpCoreSubject) return "C# CORE";
-        if (course.Id == Lesson.RestApiCoreSubject) return "API CORE";
-        return course.Title.Split(' ', StringSplitOptions.RemoveEmptyEntries).FirstOrDefault() ?? course.Id;
-    }
+    static string CourseEmblem(Course course) => StudySettingsHelpers.CourseEmblem(course);
 
     void TogglePath(string path)
     {

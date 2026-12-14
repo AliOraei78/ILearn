@@ -1,0 +1,67 @@
+@{
+    var avg = Completed.Count == 0 ? 0 : (int)Math.Round(Completed.Average(c => c.Record.Score));
+    var passedCount = Completed.Count(c => c.Record.Passed);
+    var weakCount = Completed.Count - passedCount;
+    var scheduledWeakCount = Completed
+        .Where(c => !c.Record.Passed && Data.Topics.GetValueOrDefault(c.Topic.Id)?.WeakReviewPending == true)
+        .Select(c => c.Topic.Id)
+        .Distinct(StringComparer.Ordinal)
+        .Count();
+    var summaryPass = avg >= EffectivePassThreshold && weakCount == 0;
+}
+
+<div class="interview-eval-card @(summaryPass ? "is-pass" : "is-fail")" role="status">
+    <div class="study-day-heading">
+        <h3>کارنامهٔ نهایی مصاحبهٔ آزمایشی · میانگین @PersianDates.ToPersianDigits(avg) از ۱۰۰</h3>
+        <span class="exercise-status-badge @(summaryPass ? "is-done" : "is-weak")">
+            @(summaryPass
+                ? "آمادگی عالی ✓"
+                : scheduledWeakCount > 0
+                    ? $"{PersianDates.ToPersianDigits(scheduledWeakCount)} مبحث زمان‌بندی‌شده (+۳ روز)"
+                    : $"{PersianDates.ToPersianDigits(weakCount)} سناریو نیازمند مرور")
+        </span>
+    </div>
+    <p>
+        از @PersianDates.ToPersianDigits(Completed.Count) سناریوی ترکیبی،
+        <strong>@PersianDates.ToPersianDigits(passedCount)</strong> مورد با موفقیت قبول شد.
+        @(scheduledWeakCount > 0
+            ? $"برای مباحث پاس‌شده‌ای که زیر {PersianDates.ToPersianDigits(EffectivePassThreshold)} بودند یا Red Flag داشتند، مرور تقویتی +۳ روزه در تقویم شمسی ثبت شد."
+            : weakCount > 0
+                ? "مباحث نیازمند تمرین در مسیر اصلی مطالعه باقی ماندند."
+                : "")
+    </p>
+</div>
+
+<ul class="mock-score-grid">
+    @foreach (var entry in Completed)
+    {
+        var iv = entry.Topic.Source.JobReady!.AllInterviews[entry.Record.ScenarioIndex];
+        <li class="mock-card">
+            <div class="study-day-heading">
+                <strong><bdi class="study-lesson-id">@entry.Topic.Id</bdi> · <LearningText Text="@entry.Topic.Title" Inline="true" RichMarkdown="true" /></strong>
+                <span class="exercise-status-badge @(entry.Record.Passed ? "is-done" : "is-weak")">
+                    @PersianDates.ToPersianDigits(entry.Record.Score) از ۱۰۰
+                </span>
+            </div>
+            <p class="muted"><LearningText Text="@iv.ScenarioTitle" Inline="true" RichMarkdown="true" /></p>
+            @if (entry.Record.DetectedRedFlags.Length > 0)
+            {
+                <p class="feedback error">دام‌ها: <LearningText Text="@string.Join("، ", entry.Record.DetectedRedFlags)" Inline="true" RichMarkdown="true" /></p>
+            }
+            <p class="muted"><LearningText Text="@entry.Record.NextHint" Inline="true" RichMarkdown="true" /></p>
+            <a class="button-link" href="@Chapter(entry.Topic.Id)">مرور عمیق درس ←</a>
+        </li>
+    }
+</ul>
+
+<div class="toolbar">
+    <button type="button" class="primary" @onclick="OnReset">مصاحبهٔ آزمایشی جدید</button>
+    <a class="button-link" href="/study?section=calendar">مشاهدهٔ تقویم مرور</a>
+</div>
+
+@code {
+    [Parameter, EditorRequired] public StudyProgress Data { get; set; } = null!;
+    [Parameter, EditorRequired] public IReadOnlyList<(StudyTopic Topic, InterviewSimulationRecord Record)> Completed { get; set; } = [];
+    [Parameter] public int EffectivePassThreshold { get; set; } = InterviewEvaluationResult.DefaultPassScore;
+    [Parameter] public EventCallback OnReset { get; set; }
+}

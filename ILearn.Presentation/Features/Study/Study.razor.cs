@@ -1,6 +1,4 @@
 using System.Globalization;
-using System.Text.Json;
-using ILearn.Features.Study.Interview;
 using ILearn.Features.Study.Session;
 using Microsoft.AspNetCore.Components;
 using Microsoft.AspNetCore.Components.Routing;
@@ -21,6 +19,7 @@ public partial class Study : IAsyncDisposable
     [Inject] StudySessionEngine Sessions { get; set; } = null!;
     [Inject] CoursePlacementService Placements { get; set; } = null!;
     [Inject] InterviewSimulatorService Interviews { get; set; } = null!;
+    [Inject] StudyWorkflowService Workflow { get; set; } = null!;
     [Inject] StudyTime Time { get; set; } = null!;
 
     [SupplyParameterFromQuery(Name = "section")] public string? Section { get; set; }
@@ -92,7 +91,6 @@ public partial class Study : IAsyncDisposable
     string[] answers = [];
     PracticalLabView.LabCheckpointSaveRequest? pendingLabDraft;
     string[]? pendingInterviewDraft;
-    readonly Dictionary<string, StudyGuidedResponse> guidedDrafts = new(StringComparer.Ordinal);
 
     StudyProgress? Data { get; set; }
     int EffectivePassThreshold => StudyScheduleSettings.EffectivePassThreshold(Data?.Settings);
@@ -102,8 +100,7 @@ public partial class Study : IAsyncDisposable
         : null;
     StudyQuestion[] Questions => activeTopic is { } topic && Current is { } current ? StudySessionEngine.Questions(topic, current) : [];
     StudyDailyPlan? DailyPlan => Data is { } data ? Planner.BuildDailyPlan(data, today) : null;
-    IReadOnlyList<StudyTask> Plan => Data is { } data ? Planner.Plan(data, today, DateTimeOffset.UtcNow) : [];
-    int RemainingMinutes => DailyPlan?.RemainingBudgetMinutes ?? 0;
+    IReadOnlyList<StudyTask> Plan => Data is { } data ? Planner.Plan(data, today, Workflow.UtcNow()) : [];
 
     sealed record StudyRenderSnapshot(
         StudyDailyPlan DailyPlan,
@@ -115,7 +112,7 @@ public partial class Study : IAsyncDisposable
     StudyRenderSnapshot? BuildRenderSnapshot()
     {
         if (Data is not { } data) return null;
-        var now = DateTimeOffset.UtcNow;
+        var now = Workflow.UtcNow();
         var daily = Planner.BuildDailyPlan(data, today);
         var actionable = daily.RemainingSteps.Where(step => step.ActionableNow).Select(step => step.Task).ToArray();
         var diagnosis = data.Settings is null
@@ -210,18 +207,12 @@ public partial class Study : IAsyncDisposable
             await ReadDate();
             var loaded = await Store.Load();
             player = await Store.Profile();
-            // A restored tab can resume its saved draft without counting idle time as study.
-            foreach (var state in loaded.Study.Topics.Values.Where(state => state.ActiveSince is not null))
-                StudySessionEngine.Pause(state, state.ActiveSince!.Value);
             progress = loaded;
-            foreach (var lesson in Content.Lessons.Where(l => l.IsModularV4))
-                ProgressMigrator.ReconcileModularChapterState(lesson, loaded.Study);
+            var changed = Workflow.PrepareLoadedProgress(loaded, today, PathOptions, ValidTopicIds);
             Data = loaded.Study;
-            if (StudyScheduleSettings.PruneUnknownContent(loaded.Study, PathOptions, ValidTopicIds))
-            {
-                Planner.SyncDayPlan(loaded.Study, today);
+            if (changed)
                 await Store.Save(loaded);
-            }
+
             todayDraft = StudyScheduleSettings.Budget(Data, today);
             emergencyMinutesDraft = StudyScheduleSettings.EffectiveEmergencyMinutes(Data.Settings);
             calendarSelectedDate ??= today;
@@ -251,8 +242,8 @@ public partial class Study : IAsyncDisposable
         try
         {
             await ReadDate();
-            var candidate = JsonSerializer.Deserialize<StudyProgress>(JsonSerializer.Serialize(previous))!;
-            change(candidate, DateTimeOffset.UtcNow);
+            var candidate = StudyWorkflowService.CloneStudyProgress(previous);
+            change(candidate, Workflow.UtcNow());
             progress.Study = candidate;
             await Store.Save(progress);
             Data = candidate;
@@ -325,16 +316,8 @@ public partial class Study : IAsyncDisposable
             notice = "بازبینی ثبت شد. بازخورد را در همین بخش ببین.";
     }
 
-    void Remember(StudyProgress data, DateTimeOffset now) =>
+    void Remember(StudyProgress data) =>
         Planner.SyncDayPlan(data, today);
-
-    static string FeelingLabel(StudyFeeling feeling) => feeling switch
-    {
-        StudyFeeling.Easy => "آسان بود",
-        StudyFeeling.Good => "مناسب بود",
-        StudyFeeling.Hard => "کمی سخت بود",
-        _ => "خیلی خسته‌کننده بود"
-    };
 
     public async ValueTask DisposeAsync()
     {

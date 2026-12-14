@@ -13,44 +13,22 @@
             <AcademyNavigation Active="@EffectiveView"
                                ReturnToToday="@(view == "session" ? EventCallback.Factory.Create(this, () => Show("today")) : default)" />
         </header>
-        @if (error is not null)
-        {
-            <div class="feedback error" role="alert">
-                <p>@error</p>
-                @if (budgetBlockedStart is { } blocked)
-                {
-                    <div class="toolbar">
-                        <button type="button" class="primary" disabled="@busy" @onclick="RetryOutsideBudget">ادامه خارج از سقف بودجهٔ امروز</button>
-                        <button type="button" disabled="@busy" @onclick='() => Show("calendar")'>تغییر زمان امروز</button>
-                    </div>
-                }
-            </div>
-        }
-        @if (notice is not null)
-        {
-            var currentPlan = snapshot?.Plan ?? [];
-            var currentDiagnosis = snapshot?.Diagnosis;
-            <div class="feedback" role="status">
-                <p>@notice</p>
-                @if (continueTopic is { } nextTopic && Data is not null && Planner.Unlocked(nextTopic, Data) &&
-                     Planner.Next(nextTopic, Data, today) is { } nextStep && view != "session" &&
-                     (EffectiveView != "today" || (currentPlan.Count > 0
-                         ? currentPlan[0].Topic.Id != nextTopic.Id
-                         : currentDiagnosis?.NextTask?.Topic.Id != nextTopic.Id)))
-                {
-                    var allowOutsidePaths = Data.Settings?.Paths.Contains(nextTopic.Path) != true;
-                    var allowOutsideBudget = currentPlan.All(t => t.Topic.Id != nextTopic.Id);
-                    <div class="toolbar">
-                        <button type="button" class="primary" disabled="@busy"
-                                @onclick="() => Start(nextTopic, new StudyStartOptions(AllowOutsideBudget: allowOutsideBudget, AllowOutsideActivePaths: allowOutsidePaths))">
-                            ادامهٔ فوری: @StageLabel(nextStep.Stage, nextTopic)@(nextStep.Stage == StudyStage.Lesson ? $" (بخش {PersianDates.ToPersianDigits(nextTopic.Source.ActiveSessionNumber(nextStep.LessonPosition))} از {PersianDates.ToPersianDigits(nextTopic.Source.ActiveSessionCount())})" : "")
-                        </button>
-                        <a class="button-link" href="@Chapter(nextTopic.Id)">مرکز فصل</a>
-                    </div>
-                }
-            </div>
-        }
-        <StudyReviewPanel Review="lastReview" />
+        <StudyBannerSection Error="@error"
+                            Notice="@notice"
+                            Busy="busy"
+                            Data="Data"
+                            Planner="Planner"
+                            Today="today"
+                            EffectiveView="@EffectiveView"
+                            CurrentView="@view"
+                            Plan="@(snapshot?.Plan ?? [])"
+                            Diagnosis="@snapshot?.Diagnosis"
+                            BudgetBlockedStart="budgetBlockedStart"
+                            ContinueTopic="continueTopic"
+                            Review="lastReview"
+                            OnRetryOutsideBudget="RetryOutsideBudget"
+                            OnOpenCalendar='() => Show("calendar")'
+                            OnContinueTopic="@(args => Start(args.Topic, new StudyStartOptions(AllowOutsideBudget: args.AllowOutsideBudget, AllowOutsideActivePaths: args.AllowOutsideActivePaths)))" />
         @if (Data is null)
         {
             if (error is null) { <p role="status">برنامه در حال بارگذاری است…</p> }
@@ -165,11 +143,8 @@
                               IsEmergency="@StudyScheduleSettings.IsEmergencyActive(sessionData, today)"
                               BudgetMinutes="@StudyScheduleSettings.Budget(sessionData, today)"
                               RemainingMinutes="@snapshot?.DailyPlan.RemainingBudgetMinutes"
-                              FocusHandled="() => focusSession = false" SaveGuided="SaveGuidedResponse"
-                              ChangeGuided="ChangeGuidedResponse" OnHint="Hint" OnAskCoach="AskCoach"
+                              FocusHandled="() => focusSession = false" OnHint="Hint" OnAskCoach="AskCoach"
                               OnSubmit="Submit" OnReturnToday='() => Show("today")'
-                              OnSetMode="mode => SetTopicStudyMode(topic, mode)"
-                              OnJumpToSimulator="() => JumpToSimulator(topic)"
                               OnSkipBriefing="() => SkipBriefingStep(topic)"
                               OnSkipLesson="pos => SkipLessonStep(topic, pos)"
                               OnSkipLab="labId => SkipLabStep(topic, labId)"
@@ -232,7 +207,7 @@
                     {
                         <button disabled="@busy"
                                 aria-pressed="@(Data.Days.GetValueOrDefault(today)?.Feeling == feeling ? "true" : "false")"
-                                @onclick="() => Feel(feeling)">@FeelingLabel(feeling)</button>
+                                @onclick="() => Feel(feeling)">@StudyNoticeFormatter.FeelingLabel(feeling)</button>
                     }
                 </div>
             </section>
