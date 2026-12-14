@@ -5,6 +5,9 @@
     <Nullable>enable</Nullable>
   </PropertyGroup>
   <ItemGroup>
+    <InternalsVisibleTo Include="ILearn.Tests" />
+  </ItemGroup>
+  <ItemGroup>
     <ProjectReference Include="../ILearn.Domain/ILearn.Domain.csproj" />
   </ItemGroup>
 </Project>

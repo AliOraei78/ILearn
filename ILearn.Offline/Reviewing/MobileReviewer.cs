@@ -1,5 +1,5 @@
-using ILearn.Application.Reviewing;
-using ILearn.Infrastructure.Reviewing;
+using ILearn.Application.AiTutor;
+using ILearn.Infrastructure.AiTutor;
 
 namespace ILearn.Offline.Reviewing;
 

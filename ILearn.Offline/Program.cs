@@ -15,11 +15,13 @@ builder.RootComponents.Add<HeadOutlet>("head::after");
 CurriculumSnapshot? curriculum = null;
 builder.Services.AddSingleton<IAcademyCatalog>(_ => curriculum
     ?? throw new InvalidOperationException("Offline curriculum has not been loaded."));
+builder.Services.AddSingleton(TimeProvider.System);
 builder.Services.AddScoped<ExperienceCalculator>();
 builder.Services.AddScoped(sp => new StudyPlanner(StudyCatalog.FromCurriculum(sp.GetRequiredService<IAcademyCatalog>())));
 builder.Services.AddScoped<StudySessionEngine>();
 builder.Services.AddScoped<CoursePlacementService>();
 builder.Services.AddScoped<InterviewSimulatorService>();
+builder.Services.AddScoped<StudyWorkflowService>();
 builder.Services.AddScoped(_ => new StudyTime());
 builder.Services.AddScoped<IPlayerRepository, OfflinePlayerRepository>();
 builder.Services.AddScoped<ICurrentPlayer, OfflineCurrentPlayer>();

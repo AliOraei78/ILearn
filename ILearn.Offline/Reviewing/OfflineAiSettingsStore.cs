@@ -1,7 +1,7 @@
 using System.Text.Json;
 using System.Text.RegularExpressions;
-using ILearn.Application.Reviewing;
-using ILearn.Infrastructure.Reviewing;
+using ILearn.Application.AiTutor;
+using ILearn.Infrastructure.AiTutor;
 using Microsoft.JSInterop;
 
 namespace ILearn.Offline.Reviewing;

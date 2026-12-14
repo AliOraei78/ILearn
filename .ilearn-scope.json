@@ -1,0 +1,15 @@
+{
+  "schemaVersion": 1,
+  "activeTargets": ["web"],
+  "frozenTargets": ["android"],
+  "offlineWasmPolicy": "frozen-compile-compat-only",
+  "defaultSolution": "ILearn.Web.slnx",
+  "dockerComposeFile": "compose.yaml",
+  "doNotInspectOrModify": [
+    "ILearn.Android/**",
+    ".tools/android/**",
+    "tests/e2e/android-offline.cjs",
+    "tests/e2e/security-android.cjs"
+  ],
+  "note": "Android is frozen and out of scope. Do not inspect, audit, build, test, or modify Android assets unless explicitly re-enabled by the user."
+}

@@ -1,0 +1,6 @@
+<Project>
+  <PropertyGroup>
+    <ILearnActivePlatform>web</ILearnActivePlatform>
+    <ILearnAndroidFrozen>true</ILearnAndroidFrozen>
+  </PropertyGroup>
+</Project>

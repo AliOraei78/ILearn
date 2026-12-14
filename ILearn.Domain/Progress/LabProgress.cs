@@ -25,6 +25,6 @@ public sealed class UserLabProgress
     public string ReadmeLogDraft { get; set; } = "";
     public DateTimeOffset? StartedAt { get; set; }
     public DateTimeOffset? CompletedAt { get; set; }
-    public DateTimeOffset UpdatedAt { get; set; } = DateTimeOffset.UtcNow;
+    public DateTimeOffset UpdatedAt { get; set; }
     public bool CompletedOnce { get; set; }
 }
