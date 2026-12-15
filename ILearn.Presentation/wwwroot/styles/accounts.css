@@ -1,7 +1,7 @@
 .account-panel { width: min(30rem, calc(100% - 2 * var(--page-gutter))); margin-block: 16px; }
 .account-panel h2 { margin-block-start: 0; }
 .account-panel form > p { margin-block: 0; }
-.account-actions { display: grid; gap: 10px; margin-block-start: 16px; padding-block-start: 12px; border-block-start: 1px solid var(--line); }
+.account-actions { display: grid; grid-template-columns: minmax(0, 1fr); gap: 10px; margin-block-start: 16px; padding-block-start: 12px; border-block-start: 1px solid var(--line); }
 .account-action {
     display: flex;
     align-items: center;
@@ -35,7 +35,7 @@
 .game-content > .profile-main { max-width: var(--reading-width); margin-inline: 0; }
 .game-body:not(:has(.game-sidebar)) .game-content > .profile-main { max-width: var(--reading-width); margin-inline: auto; }
 
-.ai-settings-panel { display: grid; gap: 14px; }
+.ai-settings-panel { display: grid; grid-template-columns: minmax(0, 1fr); gap: 14px; }
 .ai-settings-head h2 { margin-block: 0 4px; }
 .ai-settings-head p { margin-block: 0; }
 .ai-provider-grid {
@@ -58,9 +58,10 @@
     box-shadow: inset 0 0 0 1px var(--accent);
 }
 .ai-provider-btn .muted { font-size: .8rem; line-height: 1.6; }
-.ai-settings-form { display: grid; gap: 14px; }
-.ai-field { display: grid; gap: 6px; min-width: 0; }
+.ai-settings-form { display: grid; grid-template-columns: minmax(0, 1fr); gap: 14px; }
+.ai-field { display: grid; grid-template-columns: minmax(0, 1fr); gap: 6px; min-width: 0; }
 .ai-field > :is(input, select) { width: 100%; min-width: 0; max-width: 100%; }
+.ai-field > a.button-link { justify-self: start; width: auto; }
 .ai-field-label { font-weight: 700; }
 .ai-model-header {
     display: flex;

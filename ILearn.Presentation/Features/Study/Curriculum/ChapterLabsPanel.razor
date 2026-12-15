@@ -1,5 +1,5 @@
 <section class="chapter-hub-panel" aria-label="آزمایشگاه‌های عملی PRIMM">
-    <h4>آزمایشگاه‌های عملی (PRIMM · ShopCore)</h4>
+    <h3>آزمایشگاه‌های عملی (PRIMM · ShopCore)</h3>
     <ul class="study-list">
         @{
             var orderedLabs = Lesson.OrderedPracticalLabs();
@@ -39,7 +39,7 @@
                         <span class="exercise-kind-badge">در حال انجام (@PersianDates.ToPersianDigits(Math.Max(1, lp.RemainingEstimatedMinutes)) دقیقه باقیمانده)</span>
                     }
                 </strong>
-                <span class="muted">@(linkedLessonNum is { } ln ? $"پس از درس {PersianDates.ToPersianDigits(ln)} · " : "")@(lab.LabTier == LabTier.CrisisLab ? "CrisisLab" : "MicroLab") · تخمین @PersianDates.ToPersianDigits(lab.EstimatedMinutes) دقیقه · مسیر <code dir="ltr">@lab.IsolatedModulePath</code></span>
+                <span class="muted">@(linkedLessonNum is { } ln ? $"پس از درس {PersianDates.ToPersianDigits(ln)} · " : "")@(lab.LabTier == LabTier.CrisisLab ? "CrisisLab" : "MicroLab") · تخمین @PersianDates.ToPersianDigits(lab.EstimatedMinutes) دقیقه · مسیر <code class="inline-code" dir="ltr">@lab.IsolatedModulePath</code></span>
                 @if (Data?.Settings is not null && OnStartLab.HasDelegate)
                 {
                     var canRunLab = Unlocked || State is { Mastered: true } or { EverMastered: true } || State?.RemedialLabIds.Contains(lab.Id) == true;

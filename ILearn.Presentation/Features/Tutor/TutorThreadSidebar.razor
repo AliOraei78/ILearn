@@ -39,7 +39,7 @@
                         @if (RenamingThreadId == thread.Id)
                         {
                             <form class="tutor-rename-form" @onsubmit="() => OnSubmitRename.InvokeAsync(thread.Id)" @onsubmit:preventDefault>
-                                <label class="tutor-rename-label muted" for="@($"rename-{thread.Id}")">تغییر نام: @Shorten(thread.Title, 28)</label>
+                                <label class="tutor-rename-label muted" for="@($"rename-{thread.Id}")">تغییر نام: <LearningText Text="@Shorten(thread.Title, 28)" Inline="true" /></label>
                                 <input id="@($"rename-{thread.Id}")" type="text" dir="auto"
                                        maxlength="@TutorChat.MaxTitleLength"
                                        value="@RenameDraft"
@@ -54,7 +54,7 @@
                         else if (DeletingThreadId == thread.Id)
                         {
                             <div class="tutor-delete-confirm" role="group" aria-label="تأیید حذف گفت‌وگو">
-                                <span>حذف «@Shorten(thread.Title, 28)»؟</span>
+                                <span>حذف «<LearningText Text="@Shorten(thread.Title, 28)" Inline="true" />»؟</span>
                                 <div class="tutor-inline-actions">
                                     <button type="button" class="tutor-danger-btn" disabled="@Sending" @onclick="() => OnConfirmDelete.InvokeAsync(thread.Id)">حذف</button>
                                     <button type="button" @onclick="OnCancelDelete">انصراف</button>
@@ -68,9 +68,9 @@
                                     disabled="@Sending"
                                     aria-current="@(isCurrent ? "true" : null)"
                                     @onclick="() => OnSelectThread.InvokeAsync(thread)">
-                                <span class="tutor-thread-title">@thread.Title</span>
+                                <span class="tutor-thread-title"><LearningText Text="@thread.Title" Inline="true" /></span>
                                 <span class="tutor-thread-meta muted">
-                                    <span class="tutor-thread-topic"><LearningText Text="@thread.Topic" Inline="true" /></span> · @thread.TurnCount پیام · @RelativeTime(thread.UpdatedAt)
+                                    <span class="tutor-thread-topic"><LearningText Text="@thread.Topic" Inline="true" /></span> | @PersianDates.ToPersianDigits(thread.TurnCount) پیام | @RelativeTime(thread.UpdatedAt)
                                 </span>
                             </button>
                             <div class="tutor-thread-actions">

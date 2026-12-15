@@ -42,7 +42,7 @@
                 <div class="feedback study-prereq-warning" role="status">
                     <p>
                         مسیرهای انتخابی فعلی برای شروع رسمی نیازمند تکمیل پیش‌نیاز در
-                        <strong>@string.Join(" و ", missingPrereqCourses.Select(Content.CourseTitle))</strong>
+                        <strong><LearningText Text="@string.Join(" و ", missingPrereqCourses.Select(Content.CourseTitle))" Inline="true" /></strong>
                         هستند؛ تا پیش از تسلط بر پیش‌نیاز، برنامهٔ روزانهٔ رسمی آن‌ها خالی خواهد بود (اما مطالعه و تمرین آزاد همیشه در بخش «دروس و فصل‌ها» باز است).
                     </p>
                     @if (!AtLimit)
@@ -52,7 +52,7 @@
                             {
                                 var req = requiredCourse;
                                 <button type="button" disabled="@(Busy || AtLimit)" @onclick="() => PrependPath(req)">
-                                    + افزودن @Content.CourseTitle(req) به‌عنوان اولویت اول
+                                    + افزودن <LearningText Text="@Content.CourseTitle(req)" Inline="true" /> به‌عنوان اولویت اول
                                 </button>
                             }
                         </div>
@@ -65,7 +65,7 @@
                 <div class="study-priority-section">
                     <div class="study-priority-head">
                         <h3>ترتیب اولویت در برنامهٔ روزانه</h3>
-                        <p class="muted">مسیر اول زودتر در زمان روزانه قرار می‌گیرد. @(settings.Paths.Length > 1 ? "با کشیدن دستگیره یا دکمه‌های بالا و پایین (یا Alt + ↑/↓) ترتیب را عوض کن." : "")</p>
+                        <p class="muted">مسیر اول زودتر در زمان روزانه قرار می‌گیرد. @(settings.Paths.Length > 1 ? "با کشیدن دستگیره یا دکمه‌های بالا و پایین " : "")@if (settings.Paths.Length > 1) { <text>(یا <code class="inline-code" dir="ltr">Alt + ↑/↓</code>) ترتیب را عوض کن.</text> }</p>
                     </div>
                     <span class="sr-only" role="status" aria-live="polite">@priorityAnnouncement</span>
                     <ol class="priority-queue" @ref="priorityList">
@@ -146,7 +146,7 @@
             <details>
                 <summary>زمان جداگانه برای روزهای هفته</summary>
                 <p>خانهٔ خالی از بودجهٔ عادی استفاده می‌کند. صفر یعنی روز آزاد.</p>
-                <div class="study-fields">
+                <div class="study-weekday-grid">
                     @foreach (var day in Weekdays)
                     {
                         <label>@DayName(day)

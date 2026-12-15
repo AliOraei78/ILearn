@@ -230,35 +230,6 @@
             }
         </section>
 
-        @if (OptionalSuggestedLabs.Count > 0)
-        {
-            <section class="work" aria-labelledby="study-optional-labs-title">
-                <div class="study-day-heading">
-                    <h3 id="study-optional-labs-title">آزمایشگاه‌های پیشنهادی (اختیاری)</h3>
-                    <span class="badge is-optional">فصل‌های قبلاً پاس‌شده</span>
-                </div>
-                <p class="muted">این آزمایشگاه‌های عملی جدید به فصل‌های پاس‌شده اضافه شده‌اند و مسیر فصل‌های بعدی را قفل نمی‌کنند؛ هر زمان خواستی برای تمرین و رزومه‌سازی اجرا کن.</p>
-                <ul class="study-list">
-                    @foreach (var opt in OptionalSuggestedLabs)
-                    {
-                        <li>
-                            <strong>
-                                <bdi class="study-lesson-id">@opt.Topic.Id</bdi> · <LearningText Text="@opt.Lab.Title" Inline="true" RichMarkdown="true" />
-                            </strong>
-                            <span class="muted">@(opt.Lab.LabTier == LabTier.CrisisLab ? "CrisisLab" : "MicroLab") · تخمین @PersianDates.ToPersianDigits(opt.Lab.EstimatedMinutes) دقیقه · <code dir="ltr">@opt.Lab.IsolatedModulePath</code></span>
-                            <div class="toolbar">
-                                @if (OnStartOptionalLab.HasDelegate)
-                                {
-                                    <button type="button" disabled="@Busy" @onclick="() => OnStartOptionalLab.InvokeAsync((opt.Topic, opt.Lab.Id))">اجرای آزمایشگاه</button>
-                                }
-                                <a class="button-link" href="@Chapter(opt.Topic.Id)">مرکز فصل</a>
-                            </div>
-                        </li>
-                    }
-                </ul>
-            </section>
-        }
-
         @if (PathChapters.Count > 0)
         {
             <section class="work" aria-labelledby="study-current-path">
@@ -279,6 +250,35 @@
                         </li>
                     }
                 </ol>
+            </section>
+        }
+
+        @if (OptionalSuggestedLabs.Count > 0)
+        {
+            <section class="work study-optional-labs-card" aria-labelledby="study-optional-labs-title">
+                <div class="study-day-heading">
+                    <h3 id="study-optional-labs-title">آزمایشگاه‌های پیشنهادی (اختیاری)</h3>
+                    <span class="badge is-optional">فصل‌های قبلاً پاس‌شده</span>
+                </div>
+                <p class="muted">این آزمایشگاه‌های عملی جدید به فصل‌های پاس‌شده اضافه شده‌اند و مسیر فصل‌های بعدی را قفل نمی‌کنند؛ هر زمان خواستی برای تمرین و رزومه‌سازی اجرا کن.</p>
+                <ul class="study-list">
+                    @foreach (var opt in OptionalSuggestedLabs)
+                    {
+                        <li>
+                            <strong>
+                                <bdi class="study-lesson-id">@opt.Topic.Id</bdi> · <LearningText Text="@opt.Lab.Title" Inline="true" RichMarkdown="true" />
+                            </strong>
+                            <span class="muted">@(opt.Lab.LabTier == LabTier.CrisisLab ? "CrisisLab" : "MicroLab") · تخمین @PersianDates.ToPersianDigits(opt.Lab.EstimatedMinutes) دقیقه · <code class="inline-code" dir="ltr">@opt.Lab.IsolatedModulePath</code></span>
+                            <div class="toolbar">
+                                @if (OnStartOptionalLab.HasDelegate)
+                                {
+                                    <button type="button" disabled="@Busy" @onclick="() => OnStartOptionalLab.InvokeAsync((opt.Topic, opt.Lab.Id))">اجرای آزمایشگاه</button>
+                                }
+                                <a class="button-link" href="@Chapter(opt.Topic.Id)">مرکز فصل</a>
+                            </div>
+                        </li>
+                    }
+                </ul>
             </section>
         }
     </div>
@@ -385,7 +385,7 @@
         if (current) return "فعالیت بعدی";
         var state = Progress.Topics.GetValueOrDefault(topic.Id);
         if (state?.WeakReviewPending == true)
-            return state.ReviewOn is { } weakDue && weakDue <= Today ? "مرور تقویتی سررسیدشده (+۳/+۷)" : "مرور تقویتی در تقویم";
+            return state.ReviewOn is { } weakDue && weakDue <= Today ? "مرور تقویتی سررسیدشده (\u2066+۳/+۷\u2069)" : "مرور تقویتی در تقویم";
         if (state?.Mastered == true)
             return state.ReviewOn is { } due && due <= Today ? "مرور سررسیدشده" : "تسلط تأیید شد";
         if (state?.Skipped == true) return "ردشده (Skip ✓)";

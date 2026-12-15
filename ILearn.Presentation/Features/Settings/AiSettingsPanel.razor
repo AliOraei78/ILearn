@@ -8,11 +8,11 @@
             <h2 id="ai-settings-heading">تنظیمات هوش مصنوعی</h2>
             @if (Policy.FixedOpenRouter)
             {
-                <p class="muted">داوری و مربی با مدل رایگان OpenRouter (<bdi dir="ltr">@AiDefaults.OpenRouterModel</bdi>) کار می‌کنند و به اینترنت و کلید شخصی نیاز دارند.</p>
+                <p class="muted">داوری و مربی با مدل رایگان <bdi dir="ltr">OpenRouter</bdi> (<code class="inline-code" dir="ltr">@AiDefaults.OpenRouterModel</code>) کار می‌کنند و به اینترنت و کلید شخصی نیاز دارند.</p>
             }
             else
             {
-                <p class="muted">پیش‌فرض از OpenRouter و مدل فعلی (<bdi dir="ltr">@AiDefaults.OpenRouterModel</bdi>) استفاده می‌کند؛ می‌توانی API دلخواه یا مدل محلی Ollama را جایگزین کنی.</p>
+                <p class="muted">پیش‌فرض از <bdi dir="ltr">OpenRouter</bdi> و مدل فعلی (<code class="inline-code" dir="ltr">@AiDefaults.OpenRouterModel</code>) استفاده می‌کند؛ می‌توانی <bdi dir="ltr">API</bdi> دلخواه یا مدل محلی <bdi dir="ltr">Ollama</bdi> را جایگزین کنی.</p>
             }
         </div>
     </div>
@@ -35,7 +35,7 @@
                             disabled="@busy"
                             @onclick="() => SelectProvider(item.Kind)">
                         <strong>@item.Title</strong>
-                        <span class="muted">@item.Subtitle</span>
+                        <span class="muted"><LearningText Text="@item.Subtitle" Inline="true" /></span>
                     </button>
                 }
             </div>
@@ -53,14 +53,19 @@
                     @if (provider == AiProviderKind.Ollama)
                     {
                         <p class="muted ai-hint">
-                            @(Experience.LocalProfile
-                                ? "پیش‌فرض http://localhost:11434 است. مطمئن شو سرویس Ollama روی سیستم روشن باشد (در صورت نیاز به CORS مقدار OLLAMA_ORIGINS=\"*\" را تنظیم کن)."
-                                : "پیش‌فرض http://localhost:11434 است؛ در اجرای داکر به‌صورت خودکار به سرویس Ollama روی سیستم میزبان متصل می‌شود.")
+                            @if (Experience.LocalProfile)
+                            {
+                                <span>پیش‌فرض <code class="inline-code" dir="ltr">http://localhost:11434</code> است. مطمئن شو سرویس <bdi dir="ltr">Ollama</bdi> روی سیستم روشن باشد (در صورت نیاز به <bdi dir="ltr">CORS</bdi> مقدار <code class="inline-code" dir="ltr">OLLAMA_ORIGINS="*"</code> را تنظیم کن).</span>
+                            }
+                            else
+                            {
+                                <span>پیش‌فرض <code class="inline-code" dir="ltr">http://localhost:11434</code> است؛ در اجرای داکر به‌صورت خودکار به سرویس <bdi dir="ltr">Ollama</bdi> روی سیستم میزبان متصل می‌شود.</span>
+                            }
                         </p>
                     }
                     else if (provider == AiProviderKind.CustomOpenAi)
                     {
-                        <p class="muted ai-hint">آدرس پایهٔ API (مثل <bdi dir="ltr">.../v1</bdi>) یا نشانی کامل <bdi dir="ltr">.../chat/completions</bdi> قابل قبول است.</p>
+                        <p class="muted ai-hint">آدرس پایهٔ <bdi dir="ltr">API</bdi> (مثل <code class="inline-code" dir="ltr">.../v1</code>) یا نشانی کامل <code class="inline-code" dir="ltr">.../chat/completions</code> قابل قبول است.</p>
                     }
                 </div>
             }
@@ -118,7 +123,7 @@
             else if (!Policy.FixedOpenRouter)
             {
                 <div class="ai-field">
-                    <label for="ai-model">نام مدل (Model)</label>
+                    <label for="ai-model">نام مدل (<bdi dir="ltr">Model</bdi>)</label>
                     <input id="ai-model" type="text" dir="ltr" maxlength="200"
                            placeholder="@ModelPlaceholder"
                            disabled="@busy"
@@ -130,7 +135,7 @@
             {
                 <div class="ai-field">
                     <label for="ai-api-key">کلید API</label>
-                    <input id="ai-api-key" type="password" dir="ltr" autocomplete="off" spellcheck="false"
+                    <input id="ai-api-key" type="password" dir="@(string.IsNullOrEmpty(apiKeyDraft) && !Policy.FixedOpenRouter ? "rtl" : "ltr")" autocomplete="off" spellcheck="false"
                            maxlength="@(Policy.FixedOpenRouter ? 256 : 512)" aria-describedby="ai-key-help"
                            placeholder="@(Policy.FixedOpenRouter ? "sk-or-…" : ApiKeyPlaceholder)"
                            disabled="@busy"
@@ -144,7 +149,7 @@
                     </div>
                     @if (Policy.FixedOpenRouter)
                     {
-                        <a class="button-link" href="https://openrouter.ai/keys">دریافت کلید از OpenRouter</a>
+                        <a class="button-link" href="https://openrouter.ai/keys" target="_blank" rel="noopener noreferrer">دریافت کلید از OpenRouter</a>
                     }
                 </div>
             }
@@ -152,7 +157,7 @@
             @if (!Policy.FixedOpenRouter)
             {
                 <div class="ai-field">
-                    <span class="ai-field-label" id="ai-reasoning-label">سطح تحلیل مدل (Reasoning)</span>
+                    <span class="ai-field-label" id="ai-reasoning-label">سطح تحلیل مدل (<bdi dir="ltr">Reasoning</bdi>)</span>
                     <div class="ai-reasoning-group" role="group" aria-labelledby="ai-reasoning-label">
                         @foreach (var option in AiSettingsHelpers.ReasoningOptions)
                         {
@@ -166,7 +171,7 @@
                             </button>
                         }
                     </div>
-                    <p class="muted ai-hint">در حالت «خاموش» پاسخ سریع‌تر است؛ برای مدل‌های استدلالی (مثل Qwen3، DeepSeek-R1 و مدل‌های Reasoning) می‌توانی سطح دلخواه را فعال کنی.</p>
+                    <p class="muted ai-hint">در حالت «خاموش» پاسخ سریع‌تر است؛ برای مدل‌های استدلالی (مثل <bdi dir="ltr">Qwen3</bdi>&#x200F;،&#x200F; <bdi dir="ltr">DeepSeek-R1</bdi> و مدل‌های <bdi dir="ltr">Reasoning</bdi>) می‌توانی سطح دلخواه را فعال کنی.</p>
                 </div>
             }
 
@@ -267,7 +272,7 @@
             }
             else
             {
-                ollamaNote = "اتصال برقرار شد اما هیچ مدلی در Ollama پیدا نشد. با دستور ollama pull یک مدل نصب کن یا نام مدل را دستی بنویس.";
+                ollamaNote = "اتصال برقرار شد اما هیچ مدلی در Ollama پیدا نشد. با دستور «ollama pull» یک مدل نصب کن یا نام مدل را دستی بنویس.";
             }
         }
         catch (Exception ex) when (ex is OperationCanceledException == false)

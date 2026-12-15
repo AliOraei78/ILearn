@@ -35,7 +35,7 @@
         </form>
         <form method="post" action="/auth/resend" data-enhance="false">
             <AntiforgeryToken />
-            <button disabled="@(remaining > 0)" data-resend-seconds="@remaining">ارسال دوباره (@remaining ثانیه)</button>
+            <button disabled="@(remaining > 0)" data-resend-seconds="@remaining">ارسال دوباره (@PersianDates.ToPersianDigits(remaining) ثانیه)</button>
         </form>
         <p>
             <a class="button-link"

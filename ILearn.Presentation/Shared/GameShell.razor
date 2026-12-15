@@ -12,16 +12,16 @@
                 {
                     var barClass = $"tutor-minimized-bar{(Tutor.HasUnreadReply ? " has-unread" : "")}{(Tutor.IsSending ? " is-sending" : "")}";
                     var statusSuffix = Tutor.IsSending
-                        ? " · در حال نوشتن پاسخ…"
+                        ? "در حال نوشتن پاسخ…"
                         : Tutor.HasUnreadReply
-                            ? " · پاسخ تازه آماده است"
+                            ? "پاسخ تازه آماده است"
                             : string.IsNullOrWhiteSpace(Tutor.ActiveThreadTitle)
                                 ? ""
-                                : $" · {Shorten(Tutor.ActiveThreadTitle, 32)}";
+                                : Shorten(Tutor.ActiveThreadTitle, 32);
                     <div id="tutor-minimized-bar" class="@barClass" role="region" aria-label="گفت‌وگوی کوچک‌شده">
                         <button type="button" class="tutor-restore-btn" @onclick="() => Tutor.Restore()">
                             <PixelIcon Kind="chat" />
-                            <span>بازگردانی گفت‌وگو@(statusSuffix)</span>
+                            <span><span>بازگردانی گفت‌وگو</span>@if (!string.IsNullOrEmpty(statusSuffix)) { <text> — </text><LearningText Text="@statusSuffix" Inline="true" /> }</span>
                         </button>
                         <button type="button" class="tutor-minimized-close" aria-label="بستن گفت‌وگو" @onclick="() => Tutor.Close()">×</button>
                     </div>

@@ -128,7 +128,7 @@
                 </details>
             }
             <div class="toolbar">
-                <button disabled="@(Busy || Current.HintLevel >= hints.Length)" @onclick="OnHint">راهنمای بعدی</button>
+                <button type="button" disabled="@(Busy || Current.HintLevel >= hints.Length)" @onclick="OnHint">راهنمای بعدی</button>
                 <button type="button" disabled="@Busy" aria-busy="@(AskingCoach ? "true" : "false")" @onclick="OnAskCoach">
                     @(AskingCoach ? "در حال دریافت راهنما…" : "راهنمای مفهومی با AI")
                 </button>
@@ -146,7 +146,7 @@
             }
         }
     }
-    <div class="toolbar">
+    <div class="toolbar study-session-footer">
         @if (!customFlowHandlesFooter)
         {
             <button type="button" class="primary" disabled="@Busy" @onclick="OnSubmit">

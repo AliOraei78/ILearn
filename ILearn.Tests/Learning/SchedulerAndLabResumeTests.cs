@@ -495,7 +495,8 @@ public sealed class SchedulerAndLabResumeTests
         Assert.Contains("Scalar.AspNetCore", modalSource);
         Assert.Contains("Microsoft.Extensions.Caching.Hybrid", modalSource);
         Assert.Contains("Microsoft.AspNetCore.Mvc.Testing", modalSource);
-        Assert.Contains("Testcontainers.PostgreSql", modalSource);
+        Assert.Contains("Npgsql.EntityFrameworkCore.PostgreSQL", modalSource);
+        Assert.DoesNotContain("Testcontainers.PostgreSql", modalSource);
         Assert.DoesNotContain("# mkdir -p", modalSource);
 
         var partialProg = UnlockUpToCsj17(dailyMinutes: 10);

@@ -4,100 +4,293 @@
 <dialog class="starter-modal-dialog"
         aria-labelledby="@titleId"
         @ref="dialogRef"
-        @onpointerdown="HandleDialogPointerDown"
         @oncancel="HandleDialogCancel"
         @oncancel:preventDefault="true"
-        @onclose="HandleDialogClose"
-        @onclick="HandleBackdropClick">
+        @onclose="HandleDialogClose">
     @if (Open)
     {
         var cliSetup = StarterRepoTemplates.EffectiveCliSetup(CurrentLab);
-        <article class="starter-modal work" @onpointerdown="() => pointerDownInside = true" @onpointerdown:stopPropagation="true" @onclick:stopPropagation="true">
+        <article class="starter-modal work">
             <header class="starter-modal-header">
                 <div>
-                    <h2 id="@titleId">راه‌اندازی مخزن پایه (Starter Repo) — ShopCore</h2>
-                    <p class="muted">مخزن آمادهٔ اجرا (Zero-Friction) در مسیر <code>samples/ShopCore</code> روی <strong>.NET 10.0</strong>؛ برای مسیرهای پایه مثل <code>DEV00</code> و <code>CSJ00</code> فقط <strong>.NET 10 SDK</strong> و <strong>VS Code</strong> کافی است (Docker، <strong>PostgreSQL 18</strong> و <strong>Redis 7</strong> فقط برای آزمایشگاه‌های زندهٔ دیتابیس و کش لازم می‌شوند).</p>
+                    <h2 id="@titleId">راه‌اندازی مخزن پایه (<bdi dir="ltr">Starter Repo</bdi>) — <bdi dir="ltr">ShopCore</bdi></h2>
+                    <p class="muted">می‌توانی مخزن تمرین و پروژهٔ تست را از صفر مطلق خودت بسازی یا از مخزن آمادهٔ <code class="inline-code" dir="ltr">samples/ShopCore</code> روی <bdi dir="ltr"><strong>.NET 10.0</strong></bdi> استفاده کنی. برای شروع فقط <bdi dir="ltr"><strong>.NET 10 SDK</strong></bdi>، <bdi dir="ltr"><strong>Git</strong></bdi> و <bdi dir="ltr"><strong>VS Code</strong></bdi> کافی است.</p>
                 </div>
                 <button type="button" class="starter-modal-close" aria-label="بستن راهنما" @onclick="CloseModal">بستن ✕</button>
             </header>
 
-            <div class="starter-modal-body">
-                <article class="starter-block">
-                    <div class="starter-block-head">
-                        <h3>۰. پیش‌نیاز اول‌بار (برای شروع از صفر بدون پیش‌زمینه)</h3>
-                    </div>
-                    <ul>
-                        <li><strong>نصب ابزارها:</strong> ابتدا <strong>.NET 10 SDK</strong> (از <code dir="ltr">dotnet.microsoft.com</code>؛ تأیید با دستور <code dir="ltr">dotnet --list-sdks</code>) و ویرایشگر <strong>VS Code</strong> همراه با افزونهٔ رسمی <strong>C# Dev Kit</strong> را نصب کن.</li>
-                        <li><strong>دریافت مخزن:</strong> پروژهٔ <code>ILearn</code> را با <code dir="ltr">git clone</code> یا دانلود فایل ZIP و Extract کردن روی سیستم قرار بده.</li>
-                        <li><strong>باز کردن ترمینال:</strong> در VS Code با کلید <code dir="ltr">Ctrl + ~</code> (دکمهٔ بالای <code dir="ltr">Tab</code> / زیر <code dir="ltr">Esc</code> یا منوی <code dir="ltr">Terminal -&gt; New Terminal</code>) ترمینال را باز کن، در ریشهٔ مخزن با <code dir="ltr">ls samples</code> (در CMD ویندوز: <code dir="ltr">dir samples</code>) وجود پوشهٔ <code dir="ltr">ShopCore</code> را ببین، سپس با <code dir="ltr">cd samples/ShopCore</code> وارد آن شو و با <code dir="ltr">ls</code> (در CMD ویندوز: <code dir="ltr">dir</code>) مطمئن شو فایل <code dir="ltr">ShopCore.slnx</code> دیده می‌شود.</li>
-                    </ul>
-                </article>
-
-                <article class="starter-block">
-                    <div class="starter-block-head">
-                        <h3>۱. اجرای فوری از مخزن آماده (samples/ShopCore — بدون Docker و دیتابیس)</h3>
-                        <button type="button" class="tutor-copy-btn" @onclick='() => CopySnippet("cli", cliSetup)'>
-                            @(copiedKey == "cli" ? "کپی شد ✓" : "کپی دستورات")
-                        </button>
-                    </div>
-                    <pre class="starter-code" dir="ltr"><code>@cliSetup</code></pre>
-                </article>
-
-                <details class="starter-advanced">
-                    <summary>مراحل پیشرفته (اختیاری): Docker / PostgreSQL 18 / Redis 7 / Program.cs و Mini-ADR</summary>
-                    <div class="starter-modal-body">
-                        <article class="starter-block">
-                            <div class="starter-block-head">
-                                <h3>۲. اختیاری — فایل docker-compose.yml (فقط برای آزمایشگاه‌های زندهٔ PostgreSQL 18 و Redis 7)</h3>
-                                <button type="button" class="tutor-copy-btn" @onclick='() => CopySnippet("compose", StarterRepoTemplates.DockerCompose)'>
-                                    @(copiedKey == "compose" ? "کپی شد ✓" : "کپی Compose")
-                                </button>
-                            </div>
-                            <pre class="starter-code" dir="ltr"><code>@StarterRepoTemplates.DockerCompose</code></pre>
-                        </article>
-
-                        <article class="starter-block">
-                            <div class="starter-block-head">
-                                <h3>۳. دامین عمومی فروشگاه آنلاین (ShopCore Entities &amp; StoreDbContext)</h3>
-                                <button type="button" class="tutor-copy-btn" @onclick='() => CopySnippet("domain", StarterRepoTemplates.DomainAndContext)'>
-                                    @(copiedKey == "domain" ? "کپی شد ✓" : "کپی مدل‌ها")
-                                </button>
-                            </div>
-                            <pre class="starter-code" dir="ltr"><code>@StarterRepoTemplates.DomainAndContext</code></pre>
-                        </article>
-
-                        <article class="starter-block">
-                            <div class="starter-block-head">
-                                <h3>۴. Seed آماده با Bogus (۱۰٬۰۰۰+ سفارش + اقلام و پرداخت‌ها)</h3>
-                                <button type="button" class="tutor-copy-btn" @onclick='() => CopySnippet("seed", StarterRepoTemplates.BogusSeederCode)'>
-                                    @(copiedKey == "seed" ? "کپی شد ✓" : "کپی Seeder")
-                                </button>
-                            </div>
-                            <pre class="starter-code" dir="ltr"><code>@StarterRepoTemplates.BogusSeederCode</code></pre>
-                        </article>
-
-                        <article class="starter-block">
-                            <div class="starter-block-head">
-                                <h3>۵. راه‌اندازی Program.cs (DbContext، Redis، --seed و POST /api/dev/seed)</h3>
-                                <button type="button" class="tutor-copy-btn" @onclick='() => CopySnippet("program", StarterRepoTemplates.ProgramCode)'>
-                                    @(copiedKey == "program" ? "کپی شد ✓" : "کپی Program.cs")
-                                </button>
-                            </div>
-                            <pre class="starter-code" dir="ltr"><code>@StarterRepoTemplates.ProgramCode</code></pre>
-                        </article>
-
-                        <article class="starter-block">
-                            <div class="starter-block-head">
-                                <h3>۶. الگوی Mini-ADR (مخصوص آزمایشگاه‌های CrisisLab — آزمایشگاه‌های MicroLab به آن نیازی ندارند)</h3>
-                                <button type="button" class="tutor-copy-btn" @onclick='() => CopySnippet("readme", StarterRepoTemplates.MiniAdrTemplate)'>
-                                    @(copiedKey == "readme" ? "کپی شد ✓" : "کپی الگو")
-                                </button>
-                            </div>
-                            <pre class="starter-code" dir="auto"><code>@StarterRepoTemplates.MiniAdrTemplate</code></pre>
-                        </article>
-                    </div>
-                </details>
+            <div class="starter-tabs" role="tablist" aria-label="انتخاب روش راه‌اندازی مخزن پایه" @onkeydown="HandleTabKeyDown">
+                <button type="button"
+                        id="@($"{titleId}-tab-scratch")"
+                        role="tab"
+                        class="starter-tab @(activeTab == "scratch" ? "is-active" : null)"
+                        aria-selected="@(activeTab == "scratch" ? "true" : "false")"
+                        aria-controls="@($"{titleId}-panel-scratch")"
+                        tabindex="@(activeTab == "scratch" ? 0 : -1)"
+                        @ref="scratchTabRef"
+                        @onclick='() => activeTab = "scratch"'>
+                    ساخت از صفر (کاربر تازه‌کار)
+                </button>
+                <button type="button"
+                        id="@($"{titleId}-tab-quick")"
+                        role="tab"
+                        class="starter-tab @(activeTab == "quick" ? "is-active" : null)"
+                        aria-selected="@(activeTab == "quick" ? "true" : "false")"
+                        aria-controls="@($"{titleId}-panel-quick")"
+                        tabindex="@(activeTab == "quick" ? 0 : -1)"
+                        @ref="quickTabRef"
+                        @onclick='() => activeTab = "quick"'>
+                    اجرای سریع از مخزن آماده (<bdi dir="ltr">samples/ShopCore</bdi>)
+                </button>
             </div>
+
+            @if (activeTab == "scratch")
+            {
+                <div class="starter-modal-body" id="@($"{titleId}-panel-scratch")" role="tabpanel" aria-labelledby="@($"{titleId}-tab-scratch")">
+                    <p class="starter-callout">اگر اولین بار است که پروژهٔ دات‌نت می‌سازی، هر گام را به ترتیب انجام بده و پس از پایان هر گام نتیجه را با توضیح همان گام تطبیق بده. در ویندوز <bdi dir="ltr">PowerShell</bdi> دستورات را خط‌به‌خط یا بلوک‌به‌بلوک اجرا کن (از علامت <code class="inline-code" dir="ltr">&amp;&amp;</code> استفاده نشده است تا در همهٔ ترمینال‌ها یکسان کار کند).</p>
+
+                    <article class="starter-block">
+                        <div class="starter-block-head">
+                            <h3>گام ۰ — نصب ابزارهای لازم و باز کردن ترمینال</h3>
+                        </div>
+                        <ul>
+                            <li><strong>نصب <bdi dir="ltr">.NET 10 SDK</bdi>:</strong> از <code class="inline-code" dir="ltr">dotnet.microsoft.com</code> نسخهٔ <bdi dir="ltr"><strong>SDK</strong></bdi> (نه <bdi dir="ltr">Runtime</bdi>) را دانلود و نصب کن.</li>
+                            <li><strong>نصب <bdi dir="ltr">Git</bdi>:</strong> از <code class="inline-code" dir="ltr">git-scm.com</code> نصب کن (در ویندوز تنظیمات پیش‌فرض نصب‌کننده مناسب است).</li>
+                            <li><strong>نصب <bdi dir="ltr">VS Code</bdi> + افزونه:</strong> ویرایشگر را از <code class="inline-code" dir="ltr">code.visualstudio.com</code> نصب کن و از بخش <bdi dir="ltr">Extensions</bdi>&#x200F; (&#x200F;<code class="inline-code" dir="ltr">Ctrl&nbsp;+&nbsp;Shift&nbsp;+&nbsp;X</code>&#x200F;) افزونهٔ رسمی <bdi dir="ltr"><strong>C# Dev Kit</strong></bdi> را نصب کن.</li>
+                            <li><strong>باز کردن ترمینال:</strong> در ویندوز منوی <bdi dir="ltr">Start</bdi> را بزن و <code class="inline-code" dir="ltr">PowerShell</code> یا <code class="inline-code" dir="ltr">Terminal</code> را باز کن (یا داخل <bdi dir="ltr">VS Code</bdi> کلید <code class="inline-code" dir="ltr">Ctrl&nbsp;+&nbsp;~</code> را بزن؛ در مک <code class="inline-code" dir="ltr">Cmd&nbsp;+&nbsp;Space</code> و تایپ <code class="inline-code" dir="ltr">Terminal</code>).</li>
+                        </ul>
+                        <p class="muted starter-note">نکته: اگر بلافاصله بعد از نصب، دستور <code class="inline-code" dir="ltr">dotnet</code> یا <code class="inline-code" dir="ltr">git</code> شناخته نشد، همهٔ پنجره‌های ترمینال و <bdi dir="ltr">VS Code</bdi> را ببند و دوباره باز کن تا مسیر <code class="inline-code" dir="ltr">PATH</code> تازه شود.</p>
+                    </article>
+
+                    <article class="starter-block">
+                        <div class="starter-block-head">
+                            <h3>گام ۱ — تأیید نصب ابزارها و معرفی اولیه به <bdi dir="ltr">Git</bdi> (یک‌بار برای همیشه)</h3>
+                            <button type="button" class="tutor-copy-btn" @onclick='() => CopySnippet("verify", StarterRepoTemplates.VerifyToolsCommands)'>
+                                @(copiedKey == "verify" ? "کپی شد ✓" : "کپی دستورات")
+                            </button>
+                        </div>
+                        <p class="muted starter-note">به‌جای <code class="inline-code" dir="ltr">Your Name</code> و <code class="inline-code" dir="ltr">you@example.com</code> نام و ایمیل واقعی خودت را بنویس. این تنظیم برای ثبت تاریخچهٔ تغییرات (<bdi dir="ltr">commit</bdi>) لازم است.</p>
+                        <pre tabindex="0" class="starter-code" dir="ltr"><code>@StarterRepoTemplates.VerifyToolsCommands</code></pre>
+                        <p class="starter-expected-label">نشانهٔ موفقیت: یک نسخهٔ <code class="inline-code" dir="ltr">10.x.xxx</code> و یک نسخهٔ <code class="inline-code" dir="ltr">git version 2.x</code> چاپ می‌شود.</p>
+                    </article>
+
+                    <article class="starter-block">
+                        <div class="starter-block-head">
+                            <h3>گام ۲ — ساخت پوشهٔ پروژه، مخزن <bdi dir="ltr">Git</bdi>، <code class="inline-code" dir="ltr">.gitignore</code> و فایل Solution (<code class="inline-code" dir="ltr">.slnx</code>)</h3>
+                            <button type="button" class="tutor-copy-btn" @onclick='() => CopySnippet("init", StarterRepoTemplates.InitRepoAndSolutionCommands)'>
+                                @(copiedKey == "init" ? "کپی شد ✓" : "کپی دستورات")
+                            </button>
+                        </div>
+                        <p class="muted starter-note">فایل <code class="inline-code" dir="ltr">.gitignore</code> باعث می‌شود پوشه‌های موقت بیلد (<code class="inline-code" dir="ltr">bin/</code> و <code class="inline-code" dir="ltr">obj/</code>) وارد تاریخچهٔ <bdi dir="ltr">Git</bdi> نشوند و فایل <code class="inline-code" dir="ltr">ShopCore.slnx</code> همهٔ پروژه‌های ما را در یک مجموعه نگه می‌دارد.</p>
+                        <pre tabindex="0" class="starter-code" dir="ltr"><code>@StarterRepoTemplates.InitRepoAndSolutionCommands</code></pre>
+                    </article>
+
+                    <article class="starter-block">
+                        <div class="starter-block-head">
+                            <h3>گام ۳ — ساخت فایل تنظیمات مشترک <code class="inline-code" dir="ltr">Directory.Build.props</code></h3>
+                            <button type="button" class="tutor-copy-btn" @onclick='() => CopySnippet("props", StarterRepoTemplates.DirectoryBuildPropsSnippet)'>
+                                @(copiedKey == "props" ? "کپی شد ✓" : "کپی فایل")
+                            </button>
+                        </div>
+                        <p class="muted starter-note">در ریشهٔ پوشهٔ <code class="inline-code" dir="ltr">ShopCore</code> فایلی دقیقاً با نام <code class="inline-code" dir="ltr">Directory.Build.props</code> بساز و متن زیر را داخل آن ذخیره کن تا همهٔ پروژه‌ها از <code class="inline-code" dir="ltr">net10.0</code> و تنظیمات یکسان پیروی کنند.</p>
+                        <pre tabindex="0" class="starter-code" dir="ltr"><code>@StarterRepoTemplates.DirectoryBuildPropsSnippet</code></pre>
+                    </article>
+
+                    <article class="starter-block">
+                        <div class="starter-block-head">
+                            <h3>گام ۴ — ساخت پروژهٔ <bdi dir="ltr">Web API</bdi> و پروژهٔ تست <bdi dir="ltr">xUnit</bdi> و اتصال آن‌ها</h3>
+                            <button type="button" class="tutor-copy-btn" @onclick='() => CopySnippet("projects", StarterRepoTemplates.CreateProjectsAndLinkCommands)'>
+                                @(copiedKey == "projects" ? "کپی شد ✓" : "کپی دستورات")
+                            </button>
+                        </div>
+                        <p class="muted starter-note">دستور آخر (<code class="inline-code" dir="ltr">reference</code>) به پروژهٔ تست اجازه می‌دهد کلاس‌های داخل <code class="inline-code" dir="ltr">ShopCore.Api</code> را صدا بزند و آزمایش کند.</p>
+                        <pre tabindex="0" class="starter-code" dir="ltr"><code>@StarterRepoTemplates.CreateProjectsAndLinkCommands</code></pre>
+                        <p class="muted starter-note">ساختار پوشه‌های مورد انتظار پس از پایان گام ۵:</p>
+                        <pre tabindex="0" class="starter-code" dir="ltr"><code>@StarterRepoTemplates.ExpectedFolderTree</code></pre>
+                    </article>
+
+                    <article class="starter-block">
+                        <div class="starter-block-head">
+                            <h3>گام ۵الف — ساخت اولین کلاس نمونه (<code class="inline-code" dir="ltr">OrderCalculator.cs</code>)</h3>
+                            <button type="button" class="tutor-copy-btn" @onclick='() => CopySnippet("firstclass", StarterRepoTemplates.FirstClassSnippet)'>
+                                @(copiedKey == "firstclass" ? "کپی شد ✓" : "کپی کد")
+                            </button>
+                        </div>
+                        <p class="muted starter-note">در <bdi dir="ltr">VS Code</bdi> با <code class="inline-code" dir="ltr">code .</code> پوشه را باز کن، فایل <code class="inline-code" dir="ltr">src/ShopCore.Api/Features/Orders/OrderCalculator.cs</code> را بساز و این کد را داخلش ذخیره کن:</p>
+                        <pre tabindex="0" class="starter-code" dir="ltr"><code>@StarterRepoTemplates.FirstClassSnippet</code></pre>
+                    </article>
+
+                    <article class="starter-block">
+                        <div class="starter-block-head">
+                            <h3>گام ۵ب — نوشتن اولین تست خودکار (<code class="inline-code" dir="ltr">OrderCalculatorTests.cs</code>)</h3>
+                            <button type="button" class="tutor-copy-btn" @onclick='() => CopySnippet("firsttest", StarterRepoTemplates.FirstUnitTestSnippet)'>
+                                @(copiedKey == "firsttest" ? "کپی شد ✓" : "کپی تست")
+                            </button>
+                        </div>
+                        <p class="muted starter-note">فایل <code class="inline-code" dir="ltr">tests/ShopCore.Tests/OrderCalculatorTests.cs</code> را بساز. ویژگی <code class="inline-code" dir="ltr">[Fact]</code> به <bdi dir="ltr">xUnit</bdi> می‌گوید این متد یک تست مستقل است و <code class="inline-code" dir="ltr">Assert.Equal</code> بررسی می‌کند خروجی واقعی دقیقاً با مقدار مورد انتظار برابر باشد.</p>
+                        <pre tabindex="0" class="starter-code" dir="ltr"><code>@StarterRepoTemplates.FirstUnitTestSnippet</code></pre>
+                    </article>
+
+                    <article class="starter-block">
+                        <div class="starter-block-head">
+                            <h3>گام ۶ — بیلد پروژه و اجرای اولین تست سبز</h3>
+                            <button type="button" class="tutor-copy-btn" @onclick='() => CopySnippet("runfirst", StarterRepoTemplates.FirstTestRunCommands)'>
+                                @(copiedKey == "runfirst" ? "کپی شد ✓" : "کپی دستورات")
+                            </button>
+                        </div>
+                        <pre tabindex="0" class="starter-code" dir="ltr"><code>@StarterRepoTemplates.FirstTestRunCommands</code></pre>
+                        <p class="muted starter-note">توجه: با دستور <code class="inline-code" dir="ltr">dotnet test ShopCore.slnx</code> به‌دلیل وجود فایل پیش‌فرض <code class="inline-code" dir="ltr">UnitTest1.cs</code> معمولاً <code class="inline-code" dir="ltr">Passed: 2</code> چاپ می‌شود؛ با فیلتر <code class="inline-code" dir="ltr">--filter OrderCalculatorTests</code> دقیقاً تست جدید (<code class="inline-code" dir="ltr">Passed: 1</code>) اجرا می‌شود.</p>
+                        <p class="starter-expected-label">نمونهٔ خروجی واقعی موفق (با فیلتر):</p>
+                        <pre tabindex="0" class="starter-code" dir="ltr"><code>@StarterRepoTemplates.FirstTestExpectedOutput</code></pre>
+                    </article>
+
+                    <article class="starter-block">
+                        <div class="starter-block-head">
+                            <h3>گام ۷ — ثبت اولین <bdi dir="ltr">Commit</bdi> (و اتصال اختیاری به <bdi dir="ltr">GitHub</bdi>)</h3>
+                            <button type="button" class="tutor-copy-btn" @onclick='() => CopySnippet("commit", StarterRepoTemplates.FirstCommitCommands)'>
+                                @(copiedKey == "commit" ? "کپی شد ✓" : "کپی دستورات")
+                            </button>
+                        </div>
+                        <p class="muted starter-note">پیش از <code class="inline-code" dir="ltr">git add .</code> با <code class="inline-code" dir="ltr">git status</code> مطمئن شو پوشه‌های <code class="inline-code" dir="ltr">bin/</code> و <code class="inline-code" dir="ltr">obj/</code> در فهرست نیستند.</p>
+                        <pre tabindex="0" class="starter-code" dir="ltr"><code>@StarterRepoTemplates.FirstCommitCommands</code></pre>
+                    </article>
+
+                    <details class="starter-advanced">
+                        <summary>گام ۸ (اختیاری) — نصب مرحله‌ای پکیج‌های <bdi dir="ltr">NuGet</bdi> (هماهنگ با <code class="inline-code" dir="ltr">samples/ShopCore</code>)</summary>
+                        <div class="starter-modal-body">
+                            <article class="starter-block">
+                                <div class="starter-block-head">
+                                    <h3>۸الف. پکیج‌های پایه (بدون نیاز به <bdi dir="ltr">Docker</bdi>)</h3>
+                                    <button type="button" class="tutor-copy-btn" @onclick='() => CopySnippet("pkg-core", StarterRepoTemplates.StagePackagesCoreCommands)'>
+                                        @(copiedKey == "pkg-core" ? "کپی شد ✓" : "کپی دستورات")
+                                    </button>
+                                </div>
+                                <p class="muted starter-note">نسخه‌های <code class="inline-code" dir="ltr">10.*</code> برای سازگاری با <code class="inline-code" dir="ltr">net10.0</code> قفل شده‌اند. می‌توانی فقط پکیج مورد نیاز آزمایشگاه فعلی را نصب کنی.</p>
+                                <pre tabindex="0" class="starter-code" dir="ltr"><code>@StarterRepoTemplates.StagePackagesCoreCommands</code></pre>
+                            </article>
+                            <article class="starter-block">
+                                <div class="starter-block-head">
+                                    <h3>۸ب. پکیج‌های پیشرفته (فقط برای تست‌های زندهٔ <bdi dir="ltr">PostgreSQL 18</bdi> و <bdi dir="ltr">Redis 7</bdi>)</h3>
+                                    <button type="button" class="tutor-copy-btn" @onclick='() => CopySnippet("pkg-adv", StarterRepoTemplates.StagePackagesAdvancedCommands)'>
+                                        @(copiedKey == "pkg-adv" ? "کپی شد ✓" : "کپی دستورات")
+                                    </button>
+                                </div>
+                                <pre tabindex="0" class="starter-code" dir="ltr"><code>@StarterRepoTemplates.StagePackagesAdvancedCommands</code></pre>
+                            </article>
+                        </div>
+                    </details>
+
+                    <article class="starter-block">
+                        <div class="starter-block-head">
+                            <h3>عیب‌یابی خطاهای رایج کاربر صفر</h3>
+                        </div>
+                        <div class="learning-table starter-trouble-table">
+                            <table>
+                                <thead>
+                                    <tr>
+                                        <th scope="col">خطای مشاهده‌شده</th>
+                                        <th scope="col">راه‌حل سریع</th>
+                                    </tr>
+                                </thead>
+                                <tbody>
+                                    <tr>
+                                        <td><code class="inline-code" dir="ltr">dotnet is not recognized</code></td>
+                                        <td>نسخهٔ <bdi dir="ltr">SDK</bdi> را نصب کن و همهٔ ترمینال‌ها و <bdi dir="ltr">VS Code</bdi> را ببند و دوباره باز کن.</td>
+                                    </tr>
+                                    <tr>
+                                        <td><code class="inline-code" dir="ltr">NETSDK1045</code>&#x200F; (پشتیبانی نشدن <code class="inline-code" dir="ltr">net10.0</code>)</td>
+                                        <td>با <code class="inline-code" dir="ltr">dotnet --list-sdks</code> مطمئن شو <bdi dir="ltr">.NET 10 SDK</bdi> (یا جدیدتر) نصب است.</td>
+                                    </tr>
+                                    <tr>
+                                        <td><code class="inline-code" dir="ltr">Project file does not exist</code></td>
+                                        <td>با <code class="inline-code" dir="ltr">pwd</code> و <code class="inline-code" dir="ltr">ls</code> (در <bdi dir="ltr">CMD</bdi>:&#x200F; <code class="inline-code" dir="ltr">dir</code>) بررسی کن دقیقاً داخل پوشهٔ <code class="inline-code" dir="ltr">ShopCore</code>&#x200F; (کنار <code class="inline-code" dir="ltr">ShopCore.slnx</code>) هستی.</td>
+                                    </tr>
+                                    <tr>
+                                        <td><code class="inline-code" dir="ltr">CS0246: ShopCore.Api could not be found</code></td>
+                                        <td>دستور <code class="inline-code" dir="ltr">dotnet add ... reference ...</code> در گام ۴ اجرا نشده؛ آن را دوباره اجرا کن و <code class="inline-code" dir="ltr">dotnet build ShopCore.slnx</code> بزن.</td>
+                                    </tr>
+                                    <tr>
+                                        <td><code class="inline-code" dir="ltr">Author identity unknown</code> هنگام <code class="inline-code" dir="ltr">git commit</code></td>
+                                        <td>دو دستور <code class="inline-code" dir="ltr">git config --global user.name</code> و <code class="inline-code" dir="ltr">user.email</code> در گام ۱ را با اطلاعات خودت اجرا کن.</td>
+                                    </tr>
+                                </tbody>
+                            </table>
+                        </div>
+                    </article>
+                </div>
+            }
+            else
+            {
+                <div class="starter-modal-body" id="@($"{titleId}-panel-quick")" role="tabpanel" aria-labelledby="@($"{titleId}-tab-quick")">
+                    <p class="starter-callout">کل ماژول‌های اولیه و تست‌های مشاهدهٔ <bdi dir="ltr">xUnit</bdi> از قبل در پوشهٔ <code class="inline-code" dir="ltr">samples/ShopCore</code> داخل مخزن <code class="inline-code" dir="ltr">ILearn</code> آماده‌اند؛ بدون نیاز به <bdi dir="ltr">Docker</bdi> یا دیتابیس می‌توانی همین حالا آزمایشگاه فعلی را اجرا کنی.</p>
+
+                    <article class="starter-block">
+                        <div class="starter-block-head">
+                            <h3>۱. اجرای فوری از مخزن آماده (<bdi dir="ltr">samples/ShopCore</bdi>)</h3>
+                            <button type="button" class="tutor-copy-btn" @onclick='() => CopySnippet("cli", cliSetup)'>
+                                @(copiedKey == "cli" ? "کپی شد ✓" : "کپی دستورات")
+                            </button>
+                        </div>
+                        <p class="muted starter-note">ابتدا در ریشهٔ مخزن <code class="inline-code" dir="ltr">ILearn</code> ترمینال را باز کن (با <code class="inline-code" dir="ltr">ls samples</code> باید <code class="inline-code" dir="ltr">ShopCore</code> دیده شود) و سپس دستورات زیر را اجرا کن:</p>
+                        <pre tabindex="0" class="starter-code" dir="ltr"><code>@cliSetup</code></pre>
+                    </article>
+
+                    <details class="starter-advanced">
+                        <summary>مراحل پیشرفته (اختیاری): <bdi dir="ltr">Docker</bdi> / <bdi dir="ltr">PostgreSQL 18</bdi> / <bdi dir="ltr">Redis 7</bdi> / <code class="inline-code" dir="ltr">Program.cs</code> و <bdi dir="ltr">Mini-ADR</bdi></summary>
+                        <div class="starter-modal-body">
+                            <article class="starter-block">
+                                <div class="starter-block-head">
+                                    <h3>۲. فایل <code class="inline-code" dir="ltr">docker-compose.yml</code> (فقط برای تست‌های زندهٔ <bdi dir="ltr">PostgreSQL 18</bdi> و <bdi dir="ltr">Redis 7</bdi>)</h3>
+                                    <button type="button" class="tutor-copy-btn" @onclick='() => CopySnippet("compose", StarterRepoTemplates.DockerCompose)'>
+                                        @(copiedKey == "compose" ? "کپی شد ✓" : "کپی Compose")
+                                    </button>
+                                </div>
+                                <pre tabindex="0" class="starter-code" dir="ltr"><code>@StarterRepoTemplates.DockerCompose</code></pre>
+                            </article>
+
+                            <article class="starter-block">
+                                <div class="starter-block-head">
+                                    <h3>۳. دامین عمومی فروشگاه آنلاین (<bdi dir="ltr">ShopCore Entities &amp; StoreDbContext</bdi>)</h3>
+                                    <button type="button" class="tutor-copy-btn" @onclick='() => CopySnippet("domain", StarterRepoTemplates.DomainAndContext)'>
+                                        @(copiedKey == "domain" ? "کپی شد ✓" : "کپی مدل‌ها")
+                                    </button>
+                                </div>
+                                <pre tabindex="0" class="starter-code" dir="ltr"><code>@StarterRepoTemplates.DomainAndContext</code></pre>
+                            </article>
+
+                            <article class="starter-block">
+                                <div class="starter-block-head">
+                                    <h3>۴. <bdi dir="ltr">Seed</bdi> آماده با <bdi dir="ltr">Bogus</bdi> (۱۰٬۰۰۰+ سفارش + اقلام و پرداخت‌ها)</h3>
+                                    <button type="button" class="tutor-copy-btn" @onclick='() => CopySnippet("seed", StarterRepoTemplates.BogusSeederCode)'>
+                                        @(copiedKey == "seed" ? "کپی شد ✓" : "کپی Seeder")
+                                    </button>
+                                </div>
+                                <pre tabindex="0" class="starter-code" dir="ltr"><code>@StarterRepoTemplates.BogusSeederCode</code></pre>
+                            </article>
+
+                            <article class="starter-block">
+                                <div class="starter-block-head">
+                                    <h3>۵. راه‌اندازی <code class="inline-code" dir="ltr">Program.cs</code> (<bdi dir="ltr">DbContext</bdi>، <bdi dir="ltr">Redis</bdi>، <code class="inline-code" dir="ltr">--seed</code> و <code class="inline-code" dir="ltr">POST /api/dev/seed</code>)</h3>
+                                    <button type="button" class="tutor-copy-btn" @onclick='() => CopySnippet("program", StarterRepoTemplates.ProgramCode)'>
+                                        @(copiedKey == "program" ? "کپی شد ✓" : "کپی Program.cs")
+                                    </button>
+                                </div>
+                                <pre tabindex="0" class="starter-code" dir="ltr"><code>@StarterRepoTemplates.ProgramCode</code></pre>
+                            </article>
+
+                            <article class="starter-block">
+                                <div class="starter-block-head">
+                                    <h3>۶. الگوی <bdi dir="ltr">Mini-ADR</bdi> (مخصوص آزمایشگاه‌های <bdi dir="ltr">CrisisLab</bdi>)</h3>
+                                    <button type="button" class="tutor-copy-btn" @onclick='() => CopySnippet("readme", StarterRepoTemplates.MiniAdrTemplate)'>
+                                        @(copiedKey == "readme" ? "کپی شد ✓" : "کپی الگو")
+                                    </button>
+                                </div>
+                                <pre tabindex="0" class="starter-code" dir="auto"><code>@StarterRepoTemplates.MiniAdrTemplate</code></pre>
+                            </article>
+                        </div>
+                    </details>
+                </div>
+            }
         </article>
     }
 </dialog>
@@ -109,14 +302,27 @@
 
     readonly string titleId = $"starter-repo-modal-title-{Guid.NewGuid():N}";
     ElementReference dialogRef;
+    ElementReference scratchTabRef;
+    ElementReference quickTabRef;
     IJSObjectReference? studyModule;
     IJSObjectReference? copyModule;
+    DotNetObjectReference<StarterRepoGuideModal>? selfRef;
+    string activeTab = "scratch";
     string? copiedKey;
     CancellationTokenSource? copyCts;
+    bool prevParamOpen;
     bool prevOpen;
     bool disposed;
-    bool pointerDownOnBackdrop;
-    bool pointerDownInside;
+
+    protected override void OnParametersSet()
+    {
+        if (Open && !prevParamOpen)
+        {
+            activeTab = CurrentLab is null ? "scratch" : "quick";
+            copiedKey = null;
+        }
+        prevParamOpen = Open;
+    }
 
     protected override async Task OnAfterRenderAsync(bool firstRender)
     {
@@ -127,7 +333,8 @@
             {
                 prevOpen = true;
                 studyModule ??= await JS.InvokeAsync<IJSObjectReference>("import", "./_content/ILearn.Presentation/study.js");
-                await studyModule.InvokeVoidAsync("showDialogModal", dialogRef);
+                selfRef ??= DotNetObjectReference.Create(this);
+                await studyModule.InvokeVoidAsync("showDialogModal", dialogRef, selfRef);
             }
             else if (!Open && prevOpen)
             {
@@ -137,6 +344,21 @@
             }
         }
         catch (JSDisconnectedException) { }
+    }
+
+    async Task HandleTabKeyDown(KeyboardEventArgs args)
+    {
+        if (args.Key is not ("ArrowLeft" or "ArrowRight" or "Home" or "End")) return;
+        var nextTab = args.Key switch
+        {
+            "Home" => "scratch",
+            "End" => "quick",
+            _ => activeTab == "scratch" ? "quick" : "scratch"
+        };
+        if (nextTab == activeTab) return;
+        activeTab = nextTab;
+        var targetRef = nextTab == "scratch" ? scratchTabRef : quickTabRef;
+        try { await targetRef.FocusAsync(preventScroll: true); } catch { }
     }
 
     async Task CopySnippet(string key, string content)
@@ -173,11 +395,8 @@
         catch (Exception ex) when (ex is OperationCanceledException or ObjectDisposedException) { }
     }
 
-    void HandleDialogPointerDown()
-    {
-        pointerDownOnBackdrop = !pointerDownInside;
-        pointerDownInside = false;
-    }
+    [JSInvokable]
+    public Task CloseFromBackdrop() => Open && !disposed ? CloseModal() : Task.CompletedTask;
 
     Task HandleDialogCancel() => CloseModal();
 
@@ -185,14 +404,6 @@
     {
         prevOpen = false;
         return Open ? OpenChanged.InvokeAsync(false) : Task.CompletedTask;
-    }
-
-    Task HandleBackdropClick()
-    {
-        var shouldClose = Open && pointerDownOnBackdrop && !pointerDownInside;
-        pointerDownOnBackdrop = false;
-        pointerDownInside = false;
-        return shouldClose ? CloseModal() : Task.CompletedTask;
     }
 
     Task CloseModal() => OpenChanged.InvokeAsync(false);
@@ -211,5 +422,6 @@
         {
             try { await copyModule.DisposeAsync(); } catch (JSDisconnectedException) { } catch { }
         }
+        selfRef?.Dispose();
     }
 }

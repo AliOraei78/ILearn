@@ -2,7 +2,7 @@ using System.Text.RegularExpressions;
 
 namespace ILearn.Shared;
 
-/// <summary>Holds Starter Repo (samples/ShopCore) CLI, Docker, domain, Bogus, Program.cs, and Mini-ADR code snippets.</summary>
+/// <summary>Holds Starter Repo (samples/ShopCore) zero-to-hero setup snippets and quick-run templates.</summary>
 internal static class StarterRepoTemplates
 {
     public static string EffectiveCliSetup(PracticalLab? currentLab)
@@ -14,35 +14,160 @@ internal static class StarterRepoTemplates
         return CliSetup.Replace("CSJ08Lab01InitialTests", filter, StringComparison.Ordinal);
     }
 
+    public const string VerifyToolsCommands = """
+dotnet --list-sdks
+git --version
+git config --global user.name "Your Name"
+git config --global user.email "you@example.com"
+""";
+
+    public const string InitRepoAndSolutionCommands = """
+mkdir ShopCore
+cd ShopCore
+git init -b main
+dotnet new gitignore
+dotnet new sln -n ShopCore --format slnx
+""";
+
+    public const string DirectoryBuildPropsSnippet = """
+<Project>
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+  </PropertyGroup>
+</Project>
+""";
+
+    public const string CreateProjectsAndLinkCommands = """
+dotnet new webapi -n ShopCore.Api -o src/ShopCore.Api --framework net10.0 --no-restore
+dotnet new xunit -n ShopCore.Tests -o tests/ShopCore.Tests --framework net10.0 --no-restore
+dotnet sln ShopCore.slnx add src/ShopCore.Api/ShopCore.Api.csproj tests/ShopCore.Tests/ShopCore.Tests.csproj
+dotnet add tests/ShopCore.Tests/ShopCore.Tests.csproj reference src/ShopCore.Api/ShopCore.Api.csproj
+""";
+
+    public const string ExpectedFolderTree = """
+ShopCore/
+├── .gitignore
+├── Directory.Build.props
+├── ShopCore.slnx
+├── src/
+│   └── ShopCore.Api/
+│       ├── ShopCore.Api.csproj
+│       ├── Program.cs
+│       └── Features/
+│           └── Orders/
+│               └── OrderCalculator.cs
+└── tests/
+    └── ShopCore.Tests/
+        ├── ShopCore.Tests.csproj
+        ├── UnitTest1.cs        (default template file from xUnit - optional to remove or keep)
+        └── OrderCalculatorTests.cs
+""";
+
+    public const string FirstClassSnippet = """
+namespace ShopCore.Api.Features.Orders;
+
+public static class OrderCalculator
+{
+    public static decimal ApplyDiscount(decimal amount, int percent)
+    {
+        if (amount < 0)
+            throw new ArgumentOutOfRangeException(nameof(amount));
+        if (percent is < 0 or > 100)
+            throw new ArgumentOutOfRangeException(nameof(percent));
+
+        return amount - (amount * percent / 100m);
+    }
+}
+""";
+
+    public const string FirstUnitTestSnippet = """
+using ShopCore.Api.Features.Orders;
+
+namespace ShopCore.Tests;
+
+public sealed class OrderCalculatorTests
+{
+    [Fact]
+    public void ApplyDiscount_ReducesAmountByPercent()
+    {
+        // Arrange (prepare test inputs)
+        decimal amount = 200m;
+        int percent = 15;
+
+        // Act (invoke the method under test)
+        decimal finalAmount = OrderCalculator.ApplyDiscount(amount, percent);
+
+        // Assert (verify expected result)
+        Assert.Equal(170m, finalAmount);
+    }
+}
+""";
+
+    public const string FirstTestRunCommands = """
+dotnet build ShopCore.slnx
+dotnet test ShopCore.slnx
+dotnet test tests/ShopCore.Tests --filter OrderCalculatorTests
+""";
+
+    public const string FirstTestExpectedOutput = """
+Build succeeded.
+    0 Warning(s)
+    0 Error(s)
+
+Passed!  - Failed:     0, Passed:     1, Skipped:     0, Total:     1 - ShopCore.Tests.dll (net10.0)
+""";
+
+    public const string FirstCommitCommands = """
+git status
+git add .
+git commit -m "chore: initial ShopCore solution and first xUnit test"
+
+# Optional: push to an empty GitHub repository
+# git remote add origin https://github.com/<USERNAME>/ShopCore.git
+# git push -u origin main
+""";
+
+    public const string StagePackagesCoreCommands = """
+# API project packages (no Docker required)
+dotnet add src/ShopCore.Api/ShopCore.Api.csproj package Microsoft.EntityFrameworkCore.Sqlite --version "10.*"
+dotnet add src/ShopCore.Api/ShopCore.Api.csproj package Bogus --version "35.*"
+dotnet add src/ShopCore.Api/ShopCore.Api.csproj package Microsoft.AspNetCore.OpenApi --version "10.*"
+dotnet add src/ShopCore.Api/ShopCore.Api.csproj package Scalar.AspNetCore
+dotnet add src/ShopCore.Api/ShopCore.Api.csproj package Microsoft.Extensions.Caching.Hybrid --version "10.*"
+dotnet add src/ShopCore.Api/ShopCore.Api.csproj package Microsoft.Extensions.Http.Resilience --version "10.*"
+dotnet add src/ShopCore.Api/ShopCore.Api.csproj package Microsoft.Extensions.TimeProvider.Testing --version "10.*"
+dotnet add src/ShopCore.Api/ShopCore.Api.csproj package Microsoft.AspNetCore.TestHost --version "10.*"
+dotnet add src/ShopCore.Api/ShopCore.Api.csproj package Asp.Versioning.Http
+dotnet add src/ShopCore.Api/ShopCore.Api.csproj package OpenTelemetry.Extensions.Hosting
+dotnet add src/ShopCore.Api/ShopCore.Api.csproj package MediatR --version "12.*"
+dotnet add src/ShopCore.Api/ShopCore.Api.csproj package BenchmarkDotNet
+
+# Test project packages (xunit, Test.Sdk, and runner.visualstudio come with dotnet new xunit)
+dotnet add tests/ShopCore.Tests/ShopCore.Tests.csproj package Microsoft.AspNetCore.Mvc.Testing --version "10.*"
+dotnet add tests/ShopCore.Tests/ShopCore.Tests.csproj package Microsoft.AspNetCore.TestHost --version "10.*"
+dotnet add tests/ShopCore.Tests/ShopCore.Tests.csproj package Microsoft.EntityFrameworkCore.Sqlite --version "10.*"
+dotnet add tests/ShopCore.Tests/ShopCore.Tests.csproj package Microsoft.Extensions.TimeProvider.Testing --version "10.*"
+dotnet add tests/ShopCore.Tests/ShopCore.Tests.csproj package Moq --version "4.*"
+dotnet add tests/ShopCore.Tests/ShopCore.Tests.csproj package NSubstitute --version "6.*"
+""";
+
+    public const string StagePackagesAdvancedCommands = """
+# Optional: live PostgreSQL 18 and Redis 7 integration labs (Docker)
+dotnet add src/ShopCore.Api/ShopCore.Api.csproj package Npgsql.EntityFrameworkCore.PostgreSQL --version "10.*"
+dotnet add src/ShopCore.Api/ShopCore.Api.csproj package StackExchange.Redis
+""";
+
+    public static string AllPackageCommands => $"{StagePackagesCoreCommands}\n{StagePackagesAdvancedCommands}";
+
     const string CliSetup = """
-# راه سریع (پیشنهادی · بدون اصطکاک · بدون Docker/DB):
-# کل ماژول‌های اولیه و تست‌های مشاهدهٔ xUnit از قبل در samples/ShopCore آماده‌اند:
 cd samples/ShopCore
 dotnet build ShopCore.slnx
 dotnet test tests/ShopCore.Tests --filter CSJ08Lab01InitialTests
 
-# اجرای یکجای همهٔ تست‌های اولیهٔ بدون وابستگی به Docker:
+# Run all initial tests that do not require Docker
 dotnet test tests/ShopCore.Tests --filter "Category!=PostgresLive"
-
-# --- (اختیاری) اگر می‌خواهی مخزن ShopCore را از صفر خودت بسازی: ---
-# dotnet new sln -n ShopCore
-# dotnet new webapi -n ShopCore.Api -o src/ShopCore.Api --framework net10.0
-# dotnet new xunit -n ShopCore.Tests -o tests/ShopCore.Tests --framework net10.0
-# dotnet sln add src/ShopCore.Api/ShopCore.Api.csproj tests/ShopCore.Tests/ShopCore.Tests.csproj
-# dotnet add tests/ShopCore.Tests/ShopCore.Tests.csproj reference src/ShopCore.Api/ShopCore.Api.csproj
-# dotnet add src/ShopCore.Api package Npgsql.EntityFrameworkCore.PostgreSQL
-# dotnet add src/ShopCore.Api package Microsoft.EntityFrameworkCore.Sqlite
-# dotnet add src/ShopCore.Api package Microsoft.AspNetCore.OpenApi
-# dotnet add src/ShopCore.Api package Scalar.AspNetCore
-# dotnet add src/ShopCore.Api package Microsoft.Extensions.Caching.Hybrid
-# dotnet add src/ShopCore.Api package StackExchange.Redis
-# dotnet add src/ShopCore.Api package Bogus
-# dotnet add tests/ShopCore.Tests package Microsoft.AspNetCore.Mvc.Testing
-# dotnet add tests/ShopCore.Tests package Microsoft.AspNetCore.TestHost
-# dotnet add tests/ShopCore.Tests package Microsoft.Extensions.TimeProvider.Testing
-# dotnet add tests/ShopCore.Tests package Testcontainers.PostgreSql
-# dotnet add tests/ShopCore.Tests package Moq
-# dotnet add tests/ShopCore.Tests package NSubstitute
 """;
 
     public const string DockerCompose = """

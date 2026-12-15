@@ -2,7 +2,7 @@
     @for (int i = 1; i <= PlayerPolicies.AvatarCount; i++)
     {
         var id = $"avatar-{i:00}";
-        <button disabled="@Disabled"
+        <button type="button" disabled="@Disabled"
                 aria-label="@($"کاراکتر {PersianDates.ToPersianDigits(i)}")"
                 aria-pressed="@(SelectedAvatar == id ? "true" : "false")"
                 @onclick="() => OnSelect.InvokeAsync(id)">

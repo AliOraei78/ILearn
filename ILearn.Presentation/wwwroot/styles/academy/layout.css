@@ -1,4 +1,4 @@
-.game-content > .study-main { display: grid; gap: 14px; min-width: 0; padding-block-start: 0; }
+.game-content > .study-main { display: grid; grid-template-columns: minmax(0, 1fr); gap: 14px; min-width: 0; padding-block-start: 0; }
 .study-main > header { width: 100%; padding-inline: 0; }
 .study-main:has(> .study-today) > header { padding-block-end: 0; border-block-end: 0; }
 .study-main:has(> .study-today) > header h1 { margin-block-end: 0; color: var(--muted); font-size: .88rem; }
@@ -26,9 +26,10 @@
 .study-path-filters > label { display: grid; align-content: start; gap: 4px; }
 .study-main :is(fieldset, details, .study-attempt) { min-width: 0; margin-block: 12px; }
 .study-main fieldset { border: 1px solid var(--line); border-radius: var(--radius); padding: 12px; }
-.study-main :is(label, li, dd, dt) { overflow-wrap: anywhere; }
+.study-main :is(label, li, dd, dt) { overflow-wrap: break-word; }
 
-.study-fields, .study-answer { display: grid; gap: 8px; }
+.study-fields, .study-answer { display: grid; grid-template-columns: minmax(0, 1fr); gap: 8px; }
+.study-fields + .toolbar { margin-block-start: 12px; }
 .study-fields > label { display: grid; gap: 4px; }
 .study-main :is(input:not([type=checkbox], [type=radio]), select, textarea) { width: 100%; min-width: 0; }
 .study-main .study-option, .study-choice {
@@ -46,6 +47,8 @@
 .study-question-head { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-block-end: 6px; }
 .exercise-kind-badge {
     display: inline-block;
+    flex-shrink: 0;
+    white-space: nowrap;
     padding: 2px 8px;
     border-radius: var(--radius);
     background: var(--selected);
@@ -56,6 +59,8 @@
 }
 .exercise-status-badge {
     display: inline-block;
+    flex-shrink: 0;
+    white-space: nowrap;
     padding: 2px 8px;
     border-radius: var(--radius);
     background: var(--control);
@@ -84,7 +89,7 @@
 .study-stats dt { color: var(--muted); font-size: .83rem; }
 .study-stats dd { margin-inline: 0; margin-block-start: 4px; font-weight: 700; }
 
-.game-body:has(.game-sidebar) .study-main > header:has(.study-nav):not(:has(.study-nav button)) .study-nav { display: none; }
+.game-body:has(.game-sidebar) .study-main > header .study-nav { display: none; }
 
 .workspace-nav-action {
     width: 100%;

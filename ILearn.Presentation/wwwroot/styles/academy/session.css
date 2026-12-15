@@ -7,7 +7,7 @@
     border: 1px solid var(--control-line);
     border-radius: var(--radius);
 }
-.chapter-hub-panel h4 { margin-block: 0 8px; }
+.chapter-hub-panel :is(h3, h4) { margin-block: 0 8px; }
 .chapter-hub-footer { margin-block: 12px 0 0; }
 .session-outline {
     padding: 10px 12px;
@@ -28,7 +28,9 @@
     display: flex;
     align-items: center;
     gap: 10px;
-    min-height: 40px;
+    min-width: 100%;
+    width: max-content;
+    min-height: 44px;
     padding: 4px 8px;
     border-radius: var(--radius);
     cursor: pointer;
@@ -49,14 +51,19 @@
     border-radius: var(--radius);
     background: var(--inset);
 }
-.order-text { min-width: 0; overflow-wrap: anywhere; }
+.order-text { min-width: 0; overflow-wrap: break-word; }
 .order-actions { display: flex; gap: 6px; flex-shrink: 0; }
-.order-actions button { min-width: 40px; min-height: 40px; padding-inline: 10px; }
+.order-actions button { min-width: 44px; min-height: 44px; padding-inline: 10px; }
 .rubric-list { margin-block: 8px; padding-inline-start: 1.35rem; }
 .rubric-list li { margin-block: 4px; }
 
-.study-lesson-layout { display: grid; gap: 14px 24px; }
-.study-lesson-nav { display: grid; align-content: start; gap: 6px; margin: 0; }
+.study-lesson-layout { display: grid; grid-template-columns: minmax(0, 1fr); gap: 14px 24px; }
+.study-lesson-nav { display: grid; grid-template-columns: minmax(0, 1fr); align-content: start; gap: 6px; margin: 0; }
+.study-session-footer {
+    margin-block-start: 16px;
+    padding-block-start: 12px;
+    border-block-start: 1px solid var(--line);
+}
 .study-reader > .study-day-heading { margin-block-end: 14px; }
 .study-lesson-nav > a {
     display: grid;
@@ -79,9 +86,15 @@
 
 @media (min-width: 1200px) {
     .study-lesson-layout { grid-template-columns: minmax(14rem, 17rem) minmax(0, var(--reading-width)); }
+    .study-lesson-nav {
+        position: sticky;
+        inset-block-start: 16px;
+        max-block-size: calc(100dvh - 32px);
+        overflow-y: auto;
+    }
 }
 
-.job-ready-panel { display: grid; gap: 14px; margin-block: 14px; min-width: 0; }
+.job-ready-panel { display: grid; grid-template-columns: minmax(0, 1fr); gap: 14px; margin-block: 14px; min-width: 0; }
 .job-ready-mode-bar { display: flex; flex-wrap: wrap; gap: 8px; }
 .job-ready-mode-bar .study-preset-btn.is-active {
     border-color: var(--accent);
@@ -94,6 +107,7 @@
 .job-ready-red-flags,
 .job-ready-checklist {
     display: grid;
+    grid-template-columns: minmax(0, 1fr);
     gap: 8px;
     padding: var(--panel-space);
     border: 1px solid var(--control-line);

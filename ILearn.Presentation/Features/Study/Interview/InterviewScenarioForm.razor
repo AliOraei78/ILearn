@@ -18,7 +18,7 @@
 {
     <div class="interview-structure-guide beginner-checkin-note" role="note">
         <strong>شروع بدون استرس (فصل صفر):</strong>
-        <span>این اولین گفت‌وگوی آزمایشی توست؛ نیاز به اصطلاحات پیچیده یا حفظیات نیست — کافی است با زبان سادهٔ خودت بنویسی متد <code>MaxOrMissing</code> برای آرایهٔ خالی چه برمی‌گرداند (<code>null</code>) و چرا برای آرایه‌های تمام‌منفی نباید از <code>0</code> شروع کند.</span>
+        <span>این اولین گفت‌وگوی آزمایشی توست؛ نیاز به اصطلاحات پیچیده یا حفظیات نیست — کافی است با زبان سادهٔ خودت بنویسی متد <code class="inline-code" dir="ltr">MaxOrMissing</code> برای آرایهٔ خالی چه برمی‌گرداند (<code class="inline-code" dir="ltr">null</code>) و چرا برای آرایه‌های تمام‌منفی نباید از <code class="inline-code" dir="ltr">0</code> شروع کند.</span>
     </div>
 }
 <div class="interview-structure-guide muted" role="note">
@@ -103,7 +103,7 @@
                     {
                         <label class="study-option rubric-redflag-check">
                             <input type="checkbox" disabled="@ChecklistDisabled" checked="@RedFlagMask[idx]" @onchange="e => RedFlagMask[idx] = e.Value is true" />
-                            <span class="muted">@RedFlagPrefix<LearningText Text="@rubric.RedFlagHint" Inline="true" RichMarkdown="true" /></span>
+                            <span>@RedFlagPrefix<LearningText Text="@rubric.RedFlagHint" Inline="true" RichMarkdown="true" /></span>
                         </label>
                     }
                 </div>

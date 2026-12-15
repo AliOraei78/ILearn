@@ -85,14 +85,23 @@
         </section>
     }
 
-    @foreach (var topic in activeTopics.Where(t => Data.Topics.ContainsKey(t.Id)))
+    <section class="study-badges-section" aria-labelledby="progress-chapters-heading">
+        <h3 id="progress-chapters-heading">وضعیت فصل‌ها و سوابق ارزیابی</h3>
+        @{
+            var trackedTopics = activeTopics.Where(t => Data.Topics.ContainsKey(t.Id)).ToArray();
+        }
+        @if (trackedTopics.Length == 0)
+        {
+            <p class="muted">هنوز فصلی شروع یا ثبت نشده است.</p>
+        }
+        @foreach (var topic in trackedTopics)
     {
         var state = Data.Topics[topic.Id];
         var nextTask = Planner.Unlocked(topic, Data) ? Planner.Next(topic, Data, Today) : null;
         <details>
             <summary>
                 <bdi class="study-lesson-id">@topic.Id</bdi> · <LearningText Text="@topic.Title" Inline="true" RichMarkdown="true" />
-                @(state.Mastered ? " ✓" : state.Skipped ? " · ردشده (Skip ✓)" : state.WeakReviewPending ? " · مرور تقویتی (+۳/+۷)" : "")
+                @(state.Mastered ? " ✓" : state.Skipped ? " · ردشده (Skip ✓)" : "")@if (!state.Mastered && !state.Skipped && state.WeakReviewPending) { <text> · مرور تقویتی (</text><bdi dir="ltr">+۳/+۷</bdi><text>)</text> }
             </summary>
             <div class="toolbar">
                 <a class="button-link" href="@Chapter(topic.Id)">مرکز فصل</a>
@@ -110,7 +119,7 @@
                 var doneLabCount = topic.Source.PracticalLabs.Count(l => Data.LabProgress.GetValueOrDefault(l.Id) is { } lp && (lp.Status == LabProgressStatus.Completed || lp.CompletedOnce));
                 <p class="muted">آزمایشگاه‌های عملی: @PersianDates.ToPersianDigits(doneLabCount) از @PersianDates.ToPersianDigits(topic.Source.PracticalLabs.Length) تکمیل‌شده</p>
             }
-            @if (state.ReviewOn is { } review) { <p>@(state.WeakReviewPending ? "مرور تقویتی بعدی (جبرانی +۳/+۷)" : "مرور بعدی") <bdi>@DateLabel(review)</bdi></p> }
+            @if (state.ReviewOn is { } review) { <p>@(state.WeakReviewPending ? "مرور تقویتی بعدی (جبرانی " : "مرور بعدی ")@if (state.WeakReviewPending) { <bdi dir="ltr">+۳/+۷</bdi><text>) </text> }<bdi>@DateLabel(review)</bdi></p> }
             @if (state.WeakSkills.Length > 0) { <p>نیاز به تمرین: <LearningText Text="@string.Join("، ", state.WeakSkills)" Inline="true" RichMarkdown="true" /></p> }
             @{
                 var chapterAttempts = Data.AssessmentAttempts
@@ -164,8 +173,13 @@
                     }
                     else if (appealTarget == (topic.Id, entry.index))
                     {
-                        <label>دلیل درخواست <textarea @bind="appealReason" maxlength="500"></textarea></label>
-                        <button type="button" disabled="@Busy" @onclick="() => OnAppeal.InvokeAsync((topic, entry.index, appealReason))">ثبت درخواست</button>
+                        <div class="study-fields">
+                            <label>دلیل درخواست <textarea @bind="appealReason" maxlength="500"></textarea></label>
+                            <div class="toolbar">
+                                <button type="button" class="primary" disabled="@Busy" @onclick="() => OnAppeal.InvokeAsync((topic, entry.index, appealReason))">ثبت درخواست</button>
+                                <button type="button" disabled="@Busy" @onclick="CancelAppeal">انصراف</button>
+                            </div>
+                        </div>
                     }
                     else
                     {
@@ -174,7 +188,8 @@
                 </div>
             }
         </details>
-    }
+        }
+    </section>
 </section>
 
 @code {
@@ -193,6 +208,12 @@
     void OpenAppeal(string id, int index)
     {
         appealTarget = (id, index);
+        appealReason = "";
+    }
+
+    void CancelAppeal()
+    {
+        appealTarget = default;
         appealReason = "";
     }
 }

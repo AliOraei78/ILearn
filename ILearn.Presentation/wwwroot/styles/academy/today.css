@@ -1,6 +1,7 @@
 .study-list, .study-calendar { list-style: none; padding: 0; }
 .study-list > li {
     display: grid;
+    grid-template-columns: minmax(0, 1fr);
     gap: 6px;
     padding-block: 14px;
     border-block-start: 1px solid var(--line);
@@ -44,7 +45,7 @@
     color: var(--accent-ink);
 }
 .study-plan-meta { margin-block: 0 8px; font-size: .86rem; }
-.study-today { display: grid; gap: 16px; }
+.study-today { display: grid; grid-template-columns: minmax(0, 1fr); gap: 16px; }
 .study-day-heading {
     display: flex;
     flex-wrap: wrap;
@@ -53,7 +54,9 @@
     gap: 8px 14px;
 }
 .study-day-heading :is(h2, h3, p) { margin-block: 0; }
-.study-day-heading > div { min-width: 0; }
+.study-day-heading > :is(div:not(.toolbar), strong, h2, h3, h4) { min-width: 0; flex: 1 1 10rem; }
+.study-day-heading > .toolbar { flex: 0 1 auto; }
+.study-day-heading > :is(button, .button-link) { flex-shrink: 0; white-space: nowrap; }
 .study-day-heading #study-today-title { font-size: clamp(1.15rem, 2.8vw, 1.95rem); }
 .study-next {
     display: grid;
@@ -99,9 +102,11 @@
 }
 .study-folio-title bdi { font: 700 clamp(1.2rem, 3.3vw, 2rem) var(--code-font); }
 .study-folio p { font-size: .85rem; margin-block: 8px 0; }
-.study-folio pre { font-size: .85rem; background: #e1d7bf; color: var(--paper-ink); border-color: var(--paper-line); }
+.study-folio pre { font-size: .85rem; background: var(--paper-code); color: var(--paper-ink); border-color: var(--paper-line); }
 .study-day-panels { display: grid; align-items: stretch; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px; }
 .study-day-panels > .work { margin: 0; }
+.study-day-panels > .study-optional-labs-card,
+.study-day-panels > :only-child { grid-column: 1 / -1; }
 .study-budget-stat { color: var(--muted); font-size: .86rem; margin-block: 8px; }
 .study-budget-stat strong { color: var(--ink); font-size: 2.1rem; }
 .study-budget-meter { display: block; }
@@ -111,7 +116,8 @@
     grid-template-columns: minmax(0, 1fr) auto;
     align-items: baseline;
     gap: 4px 8px;
-    padding: 4px 10px 4px 0;
+    padding-block: 4px;
+    padding-inline: 10px 0;
     border-inline-start: 2px solid var(--line);
 }
 .study-path-line [aria-current=step] { border-color: var(--accent); }
@@ -133,6 +139,8 @@
 }
 .study-emergency-tag {
     display: inline-block;
+    flex-shrink: 0;
+    white-space: nowrap;
     margin-inline-start: 8px;
     padding: 2px 8px;
     border: 1px solid var(--focus);
@@ -157,7 +165,9 @@
 }
 .study-badge-card {
     display: grid;
+    grid-template-columns: minmax(0, 1fr);
     gap: 8px;
+    min-width: 0;
     padding: 12px;
     border: 1px solid var(--line);
     border-radius: var(--radius);

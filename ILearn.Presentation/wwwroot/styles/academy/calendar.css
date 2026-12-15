@@ -6,18 +6,19 @@
     background: var(--selected);
 }
 .calendar-review-btn,
-.calendar-review-link {
-    display: inline-flex;
-    align-items: center;
-    justify-content: flex-start;
+.button-link.calendar-review-link {
+    display: block;
+    align-content: center;
     min-height: 44px;
     width: 100%;
+    padding: 8px 10px;
     text-align: start;
     font-size: .84rem;
+    line-height: 1.6;
 }
-.calendar-detail-reviews > :is(.calendar-review-btn, .calendar-review-link) { width: auto; }
-.study-calendar.is-weekly { display: grid; gap: 8px; grid-template-columns: repeat(auto-fit, minmax(min(6.8rem, 100%), 1fr)); margin-block: 12px; }
-.study-calendar.is-weekly li { display: grid; align-content: start; gap: 6px; padding: 10px; border: 1px solid var(--line); border-radius: var(--radius); }
+.calendar-detail-reviews > :is(.calendar-review-btn, .button-link.calendar-review-link) { width: auto; }
+.study-calendar.is-weekly { display: grid; gap: 8px; grid-template-columns: repeat(auto-fit, minmax(min(10.5rem, 100%), 1fr)); margin-block: 12px; }
+.study-calendar.is-weekly li { display: grid; grid-template-columns: minmax(0, 1fr); align-content: start; gap: 6px; padding: 10px; border: 1px solid var(--line); border-radius: var(--radius); }
 .study-calendar.is-weekly li.is-completed { border-color: var(--accent); }
 .study-calendar [aria-current=date] { border-color: var(--accent); background: var(--selected); }
 .calendar-week-head { display: flex; align-items: center; justify-content: space-between; gap: 6px; }
@@ -31,7 +32,7 @@
     margin-block: 8px 10px;
 }
 .calendar-month-bar h3 { margin: 0; }
-.study-calendar-month { display: grid; gap: 6px; margin-block-end: 14px; }
+.study-calendar-month { display: grid; grid-template-columns: minmax(0, 1fr); gap: 6px; margin-block-end: 14px; }
 .calendar-weekdays { display: none; }
 .study-calendar.is-monthly {
     display: grid;
@@ -64,6 +65,7 @@
     display: inline-flex;
     align-items: center;
     justify-content: center;
+    white-space: nowrap;
     padding: 1px 6px;
     border-radius: var(--radius);
     background: var(--accent);
@@ -77,8 +79,9 @@
     font-size: .7rem;
     font-weight: 700;
     line-height: 1.2;
+    white-space: nowrap;
 }
-.calendar-review-dot { color: var(--focus); font-size: .7rem; line-height: 1.2; }
+.calendar-review-dot { color: var(--focus); font-size: .7rem; line-height: 1.2; white-space: nowrap; }
 .calendar-day-detail {
     padding: 12px;
     border: 1px solid var(--line);
@@ -102,4 +105,8 @@
     .study-calendar.is-monthly { grid-template-columns: repeat(7, minmax(0, 1fr)); }
     .calendar-spacer { display: block; }
     .calendar-day-weekday { display: none; }
+}
+
+@media (min-width: 1640px) {
+    .study-calendar.is-weekly { grid-template-columns: repeat(7, minmax(0, 1fr)); }
 }

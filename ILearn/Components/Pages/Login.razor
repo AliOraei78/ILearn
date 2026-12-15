@@ -13,7 +13,7 @@
     @if (Error is not null) { <p role="alert" class="feedback error">@Message</p> }
     @if (!string.IsNullOrWhiteSpace(Detail)) { <p role="alert" class="feedback error">@Detail</p> }
     @if (Reset) { <p role="status" class="feedback">رمز تازه ذخیره شد. حالا با همون رمز وارد شو.</p> }
-    @if (Wait > 0) { <p role="alert" class="feedback error">تلاش‌ها زیاد شده؛ @Wait ثانیه دیگه امتحان کن.</p> }
+    @if (Wait is > 0) { <p role="alert" class="feedback error">تلاش‌ها زیاد شده؛ @PersianDates.ToPersianDigits(Wait.Value) ثانیه دیگه امتحان کن.</p> }
     <form method="post" action="@(Register ? "/auth/register" : "/auth/login")" data-enhance="false">
         <AntiforgeryToken />
         <input type="hidden" name="returnUrl" value="@AccountEndpoints.ReturnDestination(ReturnUrl)" />

@@ -50,9 +50,14 @@
                 </form>
             </section>
             <AiSettingsPanel />
-            <h2>کاراکترت رو انتخاب کن</h2>
-            <p role="status">@status</p>
-            <AvatarPicker SelectedAvatar="@player.Avatar" Disabled="@sessionExpired" OnSelect="Choose" />
+            <section class="work" aria-labelledby="avatar-heading">
+                <h2 id="avatar-heading">کاراکترت رو انتخاب کن</h2>
+                @if (!string.IsNullOrEmpty(status))
+                {
+                    <p role="status" class="muted">@status</p>
+                }
+                <AvatarPicker SelectedAvatar="@player.Avatar" Disabled="@sessionExpired" OnSelect="Choose" />
+            </section>
         }
     </main>
     <footer>انتخاب کاراکتر روی پیشرفتت اثری نداره.</footer>

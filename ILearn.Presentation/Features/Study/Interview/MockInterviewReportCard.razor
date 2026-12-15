@@ -17,7 +17,7 @@
             @(summaryPass
                 ? "آمادگی عالی ✓"
                 : scheduledWeakCount > 0
-                    ? $"{PersianDates.ToPersianDigits(scheduledWeakCount)} مبحث زمان‌بندی‌شده (+۳ روز)"
+                    ? $"{PersianDates.ToPersianDigits(scheduledWeakCount)} مبحث زمان‌بندی‌شده (\u2066+۳\u2069 روز)"
                     : $"{PersianDates.ToPersianDigits(weakCount)} سناریو نیازمند مرور")
         </span>
     </div>
@@ -25,7 +25,7 @@
         از @PersianDates.ToPersianDigits(Completed.Count) سناریوی ترکیبی،
         <strong>@PersianDates.ToPersianDigits(passedCount)</strong> مورد با موفقیت قبول شد.
         @(scheduledWeakCount > 0
-            ? $"برای مباحث پاس‌شده‌ای که زیر {PersianDates.ToPersianDigits(EffectivePassThreshold)} بودند یا Red Flag داشتند، مرور تقویتی +۳ روزه در تقویم شمسی ثبت شد."
+            ? $"برای مباحث پاس‌شده‌ای که زیر {PersianDates.ToPersianDigits(EffectivePassThreshold)} بودند یا Red Flag داشتند، مرور تقویتی \u2066+۳\u2069 روزه در تقویم شمسی ثبت شد."
             : weakCount > 0
                 ? "مباحث نیازمند تمرین در مسیر اصلی مطالعه باقی ماندند."
                 : "")

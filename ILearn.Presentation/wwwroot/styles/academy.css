@@ -11,9 +11,12 @@
     .study-folio { transform: none; box-shadow: none; }
     .placement-matrix-row { flex-direction: column; align-items: stretch; }
     .placement-matrix-choices > .study-preset-btn { flex: 1 1 auto; }
-    .starter-modal { padding: 14px; max-height: 88dvh; }
-    .starter-modal-header { flex-direction: column; align-items: stretch; }
+    .starter-modal { padding-inline: 14px; padding-block-start: 14px; max-height: 88dvh; }
     .starter-code { font-size: .8rem; max-width: 100%; }
+}
+
+@media (max-width: 520px) {
+    .starter-modal-header { flex-direction: column; align-items: stretch; }
 }
 
 :is(.briefing-card, .lab-section, .lab-spoiler, .lab-checkpoint-bar, .placement-matrix-row, .starter-block, .mock-card, .free-recall-box, .lab-acceptance-box, .lab-beginner-help, .starter-advanced, .lab-readme-template, .beginner-checkin-note) .muted {

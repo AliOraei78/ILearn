@@ -5,6 +5,13 @@ export function localDate() {
 }
 
 const dialogPreviousFocus = new WeakMap();
+const dialogBackdropControllers = new WeakMap();
+
+function isOutsideDialogBox(dialog, x, y) {
+    if (x === 0 && y === 0) return false;
+    const rect = dialog.getBoundingClientRect();
+    return x < rect.left || x > rect.right || y < rect.top || y > rect.bottom;
+}
 
 function isRestorableFocusTarget(element) {
     return element instanceof HTMLElement &&
@@ -14,10 +21,32 @@ function isRestorableFocusTarget(element) {
         isElementFocusableVisible(element);
 }
 
-export function showDialogModal(dialog) {
+export function showDialogModal(dialog, dotNetRef = null) {
     if (!(dialog instanceof HTMLDialogElement)) return;
     if (isRestorableFocusTarget(document.activeElement))
         dialogPreviousFocus.set(dialog, document.activeElement);
+
+    if (dotNetRef) {
+        dialogBackdropControllers.get(dialog)?.abort();
+        const controller = new AbortController();
+        const { signal } = controller;
+        dialogBackdropControllers.set(dialog, controller);
+        let backdropPointerDown = false;
+
+        dialog.addEventListener("pointerdown", event => {
+            backdropPointerDown = event.target === dialog && isOutsideDialogBox(dialog, event.clientX, event.clientY);
+        }, { signal });
+
+        dialog.addEventListener("click", event => {
+            const shouldClose = backdropPointerDown && event.target === dialog &&
+                event.detail > 0 && isOutsideDialogBox(dialog, event.clientX, event.clientY);
+            backdropPointerDown = false;
+            if (shouldClose) {
+                dotNetRef.invokeMethodAsync("CloseFromBackdrop").catch(() => { });
+            }
+        }, { signal });
+    }
+
     if (!dialog.open) {
         try { dialog.showModal(); } catch { }
     }
@@ -30,6 +59,10 @@ function isElementFocusableVisible(element) {
 }
 
 export function closeDialogModal(dialog) {
+    if (dialog) {
+        dialogBackdropControllers.get(dialog)?.abort();
+        dialogBackdropControllers.delete(dialog);
+    }
     if (dialog instanceof HTMLDialogElement && dialog.open) {
         try { dialog.close(); } catch { }
     }

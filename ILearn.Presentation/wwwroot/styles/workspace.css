@@ -78,7 +78,7 @@
     background: var(--selected);
     color: var(--accent);
     font-weight: 700;
-    box-shadow: inset -3px 0 0 var(--accent);
+    border-inline-start: 3px solid var(--accent);
 }
 .sidebar-toggle { display: none; text-align: start; }
 .sidebar-toggle span[aria-hidden] { margin-inline-start: auto; }

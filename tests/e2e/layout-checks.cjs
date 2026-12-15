@@ -16,6 +16,77 @@ async function measure(page, name, results, dimensions=core) {
                 if(r.left < -1||r.right>innerWidth+1)issues.push('outside viewport: '+label);
                 if(!['SELECT','INPUT','TEXTAREA'].includes(e.tagName)&&e.scrollWidth>e.clientWidth+2)issues.push('clipped: '+label);
             }
+            for(const e of document.querySelectorAll('dialog header,article header,section header,.work header,dialog footer,article footer,section footer')) {
+                if(!visible(e))continue;const s=getComputedStyle(e);
+                if(parseFloat(s.paddingLeft)+parseFloat(s.paddingRight)>=20)issues.push('nested header padding leak: '+e.className);
+            }
+            for(const e of document.querySelectorAll('button.primary:disabled')) {
+                if(!visible(e))continue;
+                if(getComputedStyle(e).borderTopStyle!=='dashed')issues.push('primary disabled style overridden: '+e.textContent.trim().slice(0,30));
+            }
+            for(const e of document.querySelectorAll('.starter-modal-close,.badge,.exercise-status-badge,.exercise-kind-badge,.course-state-pill,.priority-rank,.mock-timer-badge,.study-limit-badge,.tutor-copy-btn,.tutor-code-copy-btn')) {
+                if(!visible(e))continue;
+                const w=document.createTreeWalker(e,NodeFilter.SHOW_TEXT);let n;
+                while((n=w.nextNode())) {
+                    const v=n.nodeValue||'',re=/\S+/g;let m;
+                    while((m=re.exec(v))) {
+                        if(m[0].length<2)continue;const rg=document.createRange();rg.setStart(n,m.index);rg.setEnd(n,m.index+m[0].length);
+                        const ys=[];for(const rr of [...rg.getClientRects()].filter(x=>x.width>0.5&&x.height>0.5))if(!ys.some(y=>Math.abs(y-rr.top)<4))ys.push(rr.top);
+                        if(ys.length>1)issues.push('mid-word wrap: '+m[0]+' in '+e.textContent.trim().slice(0,30));
+                    }
+                }
+            }
+            const openDlg=document.querySelector('dialog[open]');
+            if(openDlg&&openDlg.id==='tutor-chat-panel') {
+                const dr=openDlg.getBoundingClientRect(), dlgOverflowY=getComputedStyle(openDlg).overflowY;
+                if(dlgOverflowY!=='auto') {
+                    for(const sel of ['.tutor-actions','.tutor-compose']) {
+                        const el=openDlg.querySelector(sel);
+                        if(el&&visible(el)&&el.getBoundingClientRect().bottom>dr.bottom+1)issues.push('dialog bottom clip: '+sel);
+                    }
+                }
+                const tr=openDlg.querySelector('.tutor-transcript');
+                if(tr&&visible(tr)&&tr.getBoundingClientRect().height<40)issues.push('tutor transcript crushed: '+Math.round(tr.getBoundingClientRect().height)+'px');
+            }
+            if(openDlg) {
+                const sm=openDlg.querySelector('.starter-modal');
+                if(sm&&visible(sm)&&getComputedStyle(sm).overflowY!=='auto') {
+                    const body=sm.querySelector(':scope > .starter-modal-body');
+                    if(body&&visible(body)) {
+                        const br=body.getBoundingClientRect(), sr=sm.getBoundingClientRect();
+                        const visH=Math.min(br.bottom,sr.bottom)-Math.max(br.top,sr.top);
+                        if(visH<120)issues.push('starter modal body crushed: '+Math.round(visH)+'px');
+                    }
+                }
+            }
+            for(const c of (openDlg||document).querySelectorAll('.paper-surface .inline-code, .paper-surface code')) {
+                if(!visible(c)||c.closest('pre'))continue;
+                if(getComputedStyle(c).backgroundColor==='rgb(16, 21, 18)')issues.push('dark inline-code on paper-surface: '+c.textContent.trim().slice(0,30));
+            }
+            if(innerWidth>=1024) {
+                for(const h of (openDlg||document).querySelectorAll('.study-day-heading')) {
+                    if(!visible(h))continue;const tb=h.querySelector(':scope > .toolbar');if(!tb||!visible(tb))continue;
+                    const btns=[...tb.querySelectorAll('button,a.button-link')].filter(visible);
+                    if(btns.length>=2&&btns.length<=3) {
+                        const ys=[...new Set(btns.map(b=>Math.round(b.getBoundingClientRect().top/6)*6))];
+                        if(ys.length>1)issues.push('heading toolbar wrapped: '+btns.map(b=>b.textContent.trim().slice(0,18)).join(' | '));
+                    }
+                }
+            }
+            for(const pre of (openDlg||document).querySelectorAll('pre')) {
+                if(!visible(pre))continue;
+                if(pre.scrollWidth>pre.clientWidth+2&&!pre.hasAttribute('tabindex'))issues.push('scrollable pre missing tabindex');
+            }
+            for(const b of (openDlg||document).querySelectorAll('.badge.is-done,.badge.is-weak')) {
+                if(!visible(b))continue;const s=getComputedStyle(b);
+                if(s.backgroundColor==='rgb(39, 47, 41)'&&s.color==='rgb(245, 243, 233)')issues.push('dead badge class: '+b.textContent.trim().slice(0,30));
+            }
+            for(const tb of (openDlg||document).querySelectorAll('.toolbar')) {
+                if(!visible(tb))continue;const prev=tb.previousElementSibling;
+                if(prev&&visible(prev)&&prev.matches('.study-fields,.practical-lab,.chapter-briefing,.interview-simulator,.study-budget')) {
+                    if(tb.getBoundingClientRect().top-prev.getBoundingClientRect().bottom<4)issues.push('zero vertical gap before toolbar');
+                }
+            }
             for(const button of document.querySelectorAll('button + button')) {
                 const previous=button.previousElementSibling;if(!visible(button)||!visible(previous))continue;
                 const a=previous.getBoundingClientRect(),b=button.getBoundingClientRect();

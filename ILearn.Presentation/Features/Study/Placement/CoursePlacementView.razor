@@ -28,7 +28,7 @@
                 }
                 else
                 {
-                    <h3>تنظیم مسیر ثبت شد: @PersianDates.ToPersianDigits(result.RecommendedReviewTopics.Length) فصل در مسیر Test-Out/Skip · @PersianDates.ToPersianDigits(result.RecommendedNewTopics.Length) فصل آموزش کامل</h3>
+                    <h3>تنظیم مسیر ثبت شد: @PersianDates.ToPersianDigits(result.RecommendedReviewTopics.Length) فصل در مسیر <bdi dir="ltr">Test-Out/Skip</bdi> و @PersianDates.ToPersianDigits(result.RecommendedNewTopics.Length) فصل آموزش کامل</h3>
                     <span class="exercise-status-badge is-done">مسیر شخصی آماده ✓</span>
                 }
             </div>
@@ -47,7 +47,7 @@
         {
             <div class="placement-beginner-box" role="region" aria-label="شروع مستقیم از صفر برای تازه‌کارها">
                 <div>
-                    <strong>با مباحث @Course.Title آشنا نیستی؟</strong>
+                    <strong>با مباحث <LearningText Text="@Course.Title" Inline="true" /> آشنا نیستی؟</strong>
                     <p class="muted">با یک کلیک همهٔ فصل‌ها روی آموزش کامل + آزمایشگاه عملی قرار می‌گیرند.</p>
                 </div>
                 <div class="toolbar">

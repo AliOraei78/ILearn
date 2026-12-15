@@ -142,21 +142,21 @@
                     <summary>@(!string.IsNullOrWhiteSpace(Lesson.Example) ? "خلاصهٔ فصل، سرفصل‌ها و مثال حل‌شده" : "خلاصهٔ فصل و سرفصل‌ها")</summary>
                     @if (!string.IsNullOrWhiteSpace(Lesson.Topics))
                     {
-                        <h4>سرفصل‌های این فصل</h4>
+                        <h3>سرفصل‌های این فصل</h3>
                         <p><LearningText Text="@Lesson.Topics" Inline="true" RichMarkdown="true" /></p>
                     }
                     @if (!string.IsNullOrWhiteSpace(Lesson.Summary))
                     {
-                        <h4>خلاصهٔ کلیدی و شروع عملی</h4>
+                        <h3>خلاصهٔ کلیدی و شروع عملی</h3>
                         <LearningText Text="@Lesson.Summary" RichMarkdown="true" />
                     }
                     @if (!string.IsNullOrWhiteSpace(Lesson.Example))
                     {
-                        <h4>مثال کامل فصل</h4>
+                        <h3>مثال کامل فصل</h3>
                         <pre tabindex="0" dir="ltr"><code>@Lesson.Example</code></pre>
                         @if (!string.IsNullOrWhiteSpace(Lesson.ExampleOutput))
                         {
-                            <h5>خروجی مورد انتظار</h5>
+                            <h4>خروجی مورد انتظار</h4>
                             <pre tabindex="0" dir="ltr"><code>@Lesson.ExampleOutput</code></pre>
                         }
                     }
@@ -166,7 +166,7 @@
             @if (Topic is not null)
             {
                 <section class="chapter-hub-panel" aria-labelledby="chapter-assessments-title">
-                    <h4 id="chapter-assessments-title">وضعیت یادگیری، آزمایشگاه‌ها و تسلط این فصل</h4>
+                    <h3 id="chapter-assessments-title">وضعیت یادگیری، آزمایشگاه‌ها و تسلط این فصل</h3>
                     <p class="muted">
                         @PersianDates.ToPersianDigits(Lesson.Sessions.Count(s => !s.IsDeprecated)) درس فشرده · @PersianDates.ToPersianDigits(Lesson.PracticalLabs.Length) آزمایشگاه عملی (PRIMM) · ارزیابی نهایی از طریق شبیه‌ساز مصاحبهٔ Rubric (بدون سؤال چهارگزینه‌ای)
                     </p>

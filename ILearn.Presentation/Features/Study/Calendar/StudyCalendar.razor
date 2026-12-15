@@ -75,7 +75,7 @@
                             class="calendar-day @(status.IsCompleted ? "is-completed" : null) @(isSelected ? "is-selected" : null)"
                             aria-current="@(currentDate == Today ? "date" : null)"
                             aria-pressed="@(isSelected ? "true" : "false")"
-                            aria-label="@($"{FullDateLabel(currentDate)}{(status.IsCompleted ? " · تکمیل‌شده" : "")}{(status.ExtraCount > 0 ? $" · {status.ExtraCount} تمرین مازاد" : "")}")"
+                            aria-label="@($"{FullDateLabel(currentDate)}{(status.IsCompleted ? " · تکمیل‌شده" : "")}{(status.ExtraCount > 0 ? $" · {PersianDates.ToPersianDigits(status.ExtraCount)} تمرین مازاد" : "")}")"
                             @onclick="() => SelectDate(currentDate)">
                         <span class="calendar-day-head">
                             <span class="calendar-day-weekday">@ShortDayName(currentDate.DayOfWeek)</span>
@@ -92,7 +92,7 @@
                             }
                             else if (hasReview)
                             {
-                                <span class="calendar-review-dot @(hasWeakReview ? "is-weak" : null)">@(hasWeakReview ? "مرور +۳/+۷" : "مرور")</span>
+                                <span class="calendar-review-dot @(hasWeakReview ? "is-weak" : null)">@if (hasWeakReview) { <text>مرور </text><bdi dir="ltr">+۳/+۷</bdi> } else { <text>مرور</text> }</span>
                             }
                         </span>
                     </button>
@@ -152,7 +152,7 @@
                         }
                         else
                         {
-                            <a class="calendar-review-link" href="@Chapter(topic.Id)">مرور@(isWeak ? " تقویتی" : "") <LearningText Text="@topic.Title" Inline="true" RichMarkdown="true" /></a>
+                            <a class="button-link calendar-review-link" href="@Chapter(topic.Id)">مرور@(isWeak ? " تقویتی" : "") <LearningText Text="@topic.Title" Inline="true" RichMarkdown="true" /></a>
                         }
                     }
                 </div>
@@ -203,7 +203,7 @@
                         }
                         else
                         {
-                            <a class="calendar-review-link" href="@Chapter(topic.Id)">مرور@(isWeakWeekly ? " تقویتی" : "") <LearningText Text="@topic.Title" Inline="true" RichMarkdown="true" /></a>
+                            <a class="button-link calendar-review-link" href="@Chapter(topic.Id)">مرور@(isWeakWeekly ? " تقویتی" : "") <LearningText Text="@topic.Title" Inline="true" RichMarkdown="true" /></a>
                         }
                     }
                 </li>

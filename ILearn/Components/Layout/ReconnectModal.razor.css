@@ -6,4 +6,4 @@
 .components-reconnect-paused .components-pause-visible,
 .components-reconnect-resume-failed .components-resume-failed-visible { display: block; }
 .components-reconnect-container { display: grid; gap: 12px; }
-#components-reconnect-modal::backdrop { background: rgb(0 0 0 / 25%); }
+#components-reconnect-modal::backdrop { background: var(--backdrop); }

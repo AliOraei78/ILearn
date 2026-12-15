@@ -13,7 +13,7 @@
         @if (SelectedCourse is { } coreCourse)
         {
             var placementResult = Data.CoursePlacements.GetValueOrDefault(coreCourse.Id);
-            <div class="work placement-banner">
+            <div class="placement-banner">
                 @if (placementResult is null)
                 {
                     <p><strong>تعیین مسیر آغاز دوره</strong> · فصل‌هایی که قبلاً بلدی را مستقیم روی Test-Out یا Skip بگذار تا وقتت هدر نرود.</p>
@@ -24,7 +24,7 @@
                 }
                 else
                 {
-                    <p><strong>تنظیم مسیر ثبت‌شده:</strong> @PersianDates.ToPersianDigits(placementResult.RecommendedReviewTopics.Length) فصل Test-Out/Skip · @PersianDates.ToPersianDigits(placementResult.RecommendedNewTopics.Length) فصل آموزش کامل</p>
+                    <p><strong>تنظیم مسیر ثبت‌شده:</strong> @PersianDates.ToPersianDigits(placementResult.RecommendedReviewTopics.Length) فصل <bdi dir="ltr">Test-Out/Skip</bdi> و @PersianDates.ToPersianDigits(placementResult.RecommendedNewTopics.Length) فصل آموزش کامل</p>
                 }
                 <div class="toolbar">
                     @if (OnStartCoursePlacement.HasDelegate)
@@ -128,7 +128,7 @@
                         <span>✓ تسلط تأیید شده@(state.ReviewOn is { } rev ? $" · مرور بعدی: {DateLabel(rev)}" : "")</span>
                         @if (nextTask is { Stage: StudyStage.Review })
                         {
-                            <button class="primary" disabled="@Busy" @onclick="() => OnStart.InvokeAsync((topic, !inActivePaths))">شروع مرور رسمی</button>
+                            <button type="button" class="primary" disabled="@Busy" @onclick="() => OnStart.InvokeAsync((topic, !inActivePaths))">شروع مرور رسمی</button>
                         }
                     </div>
                 }
@@ -165,7 +165,7 @@
                         <a class="button-link" href="/study?section=settings">افزودن به برنامهٔ یادگیری</a>
                         @if (Data.Settings is not null)
                         {
-                            <button disabled="@Busy" @onclick="() => OnStart.InvokeAsync((topic, true))">
+                            <button type="button" disabled="@Busy" @onclick="() => OnStart.InvokeAsync((topic, true))">
                                 @(nextTask.Stage == StudyStage.Lesson && state is not { Open: true } && nextTask.LessonPosition == 0
                                     ? "شروع رسمی (خارج از برنامهٔ روزانه)"
                                     : $"ادامهٔ {StageLabel(nextTask.Stage, topic)} (خارج از برنامهٔ روزانه)")
@@ -176,13 +176,13 @@
                 else if (nextTask.Stage == StudyStage.Lesson && state is not { Open: true } && nextTask.LessonPosition == 0)
                 {
                     <div class="toolbar">
-                        <button disabled="@Busy" @onclick="() => OnStart.InvokeAsync((topic, false))">شروع درس</button>
+                        <button type="button" disabled="@Busy" @onclick="() => OnStart.InvokeAsync((topic, false))">شروع درس</button>
                     </div>
                 }
                 else
                 {
                     <div class="toolbar">
-                        <button disabled="@Busy" @onclick="() => OnStart.InvokeAsync((topic, false))">ادامهٔ @StageLabel(nextTask.Stage, topic)</button>
+                        <button type="button" disabled="@Busy" @onclick="() => OnStart.InvokeAsync((topic, false))">ادامهٔ @StageLabel(nextTask.Stage, topic)</button>
                     </div>
                 }
             </li>

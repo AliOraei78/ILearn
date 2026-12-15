@@ -7,7 +7,7 @@
     <div class="study-day-heading">
         <div>
             <p class="muted">تمرین درهم‌آمیخته (Interleaving) بدون افشای نام فصل</p>
-            <h2 id="mock-interview-title">مصاحبهٔ آزمایشی کور (Blind Mock Interview)</h2>
+            <h2 id="mock-interview-title">مصاحبهٔ آزمایشی کور (<bdi dir="ltr">Blind Mock Interview</bdi>)</h2>
         </div>
         @if (phase == MockPhase.Active)
         {
@@ -19,7 +19,7 @@
 
     @if (phase == MockPhase.Setup)
     {
-        <p>در مصاحبهٔ واقعی هیچ‌کس نام فصل را به تو نمی‌گوید! این آزمون سؤالات را بدون عنوان فصل از مباحث انتخابی کنار هم می‌چیند و نقاط ضعفت را خودکار با مرور <strong>+۳ روزه</strong> روی تقویم قرار می‌دهد.</p>
+        <p>در مصاحبهٔ واقعی هیچ‌کس نام فصل را به تو نمی‌گوید! این آزمون سؤالات را بدون عنوان فصل از مباحث انتخابی کنار هم می‌چیند و نقاط ضعفت را خودکار با مرور <strong><bdi dir="ltr">+۳</bdi> روزه</strong> روی تقویم قرار می‌دهد.</p>
 
         <div class="study-fields">
             @if (CoreCourses.Length > 1)
@@ -29,7 +29,7 @@
                         <option value="all-core">همهٔ دوره‌های بازار کار</option>
                         @foreach (var coreCourse in CoreCourses)
                         {
-                            <option value="@coreCourse.Id">@coreCourse.Title</option>
+                            <option value="@coreCourse.Id">@LearningText.Isolate(coreCourse.Title)</option>
                         }
                     </select>
                 </label>
@@ -39,10 +39,10 @@
                 <select id="mock-scope-select" @bind="scope" disabled="@Busy">
                     <option value="unlocked">فصل‌های بازشده یا مطالعه‌شده</option>
                     <option value="mastered">فقط فصل‌های تسلط‌یافته (مرور ترکیبی)</option>
-                    <option value="all">@ScopeAllLabel</option>
+                    <option value="all">@LearningText.Isolate(ScopeAllLabel)</option>
                     @foreach (var phaseNum in AvailablePhases)
                     {
-                        <option value="@($"p{phaseNum}")">@PhaseLabel(phaseNum)</option>
+                        <option value="@($"p{phaseNum}")">@LearningText.Isolate(PhaseLabel(phaseNum))</option>
                     }
                 </select>
             </label>
@@ -109,7 +109,7 @@
                                ScoreBarLabel="امتیاز این سؤال:"
                                SubmitOfflineLabel="@(IsLastQuestion ? "ثبت نهایی و نمایش کارنامه" : "ثبت و رفتن به سؤال بعدی")"
                                PassThreshold="@EffectivePassThreshold"
-                               GetScoreStatusText="@((score, flags) => score >= EffectivePassThreshold && flags == 0 ? "✓ قبول" : "نیازمند مرور +۳ روزه در تقویم")"
+                               GetScoreStatusText="@((score, flags) => score >= EffectivePassThreshold && flags == 0 ? "✓ قبول" : "نیازمند مرور \u2066+۳\u2069 روزه در تقویم")"
                                OnSubmitOffline="SubmitOfflineAndAdvance">
             <ExtraActions>
                 <button type="button" disabled="@(Busy || evaluatingAi)" @onclick="CancelMock">انصراف</button>

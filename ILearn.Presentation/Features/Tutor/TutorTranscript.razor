@@ -31,13 +31,15 @@
     <article class="tutor-turn" @key="turn.Id" id="@($"tutor-turn-{turn.Id}")">
         <div class="tutor-question">
             <div class="tutor-bubble-head">
-                <small class="muted">تو · <LearningText Text="@turn.Topic" Inline="true" /><bdi dir="ltr">@FormatTime(turn.CreatedAt)</bdi></small>
+                @{ var turnTime = FormatTime(turn.CreatedAt); }
+                <small class="muted">تو · <LearningText Text="@turn.Topic" Inline="true" />@if (!string.IsNullOrEmpty(turnTime)) { <text> | </text><bdi dir="ltr">@turnTime</bdi> }</small>
             </div>
             <p dir="auto">@turn.Question</p>
         </div>
         <div class="tutor-reply">
             <div class="tutor-bubble-head">
-                <small class="muted">مربی<bdi dir="ltr">@FormatTime(turn.CreatedAt)</bdi></small>
+                @{ var replyTime = FormatTime(turn.CreatedAt); }
+                <small class="muted"><span>مربی</span>@if (!string.IsNullOrEmpty(replyTime)) { <text> | </text><bdi dir="ltr">@replyTime</bdi> }</small>
                 <button type="button" class="tutor-copy-btn"
                         aria-label="@(CopiedTurnId == turn.Id ? "پاسخ کپی شد" : "کپی متن پاسخ مربی")"
                         @onclick="() => OnCopyReply.InvokeAsync((turn.Id, turn.Answer))">
@@ -54,7 +56,8 @@
     <article class="tutor-turn tutor-turn-pending">
         <div class="tutor-question">
             <div class="tutor-bubble-head">
-                <small class="muted">تو · <LearningText Text="@(PendingTopic ?? ContextTopic)" Inline="true" /><bdi dir="ltr">@FormatTime(PendingCreatedAt)</bdi></small>
+                @{ var pendingTime = FormatTime(PendingCreatedAt); }
+                <small class="muted">تو · <LearningText Text="@(PendingTopic ?? ContextTopic)" Inline="true" />@if (!string.IsNullOrEmpty(pendingTime)) { <text> | </text><bdi dir="ltr">@pendingTime</bdi> }</small>
             </div>
             <p dir="auto">@PendingQuestion</p>
         </div>

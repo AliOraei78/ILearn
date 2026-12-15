@@ -51,6 +51,7 @@ public static class LearningMarkdownParser
         RegexOptions.Compiled | RegexOptions.IgnorePatternWhitespace);
 
     static readonly Regex InlineBacktick = new(@"`([^`\r\n]+)`", RegexOptions.Compiled);
+    static readonly Regex CliFlagRegex = new(@"(?:(?<=^)|(?<=\s))(?:--[A-Za-z0-9][A-Za-z0-9-]*|-[A-Za-z][A-Za-z0-9-]*)", RegexOptions.Compiled);
 
     public static List<MarkdownBlock> ParseMarkdownBlocks(string text)
     {
@@ -196,50 +197,85 @@ public static class LearningMarkdownParser
         }
     };
 
-    public static RenderFragment RenderRichInline(string value, bool allowBold = true, bool allowItalic = true) => builder =>
+    public static RenderFragment RenderRichInline(string value, bool allowBold = true, bool allowItalic = true) =>
+        RenderRichInlineCore(value, allowBold, allowItalic, Direction(value) == "rtl");
+
+    static RenderFragment RenderRichInlineCore(string value, bool allowBold, bool allowItalic, bool isRtl) => builder =>
     {
         var position = 0;
         foreach (Match match in RichInlineRegex.Matches(value))
         {
             if (match.Index > position)
-                builder.AddContent(0, RenderBidiContent(value[position..match.Index]));
+                builder.AddContent(0, RenderBidiContentCore(value[position..match.Index], isRtl));
 
             if (match.Groups["code"].Success)
             {
+                var codeText = match.Value[1..^1];
+                var prevChar = match.Index > 0 ? value[match.Index - 1] : '\0';
+                var nextIndex = match.Index + match.Length;
+                var nextChar = nextIndex < value.Length ? value[nextIndex] : '\0';
+                if (isRtl && prevChar == '(')
+                    builder.AddContent(9, "\u200F");
                 builder.OpenElement(10, "code");
                 builder.AddAttribute(11, "class", "inline-code");
                 builder.AddAttribute(12, "dir", "ltr");
-                builder.AddContent(13, match.Value[1..^1]);
+                builder.AddContent(13, RenderInlineCodeText(codeText));
                 builder.CloseElement();
+                if (isRtl && nextChar is ')' or '،')
+                    builder.AddContent(14, "\u200F");
             }
             else if (allowBold && match.Groups["bold"].Success)
             {
                 builder.OpenElement(20, "strong");
-                builder.AddContent(21, RenderRichInline(match.Value[2..^2], allowBold: false, allowItalic: allowItalic));
+                builder.AddContent(21, RenderRichInlineCore(match.Value[2..^2], allowBold: false, allowItalic: allowItalic, isRtl));
                 builder.CloseElement();
             }
             else if (allowItalic && match.Groups["italic"].Success)
             {
                 builder.OpenElement(25, "em");
-                builder.AddContent(26, RenderRichInline(match.Value[1..^1], allowBold: allowBold, allowItalic: false));
+                builder.AddContent(26, RenderRichInlineCore(match.Value[1..^1], allowBold: allowBold, allowItalic: false, isRtl));
                 builder.CloseElement();
             }
             else
             {
-                builder.AddContent(30, RenderBidiContent(match.Value));
+                builder.AddContent(30, RenderBidiContentCore(match.Value, isRtl));
             }
             position = match.Index + match.Length;
         }
         if (position < value.Length)
-            builder.AddContent(40, RenderBidiContent(value[position..]));
+            builder.AddContent(40, RenderBidiContentCore(value[position..], isRtl));
     };
 
-    public static RenderFragment RenderBidiContent(string value) => builder =>
+    static RenderFragment RenderInlineCodeText(string codeText) => builder =>
+    {
+        var position = 0;
+        foreach (Match match in CliFlagRegex.Matches(codeText))
+        {
+            if (match.Index > position)
+                builder.AddContent(0, codeText[position..match.Index]);
+            builder.OpenElement(1, "span");
+            builder.AddAttribute(2, "class", "no-break");
+            builder.AddContent(3, match.Value);
+            builder.CloseElement();
+            position = match.Index + match.Length;
+        }
+        if (position < codeText.Length)
+            builder.AddContent(4, codeText[position..]);
+    };
+
+    public static RenderFragment RenderBidiContent(string value) =>
+        RenderBidiContentCore(value, Direction(value) == "rtl");
+
+    static RenderFragment RenderBidiContentCore(string value, bool isRtl) => builder =>
     {
         var position = 0;
         foreach (Match match in MatchBidiSegments(value))
         {
-            builder.AddContent(0, value[position..match.Index]);
+            var gap = value[position..match.Index];
+            if (isRtl && position > 0 && gap.Contains('،') && gap.All(c => c == '،' || char.IsWhiteSpace(c)))
+                builder.AddContent(0, "\u200F" + gap + "\u200F");
+            else
+                builder.AddContent(0, gap);
             builder.OpenElement(1, "bdi");
             builder.AddAttribute(2, "dir", "ltr");
             builder.AddContent(3, FragmentText(match));

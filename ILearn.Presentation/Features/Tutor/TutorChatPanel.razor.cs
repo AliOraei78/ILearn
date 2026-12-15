@@ -233,8 +233,8 @@ public partial class TutorChatPanel
                 HttpStatusCode.TooManyRequests =>
                     "درخواست‌های سرویس هوش مصنوعی موقتاً به سقف رسیده (۴۲۹)؛ چند لحظه بعد دوباره تلاش کن.",
                 _ => Experience.LocalProfile
-                    ? $"اتصال به سرویس هوش مصنوعی برقرار نشد{(httpEx.StatusCode is { } statusCode ? $" (کد {(int)statusCode})" : "")}. کلید، Endpoint یا سرویس محلی را بررسی کن."
-                    : $"اتصال به سرویس هوش مصنوعی برقرار نشد{(httpEx.StatusCode is { } otherCode ? $" (کد {(int)otherCode})" : "")}. تنظیمات هوش مصنوعی یا اینترنت را بررسی کن."
+                    ? $"اتصال به سرویس هوش مصنوعی برقرار نشد{(httpEx.StatusCode is { } statusCode ? $" (کد {PersianDates.ToPersianDigits((int)statusCode)})" : "")}. کلید، Endpoint یا سرویس محلی را بررسی کن."
+                    : $"اتصال به سرویس هوش مصنوعی برقرار نشد{(httpEx.StatusCode is { } otherCode ? $" (کد {PersianDates.ToPersianDigits((int)otherCode)})" : "")}. تنظیمات هوش مصنوعی یا اینترنت را بررسی کن."
             };
         }
         if (ex is OperationCanceledException or TimeoutException)
@@ -262,6 +262,6 @@ public partial class TutorChatPanel
         var local = tzOffsetMinutes.HasValue
             ? value.ToOffset(TimeSpan.FromMinutes(-tzOffsetMinutes.Value))
             : value.ToLocalTime();
-        return $" · {local:HH:mm}";
+        return PersianDates.ToPersianDigits($"{local:HH:mm}");
     }
 }
