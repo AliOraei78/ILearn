@@ -16,16 +16,15 @@
             ? $"بخش {PersianDates.ToPersianDigits(chapter.ActiveSessionNumber(Task.LessonPosition))} از {PersianDates.ToPersianDigits(chapter.ActiveSessionCount())}"
             : lab is not null
                 ? $"آزمایشگاه {PersianDates.ToPersianDigits(labSeq)} از {PersianDates.ToPersianDigits(chapter.PracticalLabs.Length)} · {(lab.LabTier == LabTier.CrisisLab ? "CrisisLab" : "MicroLab")}"
-                : StageLabel(Task.Stage, Task.Topic))</span>
+                : IsWeakReview ? "مرور تقویتی" : StageLabel(Task.Stage, Task.Topic))</span>
     </div>
     @if (excerpt.Length > 0)
     {
-        <pre dir="ltr" tabindex="0"><code>@excerpt</code></pre>
+        <pre dir="ltr" tabindex="0"><code>@LearningMarkdownParser.RenderCodeWithBidiComments(excerpt)</code></pre>
     }
     @if (lab is not null)
     {
         <p class="muted"><code class="inline-code" dir="ltr">@lab.IsolatedModulePath</code></p>
-        <p><LearningText Text="@lab.Title" Inline="true" RichMarkdown="true" /></p>
     }
     else
     {
@@ -35,4 +34,5 @@
 
 @code {
     [Parameter, EditorRequired] public StudyTask Task { get; set; } = null!;
+    [Parameter] public bool IsWeakReview { get; set; }
 }

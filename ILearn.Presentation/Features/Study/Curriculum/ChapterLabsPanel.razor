@@ -1,5 +1,5 @@
 <section class="chapter-hub-panel" aria-label="آزمایشگاه‌های عملی PRIMM">
-    <h3>آزمایشگاه‌های عملی (PRIMM · ShopCore)</h3>
+    <h3>آزمایشگاه‌های عملی</h3>
     <ul class="study-list">
         @{
             var orderedLabs = Lesson.OrderedPracticalLabs();
@@ -14,54 +14,58 @@
             var skippedLab = State?.SkippedLabIds.Contains(lab.Id) == true || lp?.Status == LabProgressStatus.Skipped;
             var doneLab = lp?.Status == LabProgressStatus.Completed;
             var previouslyCompletedLab = !doneLab && lp?.CompletedOnce == true;
-            <li @key="lab.Id">
-                <strong>
-                    <span class="study-step-num">@PersianDates.ToPersianDigits(labNum)</span>
-                    <bdi class="study-lesson-id">@lab.Id</bdi> · <LearningText Text="@lab.Title" Inline="true" RichMarkdown="true" />
-                    @if (optional && !doneLab && !previouslyCompletedLab)
-                    {
-                        <span class="badge is-optional">آزمایشگاه پیشنهادی (اختیاری)</span>
-                    }
-                    else if (doneLab)
-                    {
-                        <span class="exercise-status-badge is-done">تکمیل‌شده ✓</span>
-                    }
-                    else if (previouslyCompletedLab)
-                    {
-                        <span class="exercise-status-badge">قبلاً تکمیل‌شده · نیازمند مرور</span>
-                    }
-                    else if (skippedLab)
-                    {
-                        <span class="exercise-kind-badge">Skip‌شده</span>
-                    }
-                    else if (lp?.Status == LabProgressStatus.InProgress)
-                    {
-                        <span class="exercise-kind-badge">در حال انجام (@PersianDates.ToPersianDigits(Math.Max(1, lp.RemainingEstimatedMinutes)) دقیقه باقیمانده)</span>
-                    }
-                </strong>
-                <span class="muted">@(linkedLessonNum is { } ln ? $"پس از درس {PersianDates.ToPersianDigits(ln)} · " : "")@(lab.LabTier == LabTier.CrisisLab ? "CrisisLab" : "MicroLab") · تخمین @PersianDates.ToPersianDigits(lab.EstimatedMinutes) دقیقه · مسیر <code class="inline-code" dir="ltr">@lab.IsolatedModulePath</code></span>
+            <li @key="lab.Id" class="chapter-row">
+                <div class="chapter-row-main">
+                    <div class="row-title-line">
+                        <span class="study-step-num">@PersianDates.ToPersianDigits(labNum)</span>
+                        <bdi class="study-lesson-id">@lab.Id</bdi>
+                        <strong><LearningText Text="@lab.Title" Inline="true" RichMarkdown="true" /></strong>
+                        @if (optional && !doneLab && !previouslyCompletedLab)
+                        {
+                            <span class="badge is-optional"><PixelIcon Kind="lab" Size="14" /><span>اختیاری</span></span>
+                        }
+                        else if (doneLab)
+                        {
+                            <span class="exercise-status-badge is-done"><PixelIcon Kind="check" Size="14" /><span>تکمیل‌شده</span></span>
+                        }
+                        else if (previouslyCompletedLab)
+                        {
+                            <span class="exercise-status-badge">نیازمند مرور</span>
+                        }
+                        else if (skippedLab)
+                        {
+                            <span class="exercise-kind-badge">Skip شده</span>
+                        }
+                        else if (lp?.Status == LabProgressStatus.InProgress)
+                        {
+                            <span class="exercise-kind-badge">در حال انجام (@PersianDates.ToPersianDigits(Math.Max(1, lp.RemainingEstimatedMinutes)) دقیقه باقیمانده)</span>
+                        }
+                    </div>
+                    <span class="muted">@(linkedLessonNum is { } ln ? $"پس از درس {PersianDates.ToPersianDigits(ln)} · " : "")@(lab.LabTier == LabTier.CrisisLab ? "CrisisLab" : "MicroLab")</span>
+                    <span class="lab-module-path"><code class="inline-code" dir="ltr">@lab.IsolatedModulePath</code></span>
+                </div>
                 @if (Data?.Settings is not null && OnStartLab.HasDelegate)
                 {
                     var canRunLab = Unlocked || State is { Mastered: true } or { EverMastered: true } || State?.RemedialLabIds.Contains(lab.Id) == true;
-                    if (canRunLab)
-                    {
-                        <div class="toolbar">
-                            <button type="button" class="@(!doneLab && !optional ? "primary" : null)" disabled="@Busy"
+                    <div class="chapter-row-actions">
+                        @if (canRunLab)
+                        {
+                            <button type="button" disabled="@Busy"
                                     @onclick="() => OnStartLab.InvokeAsync((Topic, lab.Id))">
                                 @(doneLab ? "مرور دوبارهٔ آزمایش" : lp?.Status == LabProgressStatus.InProgress ? "ادامهٔ آزمایش" : "اجرای آزمایشگاه")
                             </button>
                             @if (!doneLab && !skippedLab && State is not { Mastered: true } and not { Skipped: true } && OnSkipLab.HasDelegate)
                             {
-                                <button type="button" disabled="@Busy" @onclick="() => OnSkipLab.InvokeAsync((Topic, lab.Id))">
+                                <button type="button" class="btn-quiet" disabled="@Busy" @onclick="() => OnSkipLab.InvokeAsync((Topic, lab.Id))">
                                     رد کردن آزمایشگاه (Skip)
                                 </button>
                             }
-                        </div>
-                    }
-                    else
-                    {
-                        <p class="muted">برای اجرای رسمی این آزمایشگاه ابتدا پیش‌نیازهای فصل را کامل کن یا Test-Out بده.</p>
-                    }
+                        }
+                        else
+                        {
+                            <p class="muted">پیش‌نیاز باقی‌مانده یا Test-Out</p>
+                        }
+                    </div>
                 }
             </li>
         }

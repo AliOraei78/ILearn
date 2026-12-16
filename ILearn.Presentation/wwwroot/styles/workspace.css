@@ -23,7 +23,7 @@
 .player-bar-account { display: flex; align-items: center; gap: 8px; min-width: 0; }
 .player-bar-character canvas { display: block; width: 40px; height: 40px; }
 .player-bar-identity { display: grid; gap: 2px; min-width: 0; }
-.player-bar-identity strong { overflow-wrap: anywhere; }
+.player-bar-identity strong { overflow-wrap: break-word; }
 .player-bar-progress { min-width: 0; }
 .player-bar-progress progress { display: block; margin-block: 5px; }
 .player-bar-identity span, .player-bar-progress label, .player-bar-xp { font-size: .76rem; color: var(--muted); }
@@ -108,8 +108,8 @@
     .study-player-bar .player-bar-actions { grid-column: auto; }
 }
 
-@media (max-width: 330px) {
-    .study-player-bar .player-bar-inner { grid-template-columns: minmax(0, 1fr); gap: 8px; }
+@media (max-width: 520px) {
+    .study-player-bar .player-bar-inner { grid-template-columns: minmax(0, 1fr); gap: 10px 12px; }
 }
 
 @media (max-height: 500px) {

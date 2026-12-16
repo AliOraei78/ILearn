@@ -26,6 +26,15 @@ public sealed class InterviewSimulatorService(
     public static int SelectReviewScenarioIndex(Lesson lesson, StudyTopicProgress? state) =>
         BlindMockInterviewService.SelectReviewScenarioIndex(lesson, state);
 
+    public static bool IsOfficialAttempt(
+        StudyTopicProgress? state,
+        int scenarioIndex,
+        bool isTestOut,
+        bool countAsOfficialReview) =>
+        scenarioIndex == 0 ||
+        isTestOut ||
+        (countAsOfficialReview && state is { Stage: StudyStage.Review } or { WeakReviewPending: true } or { RemedialReturnToInterview: true });
+
     public static bool CanJumpToInterviewSimulator(Lesson lesson, StudyTopicProgress? state, bool testOut = false) =>
         TestOutService.CanJumpToInterviewSimulator(lesson, state, testOut);
 
@@ -47,6 +56,29 @@ public sealed class InterviewSimulatorService(
         OfflineRubricGrader.Grade(challenge, metMask, redFlagMask, isPrimaryScenario, repeatFoundationPractice, passScore);
 
     public InterviewSimulationRecord SubmitInterviewSimulation(
+        StudyTopic topic,
+        StudyProgress progress,
+        DateOnly date,
+        DateTimeOffset now,
+        string mainAnswer,
+        string[] followUpAnswers,
+        int score,
+        string evaluationMode,
+        string summary,
+        string[] metCriteria,
+        string[] missedCriteria,
+        string[] detectedRedFlags,
+        string nextHint,
+        int scenarioIndex = 0,
+        int elapsedSeconds = 0,
+        bool countAsOfficialReview = false,
+        bool isTestOut = false) =>
+        SubmitInterviewSimulationWithSchedule(
+            topic, progress, date, now, mainAnswer, followUpAnswers, score, evaluationMode,
+            summary, metCriteria, missedCriteria, detectedRedFlags, nextHint,
+            scenarioIndex, elapsedSeconds, countAsOfficialReview, isTestOut).Record;
+
+    public (InterviewSimulationRecord Record, ReviewScheduleUpdate? ScheduleUpdate) SubmitInterviewSimulationWithSchedule(
         StudyTopic topic,
         StudyProgress progress,
         DateOnly date,
@@ -109,7 +141,7 @@ public sealed class InterviewSimulatorService(
 
         var challenge = interviews[scenarioIndex];
         var (checkedIndices, flagIndices) = OfflineRubricGrader.MapRubricIndices(challenge, metCriteria, detectedRedFlags);
-        var isOfficialAttempt = scenarioIndex == 0 || isTestOut || (countAsOfficialReview && state.Stage == StudyStage.Review);
+        var isOfficialAttempt = IsOfficialAttempt(state, scenarioIndex, isTestOut, countAsOfficialReview);
         var mode = !isOfficialAttempt
             ? AssessmentAttemptMode.Practice
             : isTestOut && !(wasPreviouslyMastered && state.Stage == StudyStage.Review)
@@ -140,7 +172,7 @@ public sealed class InterviewSimulatorService(
                 [],
                 now,
                 StudyDate: date));
-            return record;
+            return (record, null);
         }
 
         state.ActiveSince ??= now.AddSeconds(-durationSeconds);
@@ -149,7 +181,7 @@ public sealed class InterviewSimulatorService(
         var attemptStage = state.Stage == StudyStage.Review ? StudyStage.Review : StudyStage.Assessment;
         state.WeakSkills = missedCriteria.Concat(detectedRedFlags).Distinct(StringComparer.Ordinal).ToArray();
 
-        var next = ApplyOfficialAttemptOutcome(
+        var (next, scheduleUpdate) = ApplyOfficialAttemptOutcome(
             topic, progress, state, challenge, passed, isTestOut, wasPreviouslyMastered, wasWeakRemedial,
             attemptStage, missedCriteria, detectedRedFlags, date, now);
 
@@ -187,7 +219,7 @@ public sealed class InterviewSimulatorService(
         if (progress.Settings is not null)
             planner.SyncDayPlan(progress, date);
 
-        return record;
+        return (record, scheduleUpdate);
     }
 
     public void RecordMockInterviewOutcome(
@@ -215,7 +247,7 @@ public sealed class InterviewSimulatorService(
         int count) =>
         BlindMockInterviewService.SelectCandidates(planner, data, courseScope, selectedScope, count);
 
-    StudyStage ApplyOfficialAttemptOutcome(
+    (StudyStage NextStage, ReviewScheduleUpdate? ScheduleUpdate) ApplyOfficialAttemptOutcome(
         StudyTopic topic,
         StudyProgress progress,
         StudyTopicProgress state,
@@ -230,6 +262,7 @@ public sealed class InterviewSimulatorService(
         DateOnly date,
         DateTimeOffset now)
     {
+        var reviewOptions = StudyScheduleSettings.CreateReviewOptions(progress.Settings);
         if (passed)
         {
             state.Mastered = true;
@@ -240,12 +273,12 @@ public sealed class InterviewSimulatorService(
             state.RemedialLessonResumeIndices.Clear();
             state.RemedialLabIds.Clear();
             state.RemedialReturnToInterview = false;
-            StudySessionEngine.UpdateReviewSchedule(topic, state, date, wasPreviouslyMastered, wasWeakRemedial);
-            return StudyStage.Review;
+            var update = SpacedRepetitionScheduler.RecordPass(topic, state, date, wasPreviouslyMastered, wasWeakRemedial, reviewOptions, progress);
+            return (StudyStage.Review, update);
         }
 
         if (topic.Source.JobReady?.IsFoundationPrimer == true && !topic.Source.IsModularV4 && attemptStage == StudyStage.Assessment && !wasPreviouslyMastered && !isTestOut)
-            return StudyStage.Practice;
+            return (StudyStage.Practice, null);
 
         RemedialTargetRouter.PopulateRemedialTargets(topic, progress, state, challenge, missedCriteria, detectedRedFlags, now);
         if (wasPreviouslyMastered)
@@ -258,7 +291,7 @@ public sealed class InterviewSimulatorService(
         {
             state.WeakReviewPending = false;
             state.ReviewOn = null;
-            return RemedialTargetRouter.NextRemedialOrFallbackStage(topic, state);
+            return (RemedialTargetRouter.NextRemedialOrFallbackStage(topic, state), null);
         }
 
         if (topic.Source.IsModularV4 && !wasPreviouslyMastered)
@@ -266,16 +299,14 @@ public sealed class InterviewSimulatorService(
             AssignFallbackModularRemedialTargetIfEmpty(topic, state);
             state.WeakReviewPending = false;
             state.ReviewOn = null;
-            return state.RemedialLessonResumeIndices.Count > 0 || state.RemedialLabIds.Count > 0
+            var nextStage = state.RemedialLessonResumeIndices.Count > 0 || state.RemedialLabIds.Count > 0
                 ? RemedialTargetRouter.NextRemedialOrFallbackStage(topic, state)
                 : StudyStage.Assessment;
+            return (nextStage, null);
         }
 
-        var nextDays = state.WeakReviewStep <= 0 ? 3 : state.WeakReviewStep == 1 ? 7 : 14;
-        state.WeakReviewPending = true;
-        state.WeakReviewStep = Math.Min(3, state.WeakReviewStep + 1);
-        state.ReviewOn = date.AddDays(nextDays);
-        return StudyStage.Review;
+        var lapseUpdate = SpacedRepetitionScheduler.RecordLapse(state, date, reviewOptions, scheduleRelearn: true);
+        return (StudyStage.Review, lapseUpdate);
     }
 
     static void AssignFallbackModularRemedialTargetIfEmpty(StudyTopic topic, StudyTopicProgress state)

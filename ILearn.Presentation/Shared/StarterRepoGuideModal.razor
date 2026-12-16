@@ -25,7 +25,7 @@
                         role="tab"
                         class="starter-tab @(activeTab == "scratch" ? "is-active" : null)"
                         aria-selected="@(activeTab == "scratch" ? "true" : "false")"
-                        aria-controls="@($"{titleId}-panel-scratch")"
+                        aria-controls="@(activeTab == "scratch" ? $"{titleId}-panel-scratch" : null)"
                         tabindex="@(activeTab == "scratch" ? 0 : -1)"
                         @ref="scratchTabRef"
                         @onclick='() => activeTab = "scratch"'>
@@ -36,7 +36,7 @@
                         role="tab"
                         class="starter-tab @(activeTab == "quick" ? "is-active" : null)"
                         aria-selected="@(activeTab == "quick" ? "true" : "false")"
-                        aria-controls="@($"{titleId}-panel-quick")"
+                        aria-controls="@(activeTab == "quick" ? $"{titleId}-panel-quick" : null)"
                         tabindex="@(activeTab == "quick" ? 0 : -1)"
                         @ref="quickTabRef"
                         @onclick='() => activeTab = "quick"'>

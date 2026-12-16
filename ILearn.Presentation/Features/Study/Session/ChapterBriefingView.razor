@@ -5,12 +5,7 @@
         : meta?.Interview?.MainQuestion;
 }
 
-<section class="chapter-briefing" aria-labelledby="briefing-heading">
-    <header class="briefing-header">
-        <h3 id="briefing-heading">معارفهٔ سریع و نقشهٔ فصل</h3>
-        <p class="muted">این نقشهٔ ساده فقط یک‌بار در ابتدای فصل می‌آید تا تصویر کلی، هدف عملی و خطاهای رایج را با زبان ساده ببینی و وارد اولین درس شوی.</p>
-    </header>
-
+<section class="chapter-briefing" aria-label="معارفهٔ فصل">
     @if (!string.IsNullOrWhiteSpace(coreQuestion))
     {
         <div class="briefing-card is-highlight">
@@ -84,7 +79,7 @@
         @if (CanTestOut && OnStartTestOut.HasDelegate)
         {
             <button type="button" class="@(BeginnerMode ? "btn-subtle" : null)" disabled="@Busy" @onclick="OnStartTestOut">
-                قبلاً مسلطم · ورود مستقیم به مصاحبه (Test-Out)
+                مصاحبه مستقیم (Test-Out)
             </button>
         }
     </div>

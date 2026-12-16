@@ -2,7 +2,10 @@
 @implements IAsyncDisposable
 
 @{
-    var tierLabel = Lab.LabTier == LabTier.CrisisLab ? "آزمایشگاه بحران (CrisisLab)" : "آزمایشگاه سریع (MicroLab)";
+    var tierLabel = Lab.LabTier == LabTier.CrisisLab ? "CrisisLab" : "MicroLab";
+    var hasCustomSetup = !string.IsNullOrWhiteSpace(Lab.RequiredPackagesAndSetup) &&
+        !(Lab.RequiredPackagesAndSetup.Contains("بدون Docker و دیتابیس", StringComparison.Ordinal) &&
+          Lab.RequiredPackagesAndSetup.StartsWith("فقط `.NET SDK`", StringComparison.Ordinal));
     var remainingMins = Progress?.Status == LabProgressStatus.InProgress
         ? (Progress.RemainingEstimatedMinutes > 0 ? Math.Min(Math.Max(1, Lab.EstimatedMinutes), Progress.RemainingEstimatedMinutes) : 1)
         : Math.Max(1, Lab.EstimatedMinutes);
@@ -13,83 +16,58 @@
     <header class="lab-header">
         <div class="lab-badges">
             <span class="badge">@tierLabel</span>
-            <span class="badge">@PrimmContentParser.ArchetypeLabel(Lab.LabArchetype)</span>
-            <span class="badge">تخمین: @PersianDates.ToPersianDigits(Lab.EstimatedMinutes) دقیقه@(Progress?.Status == LabProgressStatus.InProgress ? $" (باقی‌مانده: {PersianDates.ToPersianDigits(remainingMins)} دقیقه)" : "")</span>
-            @if (SuggestedBlockMinutes > 0 && SuggestedBlockMinutes < remainingMins)
-            {
-                <span class="badge">برش پیشنهادی امروز: حدود @PersianDates.ToPersianDigits(SuggestedBlockMinutes) دقیقه</span>
-            }
             @if (IsSuggestedOptional)
             {
-                <span class="badge is-optional">آزمایشگاه پیشنهادی (اختیاری)</span>
+                <span class="badge is-optional">اختیاری</span>
             }
         </div>
         <h3 id="lab-title"><LearningText Text="@Lab.Title" Inline="true" RichMarkdown="true" /></h3>
-        <p class="muted">مسیر ماژول ایزوله در مخزن <bdi dir="ltr">ShopCore</bdi>: <code class="inline-code" dir="ltr">@Lab.IsolatedModulePath</code></p>
-        @if (IsSuggestedOptional)
-        {
-            <p class="muted">این فصل قبلاً پاس شده است؛ این آزمایشگاه جدید برای تمرین عملی و رزومه‌سازی است و مسیر فصل‌های بعدی را قفل نمی‌کند.</p>
-        }
-        <div class="toolbar">
-            <button type="button" @onclick="() => showStarterRepo = true">
-                راه‌اندازی مخزن پایه (Starter Repo · ShopCore)
-            </button>
-        </div>
+        <p class="muted">ماژول: <code class="inline-code" dir="ltr">@Lab.IsolatedModulePath</code></p>
     </header>
 
-    <details class="lab-beginner-help">
-        <summary>راهنمای سریع تازه‌کارها: چطور آزمایش را اجرا و تست را سبز کنم؟</summary>
-        <ul>
-            <li><strong>۱) ابتدا پیش‌بینی (Predict):</strong> در کادر مرحلهٔ ۱ حدس خودت را بنویس (دست‌کم ۱۰ نویسه) تا مراحل ۲ تا ۵ باز شوند.</li>
-            <li><strong>۲) مشاهده در <bdi dir="ltr">ShopCore</bdi> (<bdi dir="ltr">Run</bdi>):</strong> دستور آمادهٔ مرحلهٔ ۲ را در ترمینال داخل پوشهٔ <code class="inline-code" dir="ltr">samples/ShopCore</code> اجرا کن (نشانگر <code class="inline-code" dir="ltr">[Fact]</code> معرف یک تست مستقل در <bdi dir="ltr">xUnit</bdi> و <code class="inline-code" dir="ltr">Assert.Equal</code> بررسی برابری خروجی است).</li>
-            <li><strong>۳) کشف و اصلاح (Investigate &amp; Modify):</strong> ریزآزمایش‌های مرحلهٔ ۳ را امتحان کن، سپس کد منبع ماژول را اصلاح کن و تست‌های پذیرش مرحلهٔ ۴ را برای سبز شدن اجرا بگیر.</li>
-        </ul>
-    </details>
-
-    <div class="lab-section">
-        <h4>پیشنیاز و راه‌اندازی ماژول</h4>
-        <LearningText Text="@Lab.RequiredPackagesAndSetup" RichMarkdown="true" />
-    </div>
+    @if (hasCustomSetup)
+    {
+        <div class="lab-section">
+            <h4>پیش‌نیاز و راه‌اندازی ماژول</h4>
+            <LearningText Text="@Lab.RequiredPackagesAndSetup" RichMarkdown="true" />
+        </div>
+    }
 
     <div class="lab-section is-primm-predict">
-        <h4>مرحلهٔ ۱ (Predict) — پیش‌بینی پیش از اجرا</h4>
+        <h4>۱. پیش‌بینی</h4>
         @if (!string.IsNullOrWhiteSpace(Lab.InitialExperimentCode))
         {
-            <pre tabindex="0" class="starter-code" dir="ltr"><code>@Lab.InitialExperimentCode</code></pre>
+            <pre tabindex="0" class="starter-code" dir="ltr"><code>@LearningMarkdownParser.RenderCodeWithBidiComments(Lab.InitialExperimentCode)</code></pre>
         }
         <LearningText Text="@Lab.PredictPrompt" RichMarkdown="true" />
         <label class="lab-field">
-            <span>پیش‌بینی یا فرضیهٔ خودت پیش از اجرای کد (حداقل ۱۰ نویسه برای باز شدن مرحلهٔ اجرا):</span>
+            <span class="sr-only">پیش‌بینی پیش از اجرای کد</span>
             <textarea rows="3" maxlength="16000" disabled="@Busy"
                       @bind="predictAnswer" @bind:event="oninput" @bind:after="OnPredictInput"
-                      placeholder="قبل از اجرای دستور یا تست، بنویس انتظار داری چه خروجی/خطایی یا رفتاری ببینی..."></textarea>
+                      placeholder="حدست را بنویس (حداقل ۱۰ نویسه)…"></textarea>
             @{
                 var predictLen = predictAnswer.Trim().Length;
             }
-            <span class="lab-char-count @(predictLen >= 10 ? "is-unlocked" : null)">
-                @PersianDates.ToPersianDigits(predictLen) نویسه@(predictLen < 10
-                    ? $" · برای باز شدن گام‌های بعدی دست‌کم {PersianDates.ToPersianDigits(10 - predictLen)} نویسه دیگر بنویس"
-                    : predictLen < 20
-                        ? " · مراحل ۲ تا ۵ باز شد ✓ (توصیه: چند کلمه دقیق‌تر بنویس)"
-                        : " · آماده و دقیق ✓")
-            </span>
+            @if (predictLen < 10)
+            {
+                <span class="lab-char-count">@PersianDates.ToPersianDigits(predictLen) از ۱۰ نویسه</span>
+            }
         </label>
     </div>
 
     @if (!PredictUnlocked)
     {
         <div class="lab-section lab-primm-locked" role="status">
-            <h4>مراحل ۲ تا ۵ (Run / Investigate / Modify / Make) — قفل تا ثبت پیش‌بینی</h4>
-            <p class="lab-gate-notice">طبق الگوی PRIMM، ابتدا فرضیهٔ خودت را در مرحلهٔ ۱ (حداقل ۱۰ نویسه) بنویس تا دستور اجرا، خروجی مورد انتظار، ریزآزمایش‌های بررسی ریشه، مأموریت اصلاح و تمرین انتقال باز شوند.</p>
+            <p class="lab-gate-notice">برای باز شدن مراحل بعدی، حداقل ۱۰ نویسه در پیش‌بینی بنویس.</p>
         </div>
     }
     else
     {
         <div class="lab-section lab-primm-stage is-run">
-            <h4>مرحلهٔ ۲ (Run &amp; Observe) — اجرا و مشاهده</h4>
+            <h4>۲. اجرا و مشاهده</h4>
             <LearningText Text="@Lab.HowToRunAndObserve" RichMarkdown="true" CopyCode="CopyTextAsync" />
             <div class="lab-expected-output">
-                <strong>خروجی اولیهٔ مورد انتظار:</strong>
+                <strong>خروجی مورد انتظار:</strong>
                 <LearningText Text="@Lab.ExpectedInitialOutput" RichMarkdown="true" />
             </div>
         </div>
@@ -97,43 +75,41 @@
         @if (PrimmContentParser.TrySplitPrimmStage3(Lab.FixOrNextMissionAndAcceptanceCriteria, out var investigateMd, out var modifyMd, out var makeMd))
         {
             <div class="lab-section lab-primm-stage is-investigate">
-                <h4>مرحلهٔ ۳ (Investigate) — بررسی ریشه و ریزآزمایش‌ها</h4>
+                <h4>۳. بررسی ریشه</h4>
                 <LearningText Text="@investigateMd" RichMarkdown="true" />
             </div>
 
             var hasAcceptanceSplit = PrimmContentParser.TrySplitSpoilerSolutionAndTests(Lab.ReferenceSolutionSpoiler, out _, out var acceptanceTestsMd, out var testClassName);
             var targetTestFilePath = TargetTestPath(Lab.IsolatedModulePath, testClassName);
-            var initialTestFilePath = InitialTestPath(Lab.IsolatedModulePath, testClassName);
             var acceptanceCommand = $"dotnet test tests/ShopCore.Tests --filter {testClassName}";
 
             <div class="lab-section lab-primm-stage is-modify">
-                <h4>مرحلهٔ ۴ (Modify) — اصلاح هدفمند روی کد اولیه</h4>
+                <h4>۴. اصلاح کد</h4>
                 <LearningText Text="@modifyMd" RichMarkdown="true" />
                 @if (hasAcceptanceSplit)
                 {
                     <div class="lab-acceptance-box">
                         <div class="starter-block-head">
-                            <h5>تست‌های پذیرش مرحلهٔ Modify (در مسیر زیر بساز و سپس اجرا بگیر)</h5>
+                            <h5>مسیر تست: <code class="inline-code" dir="ltr">@targetTestFilePath</code></h5>
                             <button type="button" class="tutor-copy-btn" @onclick="() => CopyCommandAsync(acceptanceCommand)">
-                                @(copiedCommand ? "دستور کپی شد ✓" : "کپی دستور تست")
+                                @(copiedCommand ? "کپی شد ✓" : "کپی دستور تست")
                             </button>
                         </div>
-                        <p class="muted">۱) پس از اصلاح کد بالا، این تست را در فایل <code class="inline-code" dir="ltr">@targetTestFilePath</code> بساز (اگر با تغییر امضا خطای کامپایل گرفتی، فایل تست اولیهٔ <code class="inline-code" dir="ltr">@initialTestFilePath</code> را حذف یا با همین فایل جایگزین کن).</p>
-                        <p class="muted">۲) فرمان اجرا داخل پوشهٔ <code class="inline-code" dir="ltr">samples/ShopCore</code>: <code class="inline-code" dir="ltr">@acceptanceCommand</code></p>
+                        <p class="muted"><code class="inline-code" dir="ltr">@acceptanceCommand</code></p>
                         <LearningText Text="@acceptanceTestsMd" RichMarkdown="true" CopyCode="CopyTextAsync" />
                     </div>
                 }
             </div>
 
             <div class="lab-section lab-primm-stage is-make">
-                <h4>مرحلهٔ ۵ (Make) — ساخت و انتقال به موقعیت تازه در ShopCore</h4>
+                <h4>۵. ساخت و انتقال</h4>
                 <LearningText Text="@makeMd" RichMarkdown="true" />
             </div>
         }
         else
         {
             <div class="lab-section">
-                <h4>مراحل ۳ تا ۵ (Investigate / Modify / Make) — بررسی، اصلاح و ساخت</h4>
+                <h4>۳ تا ۵. بررسی، اصلاح و ساخت</h4>
                 <LearningText Text="@Lab.FixOrNextMissionAndAcceptanceCriteria" RichMarkdown="true" />
             </div>
         }
@@ -190,50 +166,36 @@
             refOnlyMd = Lab.ReferenceSolutionSpoiler;
         }
         <details class="lab-spoiler">
-            <summary>پاسخ مرجع (کد اصلاح‌شده — تنها پس از تلاش خودت و تست بالا باز کن)</summary>
+            <summary>پاسخ مرجع</summary>
             <div class="lab-spoiler-body">
                 <LearningText Text="@refOnlyMd" RichMarkdown="true" CopyCode="CopyTextAsync" />
             </div>
         </details>
 
         <div class="lab-section">
-            @if (Lab.LabTier == LabTier.CrisisLab)
-            {
-                <div class="starter-block-head">
-                    <h4>الگوی ثبت رزومه و Mini-ADR آزمایش</h4>
-                    <button type="button" class="tutor-copy-btn" @onclick="CopyReadmeTemplate">
-                        @(copiedReadme ? "کپی شد ✓" : "کپی الگوی Mini-ADR")
-                    </button>
-                </div>
-                <pre tabindex="0" class="starter-code" dir="auto"><code>@Lab.ReadmeLogTemplate</code></pre>
-            }
-            else
-            {
-                <details class="lab-readme-template">
-                    <summary>الگوی اختیاری یادداشت آزمایش (برای مرور بعدی)</summary>
-                    <div class="lab-spoiler-body">
-                        <div class="starter-block-head">
-                            <span class="muted">قالب آماده:</span>
-                            <button type="button" class="tutor-copy-btn" @onclick="CopyReadmeTemplate">
-                                @(copiedReadme ? "کپی شد ✓" : "کپی یادداشت")
-                            </button>
-                        </div>
-                        <pre tabindex="0" class="starter-code" dir="auto"><code>@Lab.ReadmeLogTemplate</code></pre>
+            <details class="lab-readme-template">
+                <summary>@(Lab.LabTier == LabTier.CrisisLab ? "الگوی Mini-ADR" : "الگوی یادداشت")</summary>
+                <div class="lab-spoiler-body">
+                    <div class="starter-block-head">
+                        <button type="button" class="tutor-copy-btn" @onclick="CopyReadmeTemplate">
+                            @(copiedReadme ? "کپی شد ✓" : "کپی الگو")
+                        </button>
                     </div>
-                </details>
-            }
+                    <pre tabindex="0" class="starter-code" dir="auto"><code>@Lab.ReadmeLogTemplate</code></pre>
+                </div>
+            </details>
             <label class="lab-field">
-                <span>@(Lab.LabTier == LabTier.CrisisLab ? "یادداشت مهندسی، عدد بنچمارک یا لینک کامیت برای پروندهٔ تو:" : "یادداشت کوتاه شخصی (اختیاری) برای مرور بعدی:")</span>
+                <span>@(Lab.LabTier == LabTier.CrisisLab ? "یادداشت / Mini-ADR (اختیاری):" : "یادداشت شخصی (اختیاری):")</span>
                 <textarea rows="2" maxlength="16000" disabled="@Busy"
                           @bind="readmeLogDraft" @bind:event="oninput" @bind:after="NotifyDraftChanged"
-                          placeholder="@(Lab.LabTier == LabTier.CrisisLab ? "خلاصهٔ یافته، عدد بنچمارک یا کامیت مرتبط با این آزمایش..." : "نکتهٔ کلیدی که از این آزمایش کوتاه کشف کردی...")"></textarea>
+                          placeholder="یادداشت…"></textarea>
             </label>
         </div>
     }
 
     <div class="lab-checkpoint-bar">
         <label class="lab-minutes-input">
-            <span>زمان صرف‌شده تا این لحظه (فقط برای دکمهٔ توقف و ذخیره؛ دقیقه، ۰ تا @PersianDates.ToPersianDigits(sliderMax) · ۰ = محاسبهٔ خودکار از تایمر نشست):</span>
+            <span>زمان صرف‌شده (دقیقه، اختیاری):</span>
             <input type="number" min="0" max="@sliderMax" @bind="minutesWorkedToday" disabled="@Busy" />
         </label>
         <div class="toolbar">
@@ -243,7 +205,7 @@
             @if (OnSaveCheckpoint.HasDelegate)
             {
                 <button type="button" disabled="@Busy" @onclick="HandleSaveCheckpoint">
-                    توقف و ادامه در جلسهٔ بعد
+                    توقف و ذخیره
                 </button>
             }
             @if (OnSkip.HasDelegate)
@@ -255,8 +217,6 @@
         </div>
     </div>
 </section>
-
-<StarterRepoGuideModal @bind-Open="showStarterRepo" CurrentLab="Lab" />
 
 @code {
     [Parameter, EditorRequired] public PracticalLab Lab { get; set; } = null!;
@@ -274,7 +234,6 @@
     HashSet<string> checkpoints = [];
     int minutesWorkedToday = 0;
     string? loadedLabId;
-    bool showStarterRepo;
     bool copiedReadme;
     bool copiedCommand;
     bool disposed;
@@ -296,7 +255,6 @@
         loadedLabId = Lab.Id;
         copiedReadme = false;
         copiedCommand = false;
-        showStarterRepo = false;
         copyCts?.Cancel();
         predictAnswer = Progress?.PredictAnswer ?? "";
         readmeLogDraft = string.IsNullOrWhiteSpace(Progress?.ReadmeLogDraft)

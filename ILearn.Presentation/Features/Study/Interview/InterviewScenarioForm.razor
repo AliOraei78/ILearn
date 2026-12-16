@@ -3,35 +3,15 @@
     {
         <h3><LearningText Text="@Challenge.ScenarioTitle" Inline="true" RichMarkdown="true" /></h3>
     }
-    else
-    {
-        <h4>سؤال سناریوی مصاحبه</h4>
-    }
     <LearningText Text="@Challenge.MainQuestion" RichMarkdown="true" />
     @if (!string.IsNullOrWhiteSpace(Challenge.Code))
     {
-        <pre dir="ltr" tabindex="0"><code>@Challenge.Code</code></pre>
+        <pre dir="ltr" tabindex="0"><code>@LearningMarkdownParser.RenderCodeWithBidiComments(Challenge.Code)</code></pre>
     }
 </div>
 
-@if (string.Equals(Topic.Id, "CSJ00", StringComparison.Ordinal))
-{
-    <div class="interview-structure-guide beginner-checkin-note" role="note">
-        <strong>شروع بدون استرس (فصل صفر):</strong>
-        <span>این اولین گفت‌وگوی آزمایشی توست؛ نیاز به اصطلاحات پیچیده یا حفظیات نیست — کافی است با زبان سادهٔ خودت بنویسی متد <code class="inline-code" dir="ltr">MaxOrMissing</code> برای آرایهٔ خالی چه برمی‌گرداند (<code class="inline-code" dir="ltr">null</code>) و چرا برای آرایه‌های تمام‌منفی نباید از <code class="inline-code" dir="ltr">0</code> شروع کند.</span>
-    </div>
-}
-<div class="interview-structure-guide muted" role="note">
-    <strong>@(Topic.Source.JobReady?.IsFoundationPrimer == true ? "چارچوب سادهٔ پاسخ:" : "ساختار پاسخ حرفه‌ای:")</strong>
-    <span>@(Topic.Source.JobReady?.IsFoundationPrimer == true
-        ? "۱) هدف و رفتار کد یا درخواست HTTP · ۲) حالت خاص (ورودی خالی / منفی یا خطا) · ۳) مثال و جمع‌بندی کوتاه"
-        : Topic.Path == Lesson.RestApiCoreSubject
-            ? "۱) قرارداد HTTP و ریشهٔ مسئله · ۲) رفتار Pipeline / امنیت و داده · ۳) Trade-offها · ۴) راه‌حل استاندارد ASP.NET Core"
-            : "۱) ریشهٔ خطا یا مسئله · ۲) رفتار CLR / Runtime · ۳) Trade-offها · ۴) راه‌حل استاندارد .NET")</span>
-</div>
-
 <div class="interview-answer-fields">
-    <label for="@MainInputId">@MainLabel</label>
+    <label class="sr-only" for="@MainInputId">@MainLabel</label>
     <textarea id="@MainInputId" rows="6" maxlength="6000" disabled="@Disabled"
               value="@MainAnswer"
               @oninput="HandleMainInput"
@@ -43,7 +23,7 @@
         var idx = i;
         <div class="interview-followup-field">
             <label for="@($"{FollowUpIdPrefix}-{idx}")">
-                سؤال پیگیری (Follow-up) @PersianDates.ToPersianDigits(idx + 1): <LearningText Text="@Challenge.FollowUps[idx]" Inline="true" RichMarkdown="true" />
+                پیگیری @PersianDates.ToPersianDigits(idx + 1): <LearningText Text="@Challenge.FollowUps[idx]" Inline="true" RichMarkdown="true" />
             </label>
             <textarea id="@($"{FollowUpIdPrefix}-{idx}")" rows="3" maxlength="3000" disabled="@Disabled"
                       value="@(idx < FollowUpAnswers.Length ? FollowUpAnswers[idx] : string.Empty)"
@@ -60,11 +40,11 @@
 }
 
 <div class="toolbar">
-    <button type="button" class="primary" disabled="@Disabled" @onclick="OnToggleRubric">
+    <button type="button" @key="@($"rubric-{(RubricIsPrimary && !ShowRubric)}")" class="@(RubricIsPrimary && !ShowRubric ? "primary" : null)" disabled="@Disabled" @onclick="OnToggleRubric">
         @RubricToggleText
     </button>
     <button type="button" disabled="@Disabled" aria-busy="@(EvaluatingAi ? "true" : "false")" @onclick="OnEvaluateAi">
-        @AiButtonText (اختیاری)
+        @AiButtonText
     </button>
     @ExtraActions
 </div>
@@ -81,10 +61,6 @@
         </details>
 
         <h4>@RubricHeading</h4>
-        @if (!string.IsNullOrWhiteSpace(RubricIntro))
-        {
-            <p class="muted">@RubricIntro</p>
-        }
 
         <div class="rubric-list">
             @for (var i = 0; i < Challenge.Rubric.Length; i++)
@@ -94,7 +70,7 @@
                 <div class="rubric-row @(MetMask[idx] ? "is-met" : null)">
                     <label class="study-option rubric-check">
                         <input type="checkbox" disabled="@ChecklistDisabled" checked="@MetMask[idx]" @onchange="e => MetMask[idx] = e.Value is true" />
-                        <span>
+                        <span class="row-title-line">
                             <strong><LearningText Text="@rubric.Criterion" Inline="true" RichMarkdown="true" /></strong>
                             <span class="exercise-kind-badge">@PersianDates.ToPersianDigits(rubric.Weight) امتیاز</span>
                         </span>
@@ -144,15 +120,15 @@
     [Parameter] public string AiButtonText { get; set; } = "";
     [Parameter] public EventCallback OnEvaluateAi { get; set; }
     [Parameter] public bool ShowRubric { get; set; }
+    [Parameter] public bool RubricIsPrimary { get; set; } = true;
     [Parameter] public string RubricToggleText { get; set; } = "";
     [Parameter] public EventCallback OnToggleRubric { get; set; }
     [Parameter] public RenderFragment? ExtraActions { get; set; }
     [Parameter] public string RubricAriaLabel { get; set; } = "خودارزیابی آفلاین بر پایه Rubric";
-    [Parameter] public string ModelSummaryText { get; set; } = "مشاهدهٔ پاسخ نمونهٔ مصاحبه (Model Answer)";
-    [Parameter] public string RubricHeading { get; set; } = "چک‌لیست Rubric (مجموع ۱۰۰ امتیاز)";
-    [Parameter] public string? RubricIntro { get; set; }
-    [Parameter] public string RedFlagPrefix { get; set; } = "دام مصاحبه (Red Flag): ";
-    [Parameter] public string ScoreBarLabel { get; set; } = "برآورد فعلی:";
+    [Parameter] public string ModelSummaryText { get; set; } = "پاسخ نمونه";
+    [Parameter] public string RubricHeading { get; set; } = "معیارهای ارزیابی (۱۰۰ امتیاز)";
+    [Parameter] public string RedFlagPrefix { get; set; } = "دام: ";
+    [Parameter] public string ScoreBarLabel { get; set; } = "امتیاز:";
     [Parameter] public string SubmitOfflineLabel { get; set; } = "ثبت نتیجهٔ ارزیابی آفلاین";
     [Parameter] public bool IsPrimaryScenario { get; set; } = true;
     [Parameter] public bool RepeatFoundationPractice { get; set; }

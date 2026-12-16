@@ -5,10 +5,7 @@
 
 <section class="work mock-interview" aria-labelledby="mock-interview-title">
     <div class="study-day-heading">
-        <div>
-            <p class="muted">تمرین درهم‌آمیخته (Interleaving) بدون افشای نام فصل</p>
-            <h2 id="mock-interview-title">مصاحبهٔ آزمایشی کور (<bdi dir="ltr">Blind Mock Interview</bdi>)</h2>
-        </div>
+        <h2 id="mock-interview-title">مصاحبهٔ آزمایشی کور (<bdi dir="ltr">Blind Mock Interview</bdi>)</h2>
         @if (phase == MockPhase.Active)
         {
             <span class="mock-timer-badge @(remainingSeconds == 0 ? "is-expired" : null)" role="timer">
@@ -19,8 +16,6 @@
 
     @if (phase == MockPhase.Setup)
     {
-        <p>در مصاحبهٔ واقعی هیچ‌کس نام فصل را به تو نمی‌گوید! این آزمون سؤالات را بدون عنوان فصل از مباحث انتخابی کنار هم می‌چیند و نقاط ضعفت را خودکار با مرور <strong><bdi dir="ltr">+۳</bdi> روزه</strong> روی تقویم قرار می‌دهد.</p>
-
         <div class="study-fields">
             @if (CoreCourses.Length > 1)
             {
@@ -47,14 +42,18 @@
                 </select>
             </label>
 
-            <div class="study-budget-presets" role="group" aria-label="تعداد سناریوهای مصاحبه">
-                <button type="button" class="study-preset-btn" aria-pressed="@(requestedCount == 3 ? "true" : "false")" disabled="@Busy" @onclick="() => requestedCount = 3">۳ سناریو (استاندارد)</button>
-                <button type="button" class="study-preset-btn" aria-pressed="@(requestedCount == 5 ? "true" : "false")" disabled="@Busy" @onclick="() => requestedCount = 5">۵ سناریو (چالشی)</button>
-            </div>
+            <div class="study-emergency-setting">
+                <span class="muted">تعداد سناریو</span>
+                <div class="study-budget-presets" role="group" aria-label="تعداد سناریوهای مصاحبه">
+                    <button type="button" class="study-preset-btn" aria-pressed="@(requestedCount == 3 ? "true" : "false")" disabled="@Busy" @onclick="() => requestedCount = 3">۳ سناریو (استاندارد)</button>
+                    <button type="button" class="study-preset-btn" aria-pressed="@(requestedCount == 5 ? "true" : "false")" disabled="@Busy" @onclick="() => requestedCount = 5">۵ سناریو (چالشی)</button>
+                </div>
 
-            <div class="study-budget-presets" role="group" aria-label="مدت زمان تایمر">
-                <button type="button" class="study-preset-btn" aria-pressed="@(durationMinutes == 15 ? "true" : "false")" disabled="@Busy" @onclick="() => durationMinutes = 15">۱۵ دقیقه</button>
-                <button type="button" class="study-preset-btn" aria-pressed="@(durationMinutes == 25 ? "true" : "false")" disabled="@Busy" @onclick="() => durationMinutes = 25">۲۵ دقیقه</button>
+                <span class="muted">مدت زمان</span>
+                <div class="study-budget-presets" role="group" aria-label="مدت زمان تایمر">
+                    <button type="button" class="study-preset-btn" aria-pressed="@(durationMinutes == 15 ? "true" : "false")" disabled="@Busy" @onclick="() => durationMinutes = 15">۱۵ دقیقه</button>
+                    <button type="button" class="study-preset-btn" aria-pressed="@(durationMinutes == 25 ? "true" : "false")" disabled="@Busy" @onclick="() => durationMinutes = 25">۲۵ دقیقه</button>
+                </div>
             </div>
         </div>
 
@@ -67,14 +66,14 @@
             <button type="button" class="primary" disabled="@Busy" @onclick="StartMock">
                 شروع مصاحبهٔ آزمایشی کور
             </button>
-            <a class="button-link" href="/study?section=paths">مشاهدهٔ فصل‌های مسیر</a>
+            <a class="button-link btn-quiet" href="/study?section=paths">مشاهدهٔ فصل‌های مسیر</a>
         </div>
     }
     else if (phase == MockPhase.Active && CurrentItem is { } item)
     {
+        var itemHasMasteryHistory = Data.Topics.GetValueOrDefault(item.Topic.Id) is { Mastered: true } or { EverMastered: true } or { WeakReviewPending: true };
         <div class="study-day-heading">
-            <p class="muted"><strong>سؤال @PersianDates.ToPersianDigits(currentIndex + 1) از @PersianDates.ToPersianDigits(items.Count)</strong> · عنوان فصل تا پایان مصاحبه مخفی است</p>
-            <span class="exercise-kind-badge">بدون تقلب (Closed-Book)</span>
+            <p class="muted"><strong>سؤال @PersianDates.ToPersianDigits(currentIndex + 1) از @PersianDates.ToPersianDigits(items.Count)</strong></p>
         </div>
 
         @if (remainingSeconds == 0)
@@ -87,9 +86,9 @@
                                ShowScenarioTitle="true"
                                MainInputId="@($"mock-main-{currentIndex}")"
                                FollowUpIdPrefix="@($"mock-followup-{currentIndex}")"
-                               MainLabel="پاسخ تشریحی تو به سناریو"
-                               MainPlaceholder="ریشهٔ مشکل، رفتار Runtime و راه‌حل استاندارد را توضیح بده..."
-                               FollowUpPlaceholder="پاسخ دقیق به سؤال پیگیری..."
+                               MainLabel="پاسخ"
+                               MainPlaceholder="پاسخت را بنویس…"
+                               FollowUpPlaceholder="پاسخ کوتاه…"
                                @bind-MainAnswer="mainAnswer"
                                FollowUpAnswers="followUpAnswers"
                                MetMask="metMask"
@@ -98,18 +97,19 @@
                                ChecklistDisabled="@Busy"
                                LocalError="@localError"
                                EvaluatingAi="@evaluatingAi"
-                               AiButtonText="@(evaluatingAi ? "در حال ارزیابی توسط AI…" : IsLastQuestion ? "ثبت با AI و پایان مصاحبه" : "ثبت با AI و سؤال بعدی")"
+                               AiButtonText="@(evaluatingAi ? "در حال ارزیابی…" : IsLastQuestion ? "ثبت با AI و پایان" : "ثبت با AI و بعدی")"
                                OnEvaluateAi="EvaluateAndAdvanceAi"
                                ShowRubric="@showRubric"
-                               RubricToggleText="@(showRubric ? "بستن Rubric آفلاین" : "ارزیابی آفلاین با Rubric")"
+                               RubricIsPrimary="@(!showRubric)"
+                               RubricToggleText="@(showRubric ? "بستن Rubric" : "ارزیابی آفلاین با Rubric")"
                                OnToggleRubric="ToggleRubric"
                                RubricAriaLabel="خودارزیابی آفلاین مصاحبه آزمایشی"
-                               ModelSummaryText="مشاهدهٔ پاسخ نمونهٔ مصاحبه (Model Answer)"
-                               RubricHeading="چک‌لیست Rubric (مجموع ۱۰۰ امتیاز)"
-                               ScoreBarLabel="امتیاز این سؤال:"
-                               SubmitOfflineLabel="@(IsLastQuestion ? "ثبت نهایی و نمایش کارنامه" : "ثبت و رفتن به سؤال بعدی")"
+                               ModelSummaryText="پاسخ نمونه"
+                               RubricHeading="معیارهای ارزیابی (۱۰۰ امتیاز)"
+                               ScoreBarLabel="امتیاز:"
+                               SubmitOfflineLabel="@(IsLastQuestion ? "ثبت و نمایش کارنامه" : "ثبت و سؤال بعدی")"
                                PassThreshold="@EffectivePassThreshold"
-                               GetScoreStatusText="@((score, flags) => score >= EffectivePassThreshold && flags == 0 ? "✓ قبول" : "نیازمند مرور \u2066+۳\u2069 روزه در تقویم")"
+                               GetScoreStatusText="@((score, flags) => score >= EffectivePassThreshold && flags == 0 ? "✓ قبول" : itemHasMasteryHistory ? "نیازمند مرور تقویتی در تقویم" : "نیازمند مرور")"
                                OnSubmitOffline="SubmitOfflineAndAdvance">
             <ExtraActions>
                 <button type="button" disabled="@(Busy || evaluatingAi)" @onclick="CancelMock">انصراف</button>
@@ -119,7 +119,9 @@
     else if (phase == MockPhase.Summary)
     {
         <MockInterviewReportCard Data="Data"
+                                 Today="Today"
                                  Completed="completed"
+                                 ScheduleUpdates="scheduleUpdates"
                                  EffectivePassThreshold="@EffectivePassThreshold"
                                  OnReset="ResetToSetup" />
     }
@@ -132,7 +134,7 @@
     [Parameter, EditorRequired] public StudyPlanner Planner { get; set; } = null!;
     [Parameter] public DateOnly Today { get; set; }
     [Parameter] public bool Busy { get; set; }
-    [Parameter] public EventCallback<IReadOnlyList<(StudyTopic Topic, InterviewSimulationRecord Record)>> OnCompleteMock { get; set; }
+    [Parameter] public Func<IReadOnlyList<(StudyTopic Topic, InterviewSimulationRecord Record)>, Task<IReadOnlyDictionary<string, (int PreviousInterval, int NewInterval, DateOnly? NextReviewOn, bool WasWeak)>?>>? OnCompleteMock { get; set; }
     [Parameter] public EventCallback<bool> OnActiveChanged { get; set; }
 
     MockPhase phase = MockPhase.Setup;
@@ -153,6 +155,7 @@
     bool evaluatingAi;
     string? localError;
     readonly List<(StudyTopic Topic, InterviewSimulationRecord Record)> completed = [];
+    IReadOnlyDictionary<string, (int PreviousInterval, int NewInterval, DateOnly? NextReviewOn, bool WasWeak)>? scheduleUpdates;
     CancellationTokenSource? timerCts;
     readonly CancellationTokenSource disposeCts = new();
 
@@ -214,6 +217,7 @@
 
         items = candidates;
         completed.Clear();
+        scheduleUpdates = null;
         currentIndex = 0;
         remainingSeconds = durationMinutes * 60;
         phase = MockPhase.Active;
@@ -330,10 +334,20 @@
             return;
         }
 
+        if (OnCompleteMock is not null)
+        {
+            var updates = await OnCompleteMock(completed);
+            if (updates is null)
+            {
+                completed.RemoveAt(completed.Count - 1);
+                localError = "ذخیرهٔ نتیجهٔ مصاحبه انجام نشد؛ دوباره تلاش کن.";
+                return;
+            }
+            scheduleUpdates = updates;
+        }
         StopTimer();
         phase = MockPhase.Summary;
         await OnActiveChanged.InvokeAsync(false);
-        await OnCompleteMock.InvokeAsync(completed);
     }
 
     async Task CancelMock()
@@ -342,6 +356,7 @@
         phase = MockPhase.Setup;
         items.Clear();
         completed.Clear();
+        scheduleUpdates = null;
         await OnActiveChanged.InvokeAsync(false);
     }
 

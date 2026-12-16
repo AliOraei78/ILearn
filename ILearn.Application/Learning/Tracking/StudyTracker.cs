@@ -132,10 +132,10 @@ public static class StudyTracker
 
         var after = Summarize(progress, planner, today, now);
         var unlocked = after.Badges.FirstOrDefault(b => b.Earned && !previouslyEarned.Contains(b.Id));
-        var xpText = $"\u2066+{PersianDates.ToPersianDigits(record.Xp)}\u2069";
+        var xpText = $"{PersianDates.ToPersianDigits(record.Xp)} امتیاز مثبت";
         var message = unlocked is null
-            ? $"آفرین! امروز فراتر از برنامهٔ روزانه‌ات تلاش کردی ({xpText} امتیاز تشویقی · {PersianDates.ToPersianDigits(day.ExtraPractices.Count)} تمرین مازاد امروز)."
-            : $"آفرین! فراتر از برنامه پیش رفتی ({xpText} امتیاز تشویقی) و نشان «{unlocked.Title}» باز شد!";
+            ? $"تمرین مازاد ثبت شد ({xpText})."
+            : $"تمرین مازاد ثبت شد ({xpText}) · نشان «{unlocked.Title}» باز شد!";
 
         return new(true, record.Xp, day.ExtraPractices.Count, unlocked, message);
     }

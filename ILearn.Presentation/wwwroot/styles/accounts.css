@@ -33,6 +33,7 @@
 .remember-choice:has(input:checked) { border-color: var(--accent); background: var(--selected); }
 .remember-choice:hover { border-style: dashed; }
 .game-content > .profile-main { max-width: var(--reading-width); margin-inline: 0; }
+.profile-main form > button.primary { align-self: start; }
 .game-body:not(:has(.game-sidebar)) .game-content > .profile-main { max-width: var(--reading-width); margin-inline: auto; }
 
 .ai-settings-panel { display: grid; grid-template-columns: minmax(0, 1fr); gap: 14px; }

@@ -4,7 +4,8 @@
     gap: 14px;
     margin-block: 16px;
     padding: var(--panel-space);
-    border: 1px solid var(--accent);
+    border: 1px solid var(--line);
+    border-inline-start: 3px solid var(--accent);
     border-radius: var(--radius);
     background: var(--inset);
     min-width: 0;
@@ -60,12 +61,10 @@ div.rubric-list { padding-inline-start: 0; }
 }
 .interview-eval-card.is-pass { border-color: var(--accent); }
 .interview-eval-card.is-fail { border-color: var(--error-ink); }
+.interview-last-record .feedback > p { white-space: normal; }
 .interview-criterion-breakdown { margin: 0; padding-inline-start: 1.25rem; display: grid; gap: 6px; }
-.exercise-status-badge.is-weak,
 .calendar-review-dot.is-weak {
-    border-color: var(--error-ink);
     color: var(--error-ink);
-    background: var(--inset);
     font-weight: 700;
 }
 .chapter-simulator-details { margin-block-start: 14px; }
@@ -77,18 +76,8 @@ div.rubric-list { padding-inline-start: 0; }
     color: var(--accent);
     font-weight: 700;
 }
-.interview-scenario-role { margin: 0; font-size: .92rem; }
-.interview-structure-guide {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 6px;
-    padding: 8px 12px;
-    border-radius: var(--radius);
-    background: var(--inset);
-    border: 1px dashed var(--line);
-    font-size: .88rem;
-}
 .mock-interview { display: grid; grid-template-columns: minmax(0, 1fr); gap: 12px; }
+.mock-interview .study-fields { max-width: 38rem; }
 .mock-timer-badge {
     display: inline-flex;
     align-items: center;
@@ -126,19 +115,3 @@ div.rubric-list { padding-inline-start: 0; }
     background: var(--inset);
 }
 .mock-card > .button-link { justify-self: start; }
-.free-recall-box {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    justify-content: space-between;
-    gap: 10px;
-    padding: 10px 12px;
-    border: 1px solid var(--accent);
-    border-radius: var(--radius);
-    background: var(--selected);
-    color: var(--ink);
-}
-.free-recall-box > div:first-child {
-    min-width: 0;
-    flex: 1 1 16rem;
-}

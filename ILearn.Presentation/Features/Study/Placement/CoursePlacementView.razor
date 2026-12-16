@@ -7,15 +7,10 @@
 <section class="work placement-card" aria-labelledby="course-placement-title">
     <div class="study-day-heading">
         <div>
-            <p class="muted">خودارزیابی آغاز دوره (بدون تست تستی یا راهنماییِ پنهان)</p>
             <h2 id="course-placement-title">تعیین مسیر آغازین: <LearningText Text="@Course.DisplayTitle" Inline="true" /></h2>
         </div>
         <bdi class="study-lesson-id">@PersianDates.ToPersianDigits(topics.Count) فصل</bdi>
     </div>
-
-    <p>
-        برای هر فصل مشخص کن آیا می‌خواهی آن را کامل یاد بگیری، مستقیم وارد مصاحبهٔ Test-Out شوی، یا به عنوان مبحث بلدشده Skip کنی.
-    </p>
 
     @if (ExistingResult is { } result && !retakeMode)
     {
@@ -43,39 +38,37 @@
     }
     else if (topics.Count > 0)
     {
-        @if (OnSkipAsBeginner.HasDelegate)
-        {
-            <div class="placement-beginner-box" role="region" aria-label="شروع مستقیم از صفر برای تازه‌کارها">
-                <div>
-                    <strong>با مباحث <LearningText Text="@Course.Title" Inline="true" /> آشنا نیستی؟</strong>
-                    <p class="muted">با یک کلیک همهٔ فصل‌ها روی آموزش کامل + آزمایشگاه عملی قرار می‌گیرند.</p>
-                </div>
-                <div class="toolbar">
-                    <button type="button" class="primary" disabled="@Busy" @onclick="OnSkipAsBeginner">تازه‌کارم · شروع مستقیم از ابتدا</button>
-                </div>
-            </div>
-        }
-
         <div class="toolbar">
+            @if (OnSkipAsBeginner.HasDelegate)
+            {
+                <button type="button" disabled="@Busy" @onclick="OnSkipAsBeginner">تازه‌کارم · شروع مستقیم از ابتدا</button>
+            }
             <button type="button" disabled="@Busy" @onclick="() => SetAll(SelfCheckChoice.Learn)">انتخاب همه: یادگیری کامل</button>
-            <button type="button" disabled="@Busy" @onclick="() => SetAll(SelfCheckChoice.TestOut)">انتخاب همه: ورود به مصاحبه (Test-Out)</button>
+            <button type="button" disabled="@Busy" @onclick="() => SetAll(SelfCheckChoice.TestOut)">انتخاب همه: مصاحبه مستقیم (Test-Out)</button>
         </div>
 
         <div class="placement-matrix" role="list" aria-label="فهرست فصل‌ها برای تعیین سطح خوداظهاری">
             @foreach (var chapter in topics)
             {
                 var choice = choices.GetValueOrDefault(chapter.Id, SelfCheckChoice.Learn);
-                var isMasteredChapter = ExistingTopics?.GetValueOrDefault(chapter.Id)?.Mastered == true;
+                var existingState = ExistingTopics?.GetValueOrDefault(chapter.Id);
+                var isMasteredChapter = existingState?.Mastered == true;
+                var hasWeakReview = existingState?.WeakReviewPending == true;
                 var hasInterviewChallenge = chapter.JobReady?.Interview is not null;
                 <div class="placement-matrix-row" role="listitem">
                     <div>
-                        <strong>
-                            <bdi class="study-lesson-id">@chapter.Id</bdi> · <LearningText Text="@chapter.Title" Inline="true" RichMarkdown="true" />
-                            @if (isMasteredChapter)
+                        <span class="row-title-line">
+                            <bdi class="study-lesson-id">@chapter.Id</bdi>
+                            <strong><LearningText Text="@chapter.Title" Inline="true" RichMarkdown="true" /></strong>
+                            @if (isMasteredChapter || hasWeakReview)
                             {
-                                <span class="exercise-status-badge is-done">تسلط ثبت‌شده ✓</span>
+                                <ChapterStatusBadge State="existingState" Unlocked="true" Today="Today" Compact="true" />
                             }
-                        </strong>
+                        </span>
+                        @if (hasWeakReview && choice == SelfCheckChoice.Skip)
+                        {
+                            <p class="feedback error">انتخاب Skip، سابقهٔ مرور تقویتی این فصل را پاک می‌کند.</p>
+                        }
                         @if (!string.IsNullOrWhiteSpace(chapter.Objective))
                         {
                             <p class="muted"><LearningText Text="@chapter.Objective" Inline="true" RichMarkdown="true" /></p>
@@ -83,23 +76,23 @@
                     </div>
                     <div class="placement-matrix-choices" role="group" aria-label="@($"وضعیت {chapter.Title}")">
                         <button type="button"
-                                class="study-preset-btn @(choice == SelfCheckChoice.Learn ? "is-active" : null)"
-                                aria-pressed="@(choice == SelfCheckChoice.Learn ? "true" : "false")"
+                                class="study-preset-btn @(!isMasteredChapter && choice == SelfCheckChoice.Learn ? "is-active" : null)"
+                                aria-pressed="@(!isMasteredChapter && choice == SelfCheckChoice.Learn ? "true" : "false")"
                                 disabled="@(Busy || isMasteredChapter)"
                                 @onclick="() => choices[chapter.Id] = SelfCheckChoice.Learn">
                             یادگیری کامل
                         </button>
                         <button type="button"
-                                class="study-preset-btn @(choice == SelfCheckChoice.TestOut ? "is-active" : null)"
-                                aria-pressed="@(choice == SelfCheckChoice.TestOut ? "true" : "false")"
+                                class="study-preset-btn @(!isMasteredChapter && choice == SelfCheckChoice.TestOut ? "is-active" : null)"
+                                aria-pressed="@(!isMasteredChapter && choice == SelfCheckChoice.TestOut ? "true" : "false")"
                                 disabled="@(Busy || isMasteredChapter || !hasInterviewChallenge)"
                                 title="@(!hasInterviewChallenge ? "این فصل مصاحبهٔ Test-Out ندارد" : null)"
                                 @onclick="() => choices[chapter.Id] = SelfCheckChoice.TestOut">
                             مصاحبه (Test-Out)
                         </button>
                         <button type="button"
-                                class="study-preset-btn @(choice == SelfCheckChoice.Skip ? "is-active" : null)"
-                                aria-pressed="@(choice == SelfCheckChoice.Skip ? "true" : "false")"
+                                class="study-preset-btn @(!isMasteredChapter && choice == SelfCheckChoice.Skip ? "is-active" : null)"
+                                aria-pressed="@(!isMasteredChapter && choice == SelfCheckChoice.Skip ? "true" : "false")"
                                 disabled="@(Busy || isMasteredChapter)"
                                 @onclick="() => choices[chapter.Id] = SelfCheckChoice.Skip">
                             بلدم (Skip)
@@ -127,6 +120,7 @@
     [Parameter, EditorRequired] public Course Course { get; set; } = null!;
     [Parameter] public CoursePlacementResult? ExistingResult { get; set; }
     [Parameter] public IReadOnlyDictionary<string, StudyTopicProgress>? ExistingTopics { get; set; }
+    [Parameter] public DateOnly Today { get; set; }
     [Parameter] public Guid PlayerId { get; set; }
     [Parameter] public bool Busy { get; set; }
     [Parameter] public EventCallback<IReadOnlyDictionary<string, SelfCheckChoice>> OnSubmitSelfCheck { get; set; }

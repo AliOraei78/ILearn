@@ -1,0 +1,64 @@
+@{
+    var effectiveToday = Today == default ? DateOnly.FromDateTime(DateTime.Now) : Today;
+}
+@if (State?.Mastered == true)
+{
+    <span class="exercise-status-badge is-done">
+        <PixelIcon Kind="check" Size="14" />
+        <span>@MasteredLabel</span>
+    </span>
+    @if (State.ReviewOn is { } rev)
+    {
+        if (rev <= effectiveToday)
+        {
+            <span class="exercise-status-badge is-due">
+                <PixelIcon Kind="clock" Size="14" />
+                <span>@(rev == effectiveToday ? "موعد مرور: امروز" : $"مرور · {FormatRelativeDue(rev, effectiveToday)}")</span>
+            </span>
+        }
+        else if (!Compact)
+        {
+            <span class="chapter-meta-note">مرور بعدی: @FormatRelativeDue(rev, effectiveToday) (<bdi>@FormatCompactDate(rev, effectiveToday)</bdi>)</span>
+        }
+    }
+}
+else if (State?.WeakReviewPending == true)
+{
+    <span class="exercise-status-badge is-weak">
+        <PixelIcon Kind="alert" Size="14" />
+        <span>مرور تقویتی@(State.ReviewOn is { } wr ? $" · {FormatRelativeDue(wr, effectiveToday)}" : "")</span>
+    </span>
+    @if (!Compact && State.ReviewOn is { } weakDate && weakDate > effectiveToday)
+    {
+        <span class="chapter-meta-note">(<bdi>@FormatCompactDate(weakDate, effectiveToday)</bdi>)</span>
+    }
+}
+else if (State?.Skipped == true)
+{
+    <span class="exercise-status-badge">Skip شده</span>
+}
+else if (!Unlocked && State?.RemedialReturnToInterview != true)
+{
+    <span class="exercise-status-badge">
+        <PixelIcon Kind="lock" Size="14" />
+        <span>نیازمند پیش‌نیاز</span>
+    </span>
+}
+else if (State is not null && !Compact)
+{
+    <span class="exercise-status-badge is-info">در حال مطالعه</span>
+}
+
+@if (!Compact && ShowInterval && State is { ReviewIntervalDays: > 0 } && (State.Mastered || State.WeakReviewPending))
+{
+    <span class="chapter-meta-note">بازه: @FormatInterval(State.ReviewIntervalDays)</span>
+}
+
+@code {
+    [Parameter] public StudyTopicProgress? State { get; set; }
+    [Parameter] public bool Unlocked { get; set; } = true;
+    [Parameter] public DateOnly Today { get; set; }
+    [Parameter] public bool Compact { get; set; }
+    [Parameter] public bool ShowInterval { get; set; } = true;
+    [Parameter] public string MasteredLabel { get; set; } = "تسلط تأیید شده";
+}

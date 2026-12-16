@@ -39,7 +39,7 @@ public sealed class AssessmentModuleUnitTests
             passScore: 70);
         Assert.True(flagged.Score <= 64);
         Assert.Equal(["استفاده از Singleton برای DbContext"], flagged.TriggeredRedFlags);
-        Assert.Contains("دام مصاحبه", flagged.Summary);
+        Assert.Contains("دام", flagged.Summary);
         Assert.DoesNotMatch("[0-9]", flagged.Summary);
     }
 

@@ -5,9 +5,9 @@
 @{ var rank = Levels.Rank(Xp); }
 @if (Experience.LocalProfile)
 {
-    <p class="offline-note">پروفایل و سیو محلی · هوش مصنوعی با اینترنت</p>
+    <p class="offline-note">پروفایل و ذخیره‌سازی محلی · هوش مصنوعی با اینترنت</p>
 }
-<section class="player-bar @(Compact ? "study-player-bar" : "")" aria-label="اطلاعات بازیکن">
+<section class="player-bar @(Compact ? "study-player-bar" : "")" aria-label="اطلاعات کاربر">
     <div class="player-bar-inner">
         <div class="player-bar-account">
             <div class="player-bar-character"><Avatar Id="@Player.Avatar" /></div>
@@ -31,7 +31,7 @@
                         aria-controls="tutor-chat-panel" aria-expanded="@(Tutor.IsOpen ? "true" : "false")"
                         @onclick="() => Tutor.Toggle(launcher)" @ref="launcher"><PixelIcon Kind="chat" /></button>
             }
-            <a class="button-link profile-link" href="/profile"><PixelIcon />پروفایل من</a>
+            <a class="button-link profile-link" href="/profile" aria-current="@(IsProfilePage ? "page" : null)"><PixelIcon />پروفایل من</a>
             @if (!Experience.LocalProfile)
             {
                 <form method="post" action="/auth/logout" data-enhance="false"><AntiforgeryToken /><button>خروج</button></form>
@@ -45,6 +45,9 @@
     [Parameter] public int Xp { get; set; }
     [Parameter] public bool ShowTutor { get; set; }
     [Parameter] public bool Compact { get; set; }
+
+    bool IsProfilePage => Navigation.ToBaseRelativePath(Navigation.Uri).TrimEnd('/')
+        .Equals("profile", StringComparison.OrdinalIgnoreCase);
 
     ElementReference launcher;
     int? previousXp;

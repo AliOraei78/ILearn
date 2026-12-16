@@ -15,6 +15,8 @@ public sealed class StudyTopicProgress
     public bool AlternateGuidedPractice { get; set; }
     public DateOnly? ReviewOn { get; set; }
     public int ReviewStep { get; set; }
+    public int ReviewIntervalDays { get; set; }
+    public DateOnly? LastLapseOn { get; set; }
     public bool Mastered { get; set; }
     public string[] WeakSkills { get; set; } = [];
     public TopicStudyMode? PreferredMode { get; set; }

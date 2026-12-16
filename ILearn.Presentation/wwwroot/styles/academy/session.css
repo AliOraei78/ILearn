@@ -9,6 +9,14 @@
 }
 .chapter-hub-panel :is(h3, h4) { margin-block: 0 8px; }
 .chapter-hub-footer { margin-block: 12px 0 0; }
+.chapter-simulator-details {
+    padding: 10px 12px;
+    border: 1px solid var(--line);
+    border-radius: var(--radius);
+    background: var(--inset);
+}
+.chapter-simulator-details > summary { cursor: pointer; }
+.btn-confirm-danger { border-color: var(--error-ink); color: var(--error-ink); }
 .session-outline {
     padding: 10px 12px;
     border: 1px solid var(--line);
@@ -72,11 +80,23 @@
     justify-content: stretch;
     text-align: start;
     gap: 2px 10px;
+    border-color: var(--line);
+    background: var(--inset);
+    color: var(--muted);
+}
+.study-lesson-nav > a:hover {
+    color: var(--ink);
+    background: var(--surface);
 }
 .study-lesson-nav .study-lesson-id { flex: none; white-space: nowrap; }
 .study-nav-part-title { min-width: 0; }
-.study-nav-part-meta { grid-column: 2; font-size: .76rem; }
-.study-lesson-nav [aria-current=page] { background: var(--selected); border-color: var(--accent); font-weight: 700; }
+.study-lesson-nav [aria-current=page] {
+    background: var(--selected);
+    border-color: var(--accent);
+    border-inline-start: 3px solid var(--accent);
+    color: var(--ink);
+    font-weight: 700;
+}
 .study-lesson-content { min-width: 0; max-width: var(--reading-width); }
 .study-session { width: min(calc(var(--reading-width) + 2 * var(--panel-space)), 100%); }
 .study-lesson-content > :first-child { margin-block-start: 0; }
@@ -104,8 +124,7 @@
 }
 .job-ready-big-picture,
 .job-ready-deep-review,
-.job-ready-red-flags,
-.job-ready-checklist {
+.job-ready-red-flags {
     display: grid;
     grid-template-columns: minmax(0, 1fr);
     gap: 8px;
@@ -120,20 +139,3 @@
 }
 .job-ready-red-flags.is-prominent { border-color: var(--error-ink); }
 .job-ready-red-flags ul { margin: 0; padding-inline-start: 1.25rem; display: grid; gap: 6px; }
-.job-ready-checklist-items { display: grid; gap: 8px; }
-.job-ready-check-item {
-    padding: 8px 10px;
-    border: 1px solid var(--line);
-    border-radius: var(--radius);
-    background: var(--inset);
-}
-.job-ready-check-item.is-checked { border-color: var(--accent); background: var(--selected); }
-
-.beginner-checkin-note {
-    border: 1px solid var(--accent);
-    background: var(--selected);
-    color: var(--ink);
-    padding: 10px 12px;
-    border-radius: var(--radius);
-    margin-block-end: 10px;
-}

@@ -34,7 +34,7 @@ public static class AssessmentGrader
 
         var evidence = attempt.Rubric is { } rubric
             ? string.Join(" ", rubric.Select((item, i) => $"{item.Skill} — {(MatchesRubricItem(item, attempt.Answers[i]) ? "درست است." : item.Feedback)}"))
-            : "معیارهای این ثبت قدیمی در سیو موجود نیست و بررسی دوباره به بازبینی نیاز دارد.";
+            : "معیارهای این ثبت قدیمی موجود نیست و بررسی دوباره به بازبینی نیاز دارد.";
         state.Attempts[index] = attempt with { Appeal = reason, AppealResult = evidence };
         return state.Attempts[index];
     }

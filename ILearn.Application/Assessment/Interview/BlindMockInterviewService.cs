@@ -45,7 +45,8 @@ internal static class BlindMockInterviewService
         InterviewSimulationRecord record,
         DateTimeOffset? now,
         HashSet<string>? batchFailedTopics,
-        bool syncPlan)
+        bool syncPlan,
+        HashSet<string>? topicsWithAnyFailure = null)
     {
         if (!progress.Topics.TryGetValue(topic.Id, out var state))
             progress.Topics[topic.Id] = state = new();
@@ -83,7 +84,10 @@ internal static class BlindMockInterviewService
         var routedLessons = Array.Empty<int>();
         var routedLabs = Array.Empty<string>();
 
-        if (normalizedPassed && (state.Mastered || wasWeakRemedial || wasPreviouslyMastered))
+        var reviewOptions = StudyScheduleSettings.CreateReviewOptions(progress.Settings);
+        var hasSiblingBatchFailure = topicsWithAnyFailure?.Contains(topic.Id) == true;
+
+        if (normalizedPassed && !hasSiblingBatchFailure && (state.Mastered || wasWeakRemedial || wasPreviouslyMastered))
         {
             var isDueReview = state.ReviewOn is { } due && due <= date;
             state.Mastered = true;
@@ -99,7 +103,7 @@ internal static class BlindMockInterviewService
             state.ActiveOn = null;
             state.ActiveLabId = null;
             if (wasWeakRemedial || isDueReview || state.ReviewOn is null)
-                StudySessionEngine.UpdateReviewSchedule(topic, state, date, wasPreviouslyMastered: true, wasWeakRemedial);
+                SpacedRepetitionScheduler.RecordPass(topic, state, date, wasPreviouslyMastered: true, wasWeakRemedial, reviewOptions, progress);
         }
         else if (!normalizedPassed && wasPreviouslyMastered)
         {
@@ -117,10 +121,7 @@ internal static class BlindMockInterviewService
 
             if (!mergeRemedials)
             {
-                var nextDays = state.WeakReviewStep <= 0 ? 3 : state.WeakReviewStep == 1 ? 7 : 14;
-                state.WeakReviewPending = true;
-                state.WeakReviewStep = Math.Min(3, Math.Max(1, state.WeakReviewStep + 1));
-                state.ReviewOn = date.AddDays(nextDays);
+                SpacedRepetitionScheduler.RecordLapse(state, date, reviewOptions, scheduleRelearn: true);
                 state.WeakSkills = missedCriteria.Concat(detectedRedFlags).Distinct(StringComparer.Ordinal).ToArray();
             }
             else
@@ -186,10 +187,18 @@ internal static class BlindMockInterviewService
         if (results.Count == 0) return 0;
 
         var timestamp = now ?? timeProvider.GetUtcNow();
+        var effectivePass = progress.Settings is not null
+            ? StudyScheduleSettings.EffectivePassThreshold(progress.Settings)
+            : defaultPassScore;
+        var topicsWithAnyFailure = results
+            .Where(r => !IsEffectivePass(effectivePass, r.Record))
+            .Select(r => r.Topic.Id)
+            .ToHashSet(StringComparer.Ordinal);
         var batchFailedTopics = new HashSet<string>(StringComparer.Ordinal);
-        // Record passes before failures so a sibling scenario pass on the same chapter never erases a failure's WeakReviewPending.
-        foreach (var (topic, rec) in results.OrderBy(r => r.Record.Passed ? 0 : 1))
-            RecordOutcome(planner, defaultPassScore, timeProvider, topic, progress, date, rec, timestamp, batchFailedTopics, syncPlan: false);
+        // Record passes before failures so a sibling scenario pass on the same chapter never erases a failure's WeakReviewPending;
+        // topicsWithAnyFailure prevents a sibling pass from advancing the review interval before a failure halves it.
+        foreach (var (topic, rec) in results.OrderBy(r => IsEffectivePass(effectivePass, r.Record) ? 0 : 1))
+            RecordOutcome(planner, defaultPassScore, timeProvider, topic, progress, date, rec, timestamp, batchFailedTopics, syncPlan: false, topicsWithAnyFailure);
 
         if (progress.Settings is not null)
             planner.SyncDayPlan(progress, date);
@@ -252,5 +261,14 @@ internal static class BlindMockInterviewService
         }
 
         return picked;
+    }
+
+    static bool IsEffectivePass(int effectivePass, InterviewSimulationRecord record)
+    {
+        var redFlags = record.DetectedRedFlags ?? [];
+        var clampedScore = Math.Clamp(record.Score, 0, 100);
+        if (redFlags.Length > 0)
+            clampedScore = Math.Min(clampedScore, Math.Max(0, effectivePass - 6));
+        return record.Passed && InterviewEvaluationResult.IsPassed(clampedScore, redFlags, effectivePass);
     }
 }

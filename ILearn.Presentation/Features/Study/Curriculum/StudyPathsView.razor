@@ -3,6 +3,31 @@
 <section class="work">
     <div class="study-day-heading">
         <h2>دروس و فصل‌های آموزشگاه</h2>
+        @if (FeaturedTopic is null)
+        {
+            var totalCount = BrowseTopicsList.Count;
+            var masteredCount = BrowseTopicsList.Count(t => Data.Topics.GetValueOrDefault(t.Id)?.Mastered == true);
+            var dueCount = BrowseTopicsList.Count(t => Data.Topics.GetValueOrDefault(t.Id) is { ReviewOn: { } d } s && (s.Mastered || s.WeakReviewPending) && d <= Today);
+            var headerPlacement = SelectedCourse is { } hc ? Data.CoursePlacements.GetValueOrDefault(hc.Id) : null;
+            <div class="row-meta-line">
+                <span>@PersianDates.ToPersianDigits(totalCount) فصل</span>
+                @if (masteredCount > 0)
+                {
+                    <span>· @PersianDates.ToPersianDigits(masteredCount) تسلط</span>
+                }
+                @if (dueCount > 0)
+                {
+                    <span class="exercise-status-badge is-due">
+                        <PixelIcon Kind="clock" Size="14" />
+                        <span>@PersianDates.ToPersianDigits(dueCount) مرور آماده</span>
+                    </span>
+                }
+                @if (SelectedCourse is { } hcCourse && headerPlacement is not null && OnStartCoursePlacement.HasDelegate)
+                {
+                    <button type="button" @key="@($"placement-edit-{hcCourse.Id}")" class="btn-quiet" disabled="@Busy" @onclick="() => OnStartCoursePlacement.InvokeAsync(hcCourse)">تغییر سطح فصل‌ها</button>
+                }
+            </div>
+        }
     </div>
     @if (FeaturedTopic is not null)
     {
@@ -10,30 +35,18 @@
     }
     else
     {
-        @if (SelectedCourse is { } coreCourse)
+        @if (SelectedCourse is { } coreCourse && Data.CoursePlacements.GetValueOrDefault(coreCourse.Id) is null)
         {
-            var placementResult = Data.CoursePlacements.GetValueOrDefault(coreCourse.Id);
             <div class="placement-banner">
-                @if (placementResult is null)
-                {
-                    <p><strong>تعیین مسیر آغاز دوره</strong> · فصل‌هایی که قبلاً بلدی را مستقیم روی Test-Out یا Skip بگذار تا وقتت هدر نرود.</p>
-                }
-                else if (placementResult.SkippedAsBeginner)
-                {
-                    <p><strong>مسیر شروع از پایه (تازه‌کار)</strong> · آموزش گام‌به‌گام و آزمایشگاه‌های عملی از ابتدای دوره فعال هستند.</p>
-                }
-                else
-                {
-                    <p><strong>تنظیم مسیر ثبت‌شده:</strong> @PersianDates.ToPersianDigits(placementResult.RecommendedReviewTopics.Length) فصل <bdi dir="ltr">Test-Out/Skip</bdi> و @PersianDates.ToPersianDigits(placementResult.RecommendedNewTopics.Length) فصل آموزش کامل</p>
-                }
+                <p><strong>تعیین مسیر آغاز دوره</strong></p>
                 <div class="toolbar">
                     @if (OnStartCoursePlacement.HasDelegate)
                     {
-                        <button type="button" class="@(placementResult is null ? "primary" : null)" disabled="@Busy" @onclick="() => OnStartCoursePlacement.InvokeAsync(coreCourse)">
-                            @(placementResult is null ? "انتخاب سطح فصل‌ها (Self-Check)" : "مشاهده یا تغییر وضعیت فصل‌ها")
+                        <button type="button" @key="@($"placement-start-{coreCourse.Id}")" class="primary" disabled="@Busy" @onclick="() => OnStartCoursePlacement.InvokeAsync(coreCourse)">
+                            انتخاب سطح فصل‌ها (Self-Check)
                         </button>
                     }
-                    @if (placementResult is null && OnSkipCoursePlacement.HasDelegate)
+                    @if (OnSkipCoursePlacement.HasDelegate)
                     {
                         <button type="button" disabled="@Busy" @onclick="() => OnSkipCoursePlacement.InvokeAsync(coreCourse)">تازه‌کارم · شروع مستقیم از ابتدا</button>
                     }
@@ -59,132 +72,186 @@
                 </select>
             </label>
             <label>عنوان یا شناسهٔ درس
-                <input id="study-topic-search" type="search" value="@TopicSearch" @oninput="OnSearchInput" />
+                <input id="study-topic-search" type="search" placeholder="مثلاً CSJ01 یا async" value="@TopicSearch" @oninput="OnSearchInput" />
             </label>
         </div>
     }
-    @if (!BrowseTopics.Any())
+    @{
+        var rows = BrowseTopicsList.Select(topic =>
+        {
+            var state = Data.Topics.GetValueOrDefault(topic.Id);
+            var unlocked = Planner.Unlocked(topic, Data);
+            var masteryAccess = state is { Mastered: true } or { EverMastered: true } or { WeakReviewPending: true } or { RemedialReturnToInterview: true };
+            var nextTask = (unlocked || masteryAccess) ? Planner.Next(topic, Data, Today) : null;
+            return new ChapterRowState(topic, state, unlocked, masteryAccess, nextTask);
+        }).ToArray();
+        var primaryTopicId = SelectPrimaryTopicId(rows);
+    }
+    @if (rows.Length == 0)
     {
         <p>درسی با این فیلتر پیدا نشد.</p>
     }
-    <ul class="study-list">
-        @foreach (var topic in BrowseTopics)
+    else if (FeaturedTopic is null && Data.Settings is not null && !Data.Settings.Paths.Contains(BrowsePath))
+    {
+        <p class="muted">این دوره خارج از برنامهٔ روزانه است.</p>
+    }
+    <ul class="study-list chapter-list">
+        @foreach (var row in rows)
         {
-            var state = Data.Topics.GetValueOrDefault(topic.Id);
+            var topic = row.Topic;
+            var state = row.State;
             var lesson = topic.Source;
-            var unlocked = Planner.Unlocked(topic, Data);
+            var unlocked = row.Unlocked;
+            var masteryAccess = row.MasteryAccess;
             var inActivePaths = Data.Settings?.Paths.Contains(topic.Path) == true;
-            var nextTask = unlocked ? Planner.Next(topic, Data, Today) : null;
+            var nextTask = row.NextTask;
             var isBeginnerCourse = Data.CoursePlacements.GetValueOrDefault(lesson.Subject)?.SkippedAsBeginner == true;
+            var isDueReview = state is { Mastered: true, ReviewOn: { } d } && d <= Today;
+            var optionalLab = lesson.OrderedPracticalLabs().FirstOrDefault(l => !ProgressMigrator.IsLabDone(Data, state, l.Id) && ProgressMigrator.IsLabSuggestedOptional(lesson, Data, l.Id));
+            var canTestOut = lesson.JobReady?.Interview is not null && state?.Mastered != true && state?.EverMastered != true && state?.WeakReviewPending != true && nextTask?.Stage != StudyStage.Assessment && OnStartTestOut.HasDelegate;
+            var canJumpSimMastered = state?.Mastered == true && !isDueReview && nextTask is not { Stage: StudyStage.Review } && InterviewSimulatorService.CanJumpToInterviewSimulator(lesson, state) && OnJumpToSimulator.HasDelegate;
+            var canJumpSimWeak = !canTestOut && (unlocked || masteryAccess) && state?.Mastered != true && InterviewSimulatorService.CanJumpToInterviewSimulator(lesson, state) && OnJumpToSimulator.HasDelegate;
+            var canOptionalLab = optionalLab is not null && Data.Settings is not null && OnStartOptionalLab.HasDelegate;
+            var canSkipChapter = state?.Mastered != true && state?.Skipped != true && OnSkipChapter.HasDelegate;
+            var canAddToPlan = !inActivePaths && nextTask is not null;
+            var showMoreMenu = canJumpSimMastered || canOptionalLab || canAddToPlan || canSkipChapter;
+            var needsSkipConfirm = state is { EverMastered: true } or { WeakReviewPending: true } or { ReviewIntervalDays: > 0 };
 
-            <li @key="topic.Id" data-study-unit="@topic.Id">
-                <strong>
-                    <bdi class="study-lesson-id">@lesson.Id</bdi> · <LearningText Text="@topic.Title" Inline="true" RichMarkdown="true" />
-                    @if (lesson.JobReady is { } jr)
-                    {
-                        <span class="exercise-kind-badge">
-                            @(jr.IsFoundationPrimer ? "شروع از صفر" : CoursePlacementService.EffectiveMode(state) == TopicStudyMode.Review ? "حالت مرور" : "حالت جدید")
-                        </span>
-                    }
-                    @if (state?.Skipped == true && state?.Mastered != true)
-                    {
-                        <span class="exercise-kind-badge">Skip‌شده ✓</span>
-                    }
-                    @{
-                        var optionalLab = lesson.OrderedPracticalLabs().FirstOrDefault(l => !ProgressMigrator.IsLabDone(Data, state, l.Id) && ProgressMigrator.IsLabSuggestedOptional(lesson, Data, l.Id));
-                    }
-                    @if (optionalLab is not null)
-                    {
-                        <span class="badge is-optional">آزمایشگاه پیشنهادی (اختیاری)</span>
-                    }
-                    @if (state?.WeakReviewPending == true && state.ReviewOn is { } weakDate)
-                    {
-                        <span class="exercise-status-badge is-weak">مرور تقویتی (<bdi>@DateLabel(weakDate)</bdi>)</span>
-                    }
-                </strong>
-                <span><LearningText Text="@topic.Goal" Inline="true" RichMarkdown="true" /></span>
-                <div class="toolbar">
-                    <a class="button-link" href="@Chapter(lesson.Id)">مرکز فصل (معارفه، آزمایشگاه و مصاحبه)</a>
-                    @if (lesson.JobReady?.Interview is not null && state?.Mastered != true && OnStartTestOut.HasDelegate)
-                    {
-                        <button type="button" class="@(isBeginnerCourse ? "btn-subtle" : null)" disabled="@Busy" @onclick="() => OnStartTestOut.InvokeAsync(topic)">مصاحبه مستقیم (Test-Out)</button>
-                    }
-                    else if ((unlocked || state is { Mastered: true } or { WeakReviewPending: true } or { RemedialReturnToInterview: true }) && InterviewSimulatorService.CanJumpToInterviewSimulator(lesson, state) && OnJumpToSimulator.HasDelegate)
-                    {
-                        <button type="button" disabled="@Busy" @onclick="() => OnJumpToSimulator.InvokeAsync(topic)">شبیه‌ساز مصاحبه</button>
-                    }
-                    @if (optionalLab is not null && Data.Settings is not null && OnStartOptionalLab.HasDelegate)
-                    {
-                        <button type="button" disabled="@Busy" @onclick="() => OnStartOptionalLab.InvokeAsync((topic, optionalLab.Id))">اجرای آزمایشگاه اختیاری</button>
-                    }
-                    @if (state?.Mastered != true && state?.Skipped != true && OnSkipChapter.HasDelegate)
-                    {
-                        <button type="button" class="@(isBeginnerCourse ? "btn-subtle" : null)" disabled="@Busy" @onclick="() => OnSkipChapter.InvokeAsync(topic)">Skip فصل</button>
-                    }
-                </div>
-                @if (state?.Mastered == true)
-                {
-                    <div class="toolbar">
-                        <span>✓ تسلط تأیید شده@(state.ReviewOn is { } rev ? $" · مرور بعدی: {DateLabel(rev)}" : "")</span>
-                        @if (nextTask is { Stage: StudyStage.Review })
+            var rowStateClass = state?.WeakReviewPending == true
+                ? "is-weak"
+                : isDueReview
+                    ? "is-due"
+                    : state?.Mastered == true
+                        ? "is-mastered"
+                        : state?.Skipped == true
+                            ? "is-skipped"
+                            : !unlocked && !masteryAccess
+                                ? "is-locked"
+                                : null;
+
+            var modeTag = lesson.JobReady is { } jr && state?.Mastered != true && state?.Skipped != true
+                ? jr.IsFoundationPrimer
+                    ? "شروع از صفر"
+                    : CoursePlacementService.EffectiveMode(state) == TopicStudyMode.Review
+                        ? "حالت مرور"
+                        : null
+                : null;
+
+            <li @key="topic.Id" data-study-unit="@topic.Id" class="chapter-row @rowStateClass">
+                <div class="chapter-row-main">
+                    <div class="row-title-line">
+                        <bdi class="study-lesson-id">@lesson.Id</bdi>
+                        <a class="chapter-row-title" href="@Chapter(lesson.Id)"><LearningText Text="@topic.Title" Inline="true" RichMarkdown="true" /></a>
+                        @if (modeTag is not null)
                         {
-                            <button type="button" class="primary" disabled="@Busy" @onclick="() => OnStart.InvokeAsync((topic, !inActivePaths))">شروع مرور رسمی</button>
+                            <span class="exercise-kind-badge is-info">@modeTag</span>
                         }
                     </div>
-                }
-                else if (!unlocked && state?.WeakReviewPending != true && state?.RemedialReturnToInterview != true)
-                {
-                    <span class="study-prerequisites">پیش‌نیاز برای تسلط رسمی:
-                        @foreach (var prerequisite in Planner.Catalog.Where(item => topic.Prerequisites.Contains(item.Id)))
+                    <p class="chapter-row-goal muted"><LearningText Text="@topic.Goal" Inline="true" RichMarkdown="true" /></p>
+                    <div class="row-meta-line">
+                        <ChapterStatusBadge State="state" Unlocked="unlocked" Today="Today" />
+                        @if (optionalLab is not null)
                         {
-                            <a href="@($"/study?section=paths&unit={prerequisite.Id}")"><LearningText Text="@prerequisite.Title" Inline="true" RichMarkdown="true" /></a>
+                            <span class="badge is-optional">
+                                <PixelIcon Kind="lab" Size="14" />
+                                <span>آزمایش اختیاری</span>
+                            </span>
                         }
-                    </span>
-                }
-                else if (nextTask is null && state?.WeakReviewPending == true)
-                {
-                    <div class="toolbar">
-                        <span>مرور تقویتی برای @(state.ReviewOn is { } wr ? DateLabel(wr) : "تقویم") ثبت شده است.</span>
+                    </div>
+                    @if (state?.Mastered != true && state?.Skipped != true && !unlocked && state?.WeakReviewPending != true && state?.RemedialReturnToInterview != true)
+                    {
+                        var blockingPrereqs = Planner.Catalog.Where(item => topic.Prerequisites.Contains(item.Id)).ToArray();
+                        <span class="study-prerequisites muted">پیش‌نیاز:
+                            @for (var pi = 0; pi < blockingPrereqs.Length; pi++)
+                            {
+                                var prerequisite = blockingPrereqs[pi];
+                                if (pi > 0) { <text>، </text> }
+                                <a href="@($"/study?section=paths&unit={prerequisite.Id}")"><LearningText Text="@prerequisite.Title" Inline="true" RichMarkdown="true" /></a>
+                            }
+                        </span>
+                    }
+                </div>
+
+                <div class="chapter-row-actions">
+                    @{
+                        var isPrimaryRow = topic.Id == primaryTopicId;
+                    }
+                    @if (state?.Mastered == true)
+                    {
+                        @if (nextTask is { Stage: StudyStage.Review })
+                        {
+                            <button type="button" class="@(isPrimaryRow ? "primary" : null)" disabled="@Busy" @onclick="() => OnStart.InvokeAsync((topic, !inActivePaths))">شروع مرور رسمی</button>
+                        }
+                    }
+                    else if (nextTask is null && state?.WeakReviewPending == true)
+                    {
                         @if (OnJumpToSimulator.HasDelegate && lesson.JobReady?.Interview is not null)
                         {
                             <button type="button" disabled="@Busy" @onclick="() => OnJumpToSimulator.InvokeAsync(topic)">تلاش مجدد در شبیه‌ساز</button>
                         }
-                        else
-                        {
-                            <a class="button-link" href="@Chapter(lesson.Id)">ورود به شبیه‌ساز فصل</a>
-                        }
-                    </div>
-                }
-                else if (nextTask is null)
-                {
-                    <span>این فصل در حال حاضر مرحلهٔ رسمی فعالی ندارد.</span>
-                }
-                else if (!inActivePaths)
-                {
-                    <div class="toolbar">
-                        <a class="button-link" href="/study?section=settings">افزودن به برنامهٔ یادگیری</a>
-                        @if (Data.Settings is not null)
-                        {
-                            <button type="button" disabled="@Busy" @onclick="() => OnStart.InvokeAsync((topic, true))">
-                                @(nextTask.Stage == StudyStage.Lesson && state is not { Open: true } && nextTask.LessonPosition == 0
-                                    ? "شروع رسمی (خارج از برنامهٔ روزانه)"
-                                    : $"ادامهٔ {StageLabel(nextTask.Stage, topic)} (خارج از برنامهٔ روزانه)")
-                            </button>
-                        }
-                    </div>
-                }
-                else if (nextTask.Stage == StudyStage.Lesson && state is not { Open: true } && nextTask.LessonPosition == 0)
-                {
-                    <div class="toolbar">
-                        <button type="button" disabled="@Busy" @onclick="() => OnStart.InvokeAsync((topic, false))">شروع درس</button>
-                    </div>
-                }
-                else
-                {
-                    <div class="toolbar">
-                        <button type="button" disabled="@Busy" @onclick="() => OnStart.InvokeAsync((topic, false))">ادامهٔ @StageLabel(nextTask.Stage, topic)</button>
-                    </div>
-                }
+                    }
+                    else if (nextTask is not null && (unlocked || masteryAccess))
+                    {
+                        var actionLabel = state?.WeakReviewPending == true && nextTask.Stage == StudyStage.Review
+                            ? "شروع مرور تقویتی"
+                            : nextTask.Stage == StudyStage.Lesson && state is not { Open: true } && nextTask.LessonPosition == 0
+                                ? (inActivePaths ? "شروع درس" : "شروع رسمی")
+                                : $"ادامهٔ {StageLabel(nextTask.Stage, topic)}";
+                        <button type="button" @key="@($"start-{topic.Id}-{inActivePaths}-{isPrimaryRow}")" class="@(isPrimaryRow ? "primary" : null)" disabled="@Busy" @onclick="() => OnStart.InvokeAsync((topic, !inActivePaths && Data.Settings is not null))">@actionLabel</button>
+                    }
+
+                    @if (canTestOut)
+                    {
+                        <button type="button" class="btn-quiet @(isBeginnerCourse ? "btn-subtle" : null)" disabled="@Busy" @onclick="() => OnStartTestOut.InvokeAsync(topic)">مصاحبه مستقیم (Test-Out)</button>
+                    }
+                    else if (canJumpSimWeak)
+                    {
+                        <button type="button" class="btn-quiet" disabled="@Busy" @onclick="() => OnJumpToSimulator.InvokeAsync(topic)">شبیه‌ساز مصاحبه</button>
+                    }
+
+                    <a class="button-link btn-quiet" href="@Chapter(lesson.Id)">مرکز فصل</a>
+
+                    @if (showMoreMenu)
+                    {
+                        <details class="row-more" name="paths-row-more">
+                            <summary class="btn-quiet" aria-label="@($"گزینه‌های بیشتر برای {lesson.Id}")" title="گزینه‌های بیشتر">
+                                <PixelIcon Kind="more" Size="16" />
+                            </summary>
+                            <div class="row-more-menu" role="menu">
+                                @if (canJumpSimMastered)
+                                {
+                                    <button type="button" role="menuitem" class="btn-quiet" disabled="@Busy" @onclick="() => OnJumpToSimulator.InvokeAsync(topic)">
+                                        <PixelIcon Kind="mic" Size="15" />
+                                        <span>شبیه‌ساز مصاحبه</span>
+                                    </button>
+                                }
+                                @if (canOptionalLab && optionalLab is not null)
+                                {
+                                    <button type="button" role="menuitem" class="btn-quiet" disabled="@Busy" @onclick="() => OnStartOptionalLab.InvokeAsync((topic, optionalLab.Id))">
+                                        <PixelIcon Kind="lab" Size="15" />
+                                        <span>اجرای آزمایشگاه اختیاری</span>
+                                    </button>
+                                }
+                                @if (canAddToPlan)
+                                {
+                                    <a role="menuitem" class="button-link btn-quiet" href="/study?section=settings">افزودن به برنامهٔ یادگیری</a>
+                                }
+                                @if (canSkipChapter)
+                                {
+                                    @if (confirmSkipChapterId == topic.Id)
+                                    {
+                                        <button type="button" role="menuitem" class="btn-quiet btn-confirm-danger" disabled="@Busy" @onclick="() => ConfirmSkip(topic)">تأیید Skip (حذف سابقهٔ مرور)</button>
+                                        <button type="button" role="menuitem" class="btn-quiet" disabled="@Busy" @onclick="() => confirmSkipChapterId = null">انصراف</button>
+                                    }
+                                    else
+                                    {
+                                        <button type="button" role="menuitem" class="btn-quiet @(isBeginnerCourse ? "btn-subtle" : null)" disabled="@Busy" @onclick="() => RequestSkip(topic, needsSkipConfirm)">Skip فصل</button>
+                                    }
+                                }
+                            </div>
+                        </details>
+                    }
+                </div>
             </li>
         }
     </ul>
@@ -201,6 +268,7 @@
     [Parameter] public EventCallback<int> BrowsePhaseChanged { get; set; }
     [Parameter] public string TopicSearch { get; set; } = "";
     [Parameter] public EventCallback<string> TopicSearchChanged { get; set; }
+    [Parameter] public string? CurrentTopicId { get; set; }
     [Parameter] public DateOnly Today { get; set; }
     [Parameter] public bool Busy { get; set; }
     [Parameter] public EventCallback<(StudyTopic Topic, bool OutsidePaths)> OnStart { get; set; }
@@ -212,15 +280,60 @@
     [Parameter] public EventCallback<(StudyTopic Topic, string LabId)> OnStartOptionalLab { get; set; }
 
     Course? SelectedCourse => Content.Courses.FirstOrDefault(c => c.Id == BrowsePath);
+    string? confirmSkipChapterId;
 
-    IEnumerable<StudyTopic> BrowseTopics => FeaturedTopic is { } featured
+    sealed record ChapterRowState(StudyTopic Topic, StudyTopicProgress? State, bool Unlocked, bool MasteryAccess, StudyTask? NextTask)
+    {
+        public bool HasPrimaryAction => State?.Mastered == true
+            ? NextTask is { Stage: StudyStage.Review }
+            : NextTask is not null && (Unlocked || MasteryAccess);
+    }
+
+    string? SelectPrimaryTopicId(IReadOnlyList<ChapterRowState> rows)
+    {
+        if (FeaturedTopic is not null)
+            return rows.FirstOrDefault(r => r.HasPrimaryAction)?.Topic.Id;
+        if (SelectedCourse is { } core && Data.CoursePlacements.GetValueOrDefault(core.Id) is null && OnStartCoursePlacement.HasDelegate)
+            return null;
+
+        string? firstOpen = null, firstDueWeak = null, firstDueMastered = null, firstActionable = null;
+        foreach (var row in rows)
+        {
+            if (!row.HasPrimaryAction) continue;
+            if (string.Equals(row.Topic.Id, CurrentTopicId, StringComparison.Ordinal))
+                return row.Topic.Id;
+            if (firstOpen is null && row.State?.Open == true) firstOpen = row.Topic.Id;
+            if (firstDueWeak is null && row.State is { WeakReviewPending: true, ReviewOn: { } wd } && wd <= Today) firstDueWeak = row.Topic.Id;
+            if (firstDueMastered is null && row.State is { Mastered: true, ReviewOn: { } md } && md <= Today) firstDueMastered = row.Topic.Id;
+            firstActionable ??= row.Topic.Id;
+        }
+        return firstOpen ?? firstDueWeak ?? firstDueMastered ?? firstActionable;
+    }
+
+    Task RequestSkip(StudyTopic topic, bool needsConfirm)
+    {
+        if (needsConfirm)
+        {
+            confirmSkipChapterId = topic.Id;
+            return Task.CompletedTask;
+        }
+        return OnSkipChapter.InvokeAsync(topic);
+    }
+
+    Task ConfirmSkip(StudyTopic topic)
+    {
+        confirmSkipChapterId = null;
+        return OnSkipChapter.InvokeAsync(topic);
+    }
+
+    IReadOnlyList<StudyTopic> BrowseTopicsList => FeaturedTopic is { } featured
         ? [featured]
         : Planner.Catalog.Where(topic =>
             topic.Path == BrowsePath &&
             (BrowsePhase == -1 || TopicPhase(topic) == BrowsePhase) &&
             (string.IsNullOrWhiteSpace(TopicSearch) ||
              topic.Id.Contains(TopicSearch.Trim(), StringComparison.OrdinalIgnoreCase) ||
-             topic.Title.Contains(TopicSearch.Trim(), StringComparison.CurrentCultureIgnoreCase)));
+             topic.Title.Contains(TopicSearch.Trim(), StringComparison.CurrentCultureIgnoreCase))).ToArray();
 
     int[] Phases => Planner.Catalog
         .Where(topic => topic.Path == BrowsePath)

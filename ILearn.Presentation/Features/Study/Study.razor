@@ -5,16 +5,16 @@
     var needsSnapshot = Data is not null && (EffectiveView is "today" or "calendar" or "progress" or "session" || notice is not null);
     var snapshot = needsSnapshot ? BuildRenderSnapshot() : null;
 }
-<GameShell AcademyView="@EffectiveView" Player="player" Xp="@(progress is null ? 0 : ExperienceCalc.Calculate(progress))" CompactPlayer="true" ChatContext="@StudyChatContextFor(snapshot)">
+<GameShell AcademyView="@EffectiveView" DueReviewCount="@DueReviewCount" Player="player" Xp="@(progress is null ? 0 : ExperienceCalc.Calculate(progress))" CompactPlayer="true" ChatContext="@StudyChatContextFor(snapshot)">
     <NavigationLock OnBeforeInternalNavigation="BeforeNavigation" ConfirmExternalNavigation="@(Current?.ActiveSince is not null || blindMockRunning)" />
     <main class="study-main" aria-busy="@(busy ? "true" : "false")">
         <header>
-            <h1>آموزشگاه و کارگاه</h1>
+            <h1 class="sr-only">آموزشگاه و کارگاه</h1>
             <AcademyNavigation Active="@EffectiveView"
                                ReturnToToday="@(view == "session" ? EventCallback.Factory.Create(this, () => Show("today")) : default)" />
         </header>
         <StudyBannerSection Error="@error"
-                            Notice="@notice"
+                            Notice="@(SuppressInlineInterviewNotice ? null : notice)"
                             Busy="busy"
                             Data="Data"
                             Planner="Planner"
@@ -47,6 +47,7 @@
                 <CoursePlacementView Course="placementCourse"
                                      ExistingResult="@Data.CoursePlacements.GetValueOrDefault(placementCourse.Id)"
                                      ExistingTopics="@Data.Topics"
+                                     Today="today"
                                      PlayerId="@(player?.Id ?? Guid.Empty)"
                                      Busy="busy"
                                      OnSubmitSelfCheck="choices => SubmitSelfCheckPlacement(placementCourse, choices)"
@@ -95,6 +96,7 @@
             <StudyChapterPreview Lesson="preview" Position="position" Topic="FeaturedTopic" Data="Data"
                                  Planner="Planner" Today="today" PlayerId="@(player?.Id ?? Guid.Empty)"
                                  Busy="busy"
+                                 LastReviewUpdate="lastReviewUpdate"
                                  OnStartOfficial="@(args => Start(args.Topic, new StudyStartOptions(AllowOutsideActivePaths: args.OutsidePaths, LessonPosition: args.LessonPosition)))"
                                  OnStartLab="@(args => Start(args.Topic, new StudyStartOptions(AllowOutsideBudget: true, AllowOutsideActivePaths: true, LabId: args.LabId)))"
                                  OnTestOut="StartTestOutStep"
@@ -110,6 +112,7 @@
         {
             <StudyPathsView FeaturedTopic="FeaturedTopic" Data="Data" Planner="Planner"
                             PathOptions="PathOptions"
+                            CurrentTopicId="@(activeTopic?.Id ?? continueTopic?.Id)"
                             @bind-BrowsePath="browsePath" @bind-BrowsePhase="browsePhase" @bind-TopicSearch="topicSearch"
                             Today="today" Busy="busy"
                             OnStart="@(args => Start(args.Topic, new StudyStartOptions(AllowOutsideActivePaths: args.OutsidePaths)))"
@@ -138,6 +141,7 @@
                               PassThreshold="@EffectivePassThreshold"
                               IsTestOut="@effectiveTestOut"
                               ForceShowSimulator="@interviewResultActive"
+                              LastReviewUpdate="lastReviewUpdate"
                               UnmetPrerequisites="@(effectiveTestOut ? Interviews.UnmetPrerequisitesForTestOut(topic, sessionData) : [])"
                               Coach="@coach" Busy="busy" AskingCoach="askingCoach" ShouldFocus="@focusSession"
                               IsEmergency="@StudyScheduleSettings.IsEmergencyActive(sessionData, today)"
@@ -178,7 +182,6 @@
                         BeginOutsideBudget="@(task => StartTask(task, allowOutsideBudget: true))"
                         QuickOverride="@(minutes => SaveOverride(minutes))"
                         OnToggleEmergency="ToggleEmergency"
-                        OnSaveEmergencyMinutes="SaveEmergencyMinutes"
                         OpenCalendar='() => Show("calendar")'
                         OpenSettings='() => Show("settings")'
                         OpenPaths='() => Show("paths")'
@@ -200,17 +203,20 @@
                     </div>
                 </section>
             }
-            <section class="work">
-                <h3>برنامه امروز چطور بود؟</h3>
-                <div class="toolbar">
-                    @foreach (var feeling in Enum.GetValues<StudyFeeling>())
-                    {
-                        <button type="button" disabled="@busy"
-                                aria-pressed="@(Data.Days.GetValueOrDefault(today)?.Feeling == feeling ? "true" : "false")"
-                                @onclick="() => Feel(feeling)">@StudyNoticeFormatter.FeelingLabel(feeling)</button>
-                    }
-                </div>
-            </section>
+            @if (snapshot?.TodayStatus.CompletedSteps > 0)
+            {
+                <section class="work">
+                    <h3>برنامه امروز چطور بود؟</h3>
+                    <div class="toolbar">
+                        @foreach (var feeling in Enum.GetValues<StudyFeeling>())
+                        {
+                            <button type="button" disabled="@busy"
+                                    aria-pressed="@(Data.Days.GetValueOrDefault(today)?.Feeling == feeling ? "true" : "false")"
+                                    @onclick="() => Feel(feeling)">@StudyNoticeFormatter.FeelingLabel(feeling)</button>
+                        }
+                    </div>
+                </section>
+            }
         }
     </main>
 </GameShell>

@@ -127,7 +127,7 @@ const server = require('./offline-server.cjs');
                     await expect(page.locator('.lab-primm-stage.is-make')).toBeVisible();
                     await page.locator('.lab-checkpoints input[type="checkbox"]').first().check();
                     await page.locator('.lab-field textarea').last().fill(logDraft);
-                    await page.getByRole('button', { name: 'بازگشت / ذخیره و ادامه در زمان دیگر', exact: true }).click();
+                    await page.getByRole('button', { name: 'ذخیره و بازگشت', exact: true }).click();
                     await expect(page).toHaveURL(/\/study$/);
                     // Resume from Today (regular or empty-diagnosis bonus/continue) and verify IndexedDB restored Predict + Checkpoint + ReadmeLog
                     await page.locator('.study-next button.primary, .study-empty-diagnosis button.primary').first().click();
@@ -168,7 +168,7 @@ const server = require('./offline-server.cjs');
         const followUpAreas = page.locator('.interview-followup-field textarea');
         for (let fi = 0; fi < await followUpAreas.count(); fi++)
             await followUpAreas.nth(fi).fill('پاسخ دقیق به سؤال تکمیلی مصاحبه برای ثبت تسلط.');
-        await page.getByRole('button', { name: 'نمایش معیارهای پاسخ استاندارد و خودارزیابی (آفلاین)', exact: true }).click();
+        await page.getByRole('button', { name: 'خودارزیابی با Rubric (آفلاین)', exact: true }).click();
         for (const criterion of await page.locator('.rubric-check input').all())
             await criterion.check();
         await page.locator('.interview-offline-rubric .toolbar button.primary').click();

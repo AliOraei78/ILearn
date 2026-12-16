@@ -52,6 +52,23 @@ public static class LearningMarkdownParser
 
     static readonly Regex InlineBacktick = new(@"`([^`\r\n]+)`", RegexOptions.Compiled);
     static readonly Regex CliFlagRegex = new(@"(?:(?<=^)|(?<=\s))(?:--[A-Za-z0-9][A-Za-z0-9-]*|-[A-Za-z][A-Za-z0-9-]*)", RegexOptions.Compiled);
+    static readonly Regex PersianCharRegex = new(@"[\u0600-\u06ff]", RegexOptions.Compiled);
+    static readonly Regex DoubleQuotedRegex = new(@"(?<!\\)""(?:\\.|[^""\\])*""", RegexOptions.Compiled);
+    static readonly Regex EscapedDoubleQuotedRegex = new(@"\\""(?:\\\\.|[^""\\])*\\""", RegexOptions.Compiled);
+    static readonly Regex CodeBidiSegmentRegex = new(
+        @"(?<xml><!--[\s\S]*?-->)" +
+        @"|(?<raw>""""""[\s\S]*?"""""")" +
+        @"|(?<str>(?<!\\)""(?:\\.|[^""\\])*"")" +
+        @"|(?<block>/\*[\s\S]*?\*/)" +
+        @"|(?<line>(?<!:)//.*$|(?:(?<=^)|(?<=\s))#.*$|(?:(?<=^)|(?<=\s))--(?=\s|$).*$)",
+        RegexOptions.Compiled);
+    static readonly Regex PlainOutputBidiSegmentRegex = new(
+        @"(?<str>(?<!\\)""(?:\\.|[^""\\])*"")" +
+        @"|(?<line>(?<!:)//.*$)",
+        RegexOptions.Compiled);
+    static readonly Regex PlainOutputArrowLineRegex = new(
+        @"^(?<prefix>[^\u0600-\u06ff]+?\s(?:<--|=>|->)[ \t]+)(?<rest>.+)$",
+        RegexOptions.Compiled);
 
     public static List<MarkdownBlock> ParseMarkdownBlocks(string text)
     {
@@ -265,6 +282,148 @@ public static class LearningMarkdownParser
 
     public static RenderFragment RenderBidiContent(string value) =>
         RenderBidiContentCore(value, Direction(value) == "rtl");
+
+    /// <summary>Renders code lines keeping code LTR while isolating Persian comment, string, and output segments inside &lt;bdi dir="rtl"&gt;.</summary>
+    public static RenderFragment RenderCodeWithBidiComments(string? code, bool treatPlainPersianLinesAsRtl = false) => builder =>
+    {
+        if (string.IsNullOrEmpty(code)) return;
+        if (!PersianCharRegex.IsMatch(code))
+        {
+            builder.AddContent(0, code);
+            return;
+        }
+
+        var lines = code.Replace("\r\n", "\n", StringComparison.Ordinal).Split('\n');
+        for (var i = 0; i < lines.Length; i++)
+        {
+            if (i > 0) builder.AddContent(1, "\n");
+            var line = lines[i];
+            if (!PersianCharRegex.IsMatch(line))
+            {
+                builder.AddContent(2, line);
+                continue;
+            }
+
+            var segmentRegex = treatPlainPersianLinesAsRtl ? PlainOutputBidiSegmentRegex : CodeBidiSegmentRegex;
+            if (treatPlainPersianLinesAsRtl && !segmentRegex.IsMatch(line))
+            {
+                if (PlainOutputArrowLineRegex.Match(line) is { Success: true } arrowMatch &&
+                    PersianCharRegex.IsMatch(arrowMatch.Groups["rest"].Value))
+                {
+                    builder.AddContent(3, arrowMatch.Groups["prefix"].Value);
+                    EmitRtlBdi(builder, arrowMatch.Groups["rest"].Value);
+                    continue;
+                }
+                var indentLen = line.Length - line.TrimStart().Length;
+                if (indentLen > 0) builder.AddContent(3, line[..indentLen]);
+                EmitRtlBdi(builder, line[indentLen..]);
+                continue;
+            }
+
+            var pos = 0;
+            foreach (Match m in segmentRegex.Matches(line))
+            {
+                if (!PersianCharRegex.IsMatch(m.Value)) continue;
+                if (m.Index > pos) builder.AddContent(4, line[pos..m.Index]);
+
+                if (m.Groups["xml"].Success)
+                {
+                    var inner = m.Value[4..^3];
+                    var trimmedInner = inner.Trim();
+                    var leadLen = inner.IndexOf(trimmedInner, StringComparison.Ordinal);
+                    builder.AddContent(11, "<!--" + inner[..leadLen]);
+                    EmitRtlBdi(builder, trimmedInner);
+                    builder.AddContent(12, inner[(leadLen + trimmedInner.Length)..] + "-->");
+                }
+                else if (m.Groups["raw"].Success)
+                {
+                    builder.AddContent(13, "\"\"\"");
+                    EmitQuotedSegments(builder, m.Value[3..^3], DoubleQuotedRegex, "\"");
+                    builder.AddContent(14, "\"\"\"");
+                }
+                else if (m.Groups["str"].Success)
+                {
+                    var innerStr = m.Value[1..^1];
+                    builder.AddContent(5, "\"");
+                    if (innerStr.Contains("\\\"", StringComparison.Ordinal) && EscapedDoubleQuotedRegex.IsMatch(innerStr))
+                        EmitQuotedSegments(builder, innerStr, EscapedDoubleQuotedRegex, "\\\"");
+                    else
+                        EmitRtlBdi(builder, innerStr);
+                    builder.AddContent(6, "\"");
+                }
+                else if (m.Groups["block"].Success)
+                {
+                    var inner = m.Value[2..^2];
+                    var trimmedInner = inner.Trim();
+                    var leadLen = inner.IndexOf(trimmedInner, StringComparison.Ordinal);
+                    builder.AddContent(7, "/*" + inner[..leadLen]);
+                    EmitRtlBdi(builder, trimmedInner);
+                    builder.AddContent(8, inner[(leadLen + trimmedInner.Length)..] + "*/");
+                }
+                else
+                {
+                    var prefixLen = m.Value.StartsWith("//", StringComparison.Ordinal) || m.Value.StartsWith("--", StringComparison.Ordinal) ? 2 : 1;
+                    var afterPrefix = m.Value[prefixLen..];
+                    var trimmed = afterPrefix.TrimStart();
+                    var wsLen = afterPrefix.Length - trimmed.Length;
+                    builder.AddContent(9, m.Value[..prefixLen] + afterPrefix[..wsLen]);
+                    EmitRtlBdi(builder, trimmed);
+                }
+
+                pos = m.Index + m.Length;
+            }
+
+            if (pos < line.Length)
+                builder.AddContent(10, line[pos..]);
+        }
+    };
+
+    static void EmitQuotedSegments(
+        Microsoft.AspNetCore.Components.Rendering.RenderTreeBuilder builder,
+        string inner,
+        Regex quoteRegex,
+        string delimiter)
+    {
+        var pos = 0;
+        var delimLen = delimiter.Length;
+        foreach (Match q in quoteRegex.Matches(inner))
+        {
+            if (!PersianCharRegex.IsMatch(q.Value)) continue;
+            if (q.Index > pos) EmitRawGap(builder, inner[pos..q.Index]);
+            builder.AddContent(15, delimiter);
+            EmitRtlBdi(builder, q.Value[delimLen..^delimLen]);
+            builder.AddContent(16, delimiter);
+            pos = q.Index + q.Length;
+        }
+        if (pos < inner.Length) EmitRawGap(builder, inner[pos..]);
+    }
+
+    static void EmitRawGap(Microsoft.AspNetCore.Components.Rendering.RenderTreeBuilder builder, string gap)
+    {
+        if (PersianCharRegex.IsMatch(gap)) EmitRtlBdi(builder, gap);
+        else builder.AddContent(17, gap);
+    }
+
+    static void EmitRtlBdi(Microsoft.AspNetCore.Components.Rendering.RenderTreeBuilder builder, string text)
+    {
+        if (text.Length == 0) return;
+        builder.OpenElement(20, "bdi");
+        builder.AddAttribute(21, "dir", "rtl");
+        var position = 0;
+        foreach (Match match in MatchBidiSegments(text))
+        {
+            if (match.Index > position)
+                builder.AddContent(22, text[position..match.Index]);
+            builder.OpenElement(23, "bdi");
+            builder.AddAttribute(24, "dir", "ltr");
+            builder.AddContent(25, FragmentText(match));
+            builder.CloseElement();
+            position = match.Index + match.Length;
+        }
+        if (position < text.Length)
+            builder.AddContent(26, text[position..]);
+        builder.CloseElement();
+    }
 
     static RenderFragment RenderBidiContentCore(string value, bool isRtl) => builder =>
     {

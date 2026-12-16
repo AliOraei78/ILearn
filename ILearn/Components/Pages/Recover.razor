@@ -5,14 +5,14 @@
 <PageTitle>بازیابی یا تکمیل حساب | ILearn</PageTitle>
 <header>
     <Brand />
-    <h1>برگرد به بازی</h1>
+    <h1>بازیابی حساب</h1>
 </header>
 <main class="work account-panel">
     <h2>بازیابی یا تکمیل حساب</h2>
     <p>ایمیل حسابت رو وارد کن. با کد تأیید می‌تونی رمز تازه‌ای بسازی یا ساخت حسابت رو تکمیل کنی.</p>
     @if (Weak)
     {
-        <p role="alert" class="feedback error">رمز قبلی کوتاه یا قابل‌حدس است. با تأیید ایمیل، یک رمز طولانی‌تر بساز؛ سیو حسابت محفوظ است.</p>
+        <p role="alert" class="feedback error">رمز قبلی کوتاه یا قابل‌حدس است. با تأیید ایمیل، یک رمز طولانی‌تر بساز؛ اطلاعات حسابت محفوظ است.</p>
     }
     @if (Detail is not null || Error is not null)
     {
@@ -35,7 +35,6 @@
         </a>
     </div>
 </main>
-<footer>کد یک‌بارمصرف تا دو دقیقه معتبره؛ کدت رو به کسی نده.</footer>
 
 @code {
     [SupplyParameterFromQuery(Name = "message")] public string? Detail { get; set; }

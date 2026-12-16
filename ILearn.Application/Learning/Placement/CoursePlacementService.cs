@@ -77,9 +77,7 @@ public sealed class CoursePlacementService(StudyPlanner planner)
                     state ??= (progress.Topics[topic.Id] = new());
                     knownCount++;
                     state.Skipped = true;
-                    state.WeakReviewPending = false;
-                    state.WeakReviewStep = 0;
-                    state.ReviewOn = null;
+                    SpacedRepetitionScheduler.Reset(state);
                     state.RemedialLessonResumeIndices.Clear();
                     state.RemedialLabIds.Clear();
                     state.RemedialReturnToInterview = false;
@@ -150,9 +148,8 @@ public sealed class CoursePlacementService(StudyPlanner planner)
                     if (!progress.Topics.TryGetValue(topic.Id, out var primerState))
                         progress.Topics[topic.Id] = primerState = new();
                     primerState.Mastered = true;
-                    primerState.WeakReviewPending = false;
+                    SpacedRepetitionScheduler.Reset(primerState);
                     primerState.Stage = StudyStage.Review;
-                    primerState.ReviewOn = null;
                 }
                 else if (progress.Topics.TryGetValue(topic.Id, out var primerState) &&
                          primerState.Mastered &&
@@ -163,11 +160,10 @@ public sealed class CoursePlacementService(StudyPlanner planner)
                          !progress.AssessmentAttempts.Any(a => a.ChapterId == topic.Id))
                 {
                     primerState.Mastered = false;
-                    primerState.WeakReviewPending = false;
+                    SpacedRepetitionScheduler.Reset(primerState);
                     primerState.Stage = StudyStage.Lesson;
                     primerState.LessonPosition = 0;
                     primerState.LessonResumeIndex = null;
-                    primerState.ReviewOn = null;
                 }
             }
             else if (newTopics.Contains(topic.Id) || needsPrimer)

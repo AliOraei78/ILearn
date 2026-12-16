@@ -295,7 +295,8 @@ public sealed class JobReadyCoreTrackTests
         Assert.False(progress.Topics["CSJ01"].WeakReviewPending);
         Assert.True(Planner.Unlocked(csj02, progress));
 
-        // Non-deadlock guarantee: review lapse 1 -> +3d, review lapse 2 -> +7d, while keeping downstream CSJ02 unlocked
+        // Non-deadlock guarantee: review lapse 1 -> relearn +1d (interval 24->12), review lapse 2 -> relearn +2d (interval 12->6), while keeping downstream CSJ02 unlocked
+        progress.Topics["CSJ01"].ReviewIntervalDays = 24;
         var day1 = Date.AddDays(1);
         var lapse1 = Interviews.SubmitInterviewSimulation(
             csj01, progress, day1, Now.AddDays(1),
@@ -306,20 +307,22 @@ public sealed class JobReadyCoreTrackTests
         Assert.False(lapse1.Passed);
         Assert.True(progress.Topics["CSJ01"].WeakReviewPending);
         Assert.Equal(1, progress.Topics["CSJ01"].WeakReviewStep);
-        Assert.Equal(day1.AddDays(3), progress.Topics["CSJ01"].ReviewOn);
+        Assert.Equal(12, progress.Topics["CSJ01"].ReviewIntervalDays);
+        Assert.Equal(day1.AddDays(1), progress.Topics["CSJ01"].ReviewOn);
         Assert.True(progress.Topics["CSJ01"].EverMastered);
         Assert.True(Planner.Unlocked(csj02, progress));
 
-        var day4 = day1.AddDays(3);
+        var day2 = day1.AddDays(1);
         var lapse2 = Interviews.SubmitInterviewSimulation(
-            csj01, progress, day4, Now.AddDays(4),
+            csj01, progress, day2, Now.AddDays(2),
             "لغزش دوم در مرور", ["ناقص"],
             40, "offline-rubric", "نقص دوم در مرور",
             [], ["معیار اول"], [], "مرور کن",
             countAsOfficialReview: true, elapsedSeconds: 300);
         Assert.False(lapse2.Passed);
         Assert.Equal(2, progress.Topics["CSJ01"].WeakReviewStep);
-        Assert.Equal(day4.AddDays(7), progress.Topics["CSJ01"].ReviewOn);
+        Assert.Equal(6, progress.Topics["CSJ01"].ReviewIntervalDays);
+        Assert.Equal(day2.AddDays(2), progress.Topics["CSJ01"].ReviewOn);
         Assert.True(Planner.Unlocked(csj02, progress));
     }
 
@@ -560,8 +563,8 @@ public sealed class JobReadyCoreTrackTests
         Interviews.SubmitInterviewSimulation(csj01, progress, Date, Now, "answer", ["f1", "f2"], 100, "offline-rubric", "ok", allCriteria, [], [], "next", scenarioIndex: 0);
         Assert.Equal(Date.AddDays(3), progress.Topics["CSJ01"].ReviewOn);
 
-        // Pass Review step 1..4 -> +10d, +25d, +60d, capped at +60d
-        var expectedDeltas = new[] { 10, 25, 60, 60 };
+        // Pass Review step 1..6 -> +6d, +12d, +24d, +48d, capped at +90d
+        var expectedDeltas = new[] { 6, 12, 24, 48, 90, 90 };
         var cursor = Date.AddDays(3);
         for (var i = 0; i < expectedDeltas.Length; i++)
         {
@@ -574,7 +577,7 @@ public sealed class JobReadyCoreTrackTests
     }
 
     [Fact]
-    public void MockInterviewOutcome_SchedulesPlus3DaysOnFailAndLeavesPassClean()
+    public void MockInterviewOutcome_SchedulesAdaptiveRelearnOnFailAndLeavesPassClean()
     {
         var core = Content.Courses.Single(c => c.Id == Lesson.CSharpCoreSubject);
         var csj02 = Planner.Find("CSJ02")!;
@@ -583,10 +586,10 @@ public sealed class JobReadyCoreTrackTests
         var csj05 = Planner.Find("CSJ05")!;
         var progress = new StudyProgress();
         Planner.Configure(progress, new() { Paths = [core.Id], DailyMinutes = 30 });
-        progress.Topics["CSJ02"] = new StudyTopicProgress { Mastered = true, EverMastered = true, Stage = StudyStage.Review };
+        progress.Topics["CSJ02"] = new StudyTopicProgress { Mastered = true, EverMastered = true, Stage = StudyStage.Review, ReviewIntervalDays = 12 };
         progress.Topics["CSJ03"] = new StudyTopicProgress { Mastered = true, EverMastered = true, Stage = StudyStage.Review, ReviewOn = Date.AddDays(10) };
 
-        // Mastered chapter failing BlindMock schedules +3d weak review & records WeakSkills
+        // Mastered chapter failing BlindMock shrinks interval (12->6), schedules +1d relearn review & records WeakSkills
         Interviews.RecordMockInterviewOutcome(
             csj02, progress, Date,
             new InterviewSimulationRecord(Date, "weak", ["f1"], 55, false, "offline-rubric", "weak", [], ["MissingInvariant"], ["MutableKey"], "review", 0));
@@ -594,7 +597,8 @@ public sealed class JobReadyCoreTrackTests
         Assert.True(progress.Topics["CSJ02"].WeakReviewPending);
         Assert.True(progress.Topics["CSJ02"].EverMastered);
         Assert.False(progress.Topics["CSJ02"].Mastered);
-        Assert.Equal(Date.AddDays(3), progress.Topics["CSJ02"].ReviewOn);
+        Assert.Equal(6, progress.Topics["CSJ02"].ReviewIntervalDays);
+        Assert.Equal(Date.AddDays(1), progress.Topics["CSJ02"].ReviewOn);
         Assert.Contains("MissingInvariant", progress.Topics["CSJ02"].WeakSkills);
         Assert.Contains("MutableKey", progress.Topics["CSJ02"].WeakSkills);
 
@@ -619,8 +623,8 @@ public sealed class JobReadyCoreTrackTests
             new InterviewSimulationRecord(Date, "strong", ["f1"], 95, true, "offline-rubric", "good", ["ConstVsReadonly"], [], [], "ok", 0));
         Assert.Null(progress.Topics["CSJ05"].ReviewOn);
 
-        // BlindMock batch mixing fail (Q0) and pass (Q1) on the SAME mastered chapter must preserve WeakReviewPending (+3d)
-        progress.Topics["CSJ01"] = new StudyTopicProgress { Mastered = true, EverMastered = true, Stage = StudyStage.Review };
+        // BlindMock batch mixing fail (Q0) and pass (Q1) on the SAME mastered chapter must preserve WeakReviewPending (+1d)
+        progress.Topics["CSJ01"] = new StudyTopicProgress { Mastered = true, EverMastered = true, Stage = StudyStage.Review, ReviewIntervalDays = 10 };
         var csj01 = Planner.Find("CSJ01")!;
         var scheduledWeak = Interviews.RecordMockInterviewBatch(progress, Date,
         [
@@ -630,7 +634,8 @@ public sealed class JobReadyCoreTrackTests
         Assert.Equal(1, scheduledWeak); // CSJ01 inside this batch entered WeakReviewPending despite sibling pass
         Assert.True(progress.Topics["CSJ01"].WeakReviewPending);
         Assert.False(progress.Topics["CSJ01"].Mastered);
-        Assert.Equal(Date.AddDays(3), progress.Topics["CSJ01"].ReviewOn);
+        Assert.Equal(5, progress.Topics["CSJ01"].ReviewIntervalDays);
+        Assert.Equal(Date.AddDays(1), progress.Topics["CSJ01"].ReviewOn);
     }
 
     [Fact]

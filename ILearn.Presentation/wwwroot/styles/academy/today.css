@@ -9,7 +9,7 @@
 .study-list > li > :is(button, .button-link, .exercise-status-badge) { justify-self: start; }
 .study-list > li.is-completed {
     padding-inline-start: 10px;
-    border-inline-start: 3px solid var(--accent);
+    border-inline-start: 3px solid var(--ok);
     background: var(--inset);
 }
 .study-list > li.is-partial {
@@ -21,6 +21,174 @@
     padding-inline-start: 10px;
     border-inline-start: 3px solid var(--accent);
     background: var(--selected);
+}
+.study-list > li.chapter-row {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: 10px 16px;
+    padding: 13px 12px;
+    border-block-start: 1px solid var(--line);
+    border-inline-start: 3px solid transparent;
+}
+.study-list > li.chapter-row:first-child {
+    border-block-start: 0;
+}
+.study-list > li.chapter-row.is-mastered {
+    border-inline-start-color: var(--ok);
+}
+.study-list > li.chapter-row.is-due {
+    border-inline-start-color: var(--warn);
+    background: var(--inset);
+}
+.study-list > li.chapter-row.is-weak {
+    border-inline-start-color: var(--error-ink);
+    background: var(--inset);
+}
+.study-list > li.chapter-row.is-skipped {
+    border-inline-start-color: var(--line);
+    opacity: .84;
+}
+.study-list > li.chapter-row.is-locked {
+    border-inline-start: 3px dashed var(--line);
+}
+.study-list > li.chapter-row.is-completed {
+    border-inline-start-color: var(--ok);
+    background: var(--inset);
+}
+.study-list > li.chapter-row.is-partial {
+    border-inline-start: 3px dashed var(--focus);
+    background: var(--inset);
+}
+.study-list > li.chapter-row.is-current {
+    border-inline-start-color: var(--accent);
+    background: var(--selected);
+}
+.chapter-row-main {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: 5px;
+    flex: 1 1 22rem;
+    min-width: 0;
+}
+.chapter-row-title {
+    color: var(--ink);
+    font-weight: 700;
+    text-decoration: none;
+    min-width: 0;
+    max-width: 100%;
+    overflow-wrap: anywhere;
+}
+.chapter-row-title :is(.learning-text, bdi) {
+    min-width: 0;
+    max-width: 100%;
+    overflow-wrap: anywhere;
+}
+.chapter-row-title:hover {
+    color: var(--accent);
+    text-decoration: underline;
+}
+.chapter-row-goal {
+    margin: 0;
+    font-size: .86rem;
+    line-height: 1.7;
+}
+.chapter-meta-note {
+    font-size: .8rem;
+    color: var(--muted);
+}
+.chapter-row-actions {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: flex-end;
+    margin-inline-start: auto;
+    gap: 8px;
+    flex: 0 1 auto;
+    max-width: 100%;
+    min-width: 0;
+}
+.lab-module-path {
+    display: block;
+    margin-block-start: 2px;
+    min-width: 0;
+    max-width: 100%;
+}
+.study-budget-stat {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 6px;
+}
+.row-more {
+    position: relative;
+    margin-block: 0;
+}
+.row-more > summary {
+    min-width: 44px;
+    min-height: 44px;
+    padding: 7px 10px;
+    border-radius: var(--radius);
+    list-style: none;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 6px;
+}
+.row-more > summary::-webkit-details-marker { display: none; }
+.row-more[open] > summary {
+    border-color: var(--accent);
+    background: var(--selected);
+    color: var(--accent);
+}
+.row-more-menu {
+    position: absolute;
+    inset-block-start: calc(100% + 6px);
+    inset-inline-end: 0;
+    z-index: 25;
+    min-width: 13.5rem;
+    max-width: min(19rem, calc(100vw - 2 * var(--page-gutter)));
+    padding: 8px;
+    border: 1px solid var(--control-line);
+    border-radius: var(--radius);
+    background: var(--surface);
+    box-shadow: 0 10px 24px rgb(0 0 0 / 45%);
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: 8px;
+}
+.row-more-menu > :is(button, .button-link) {
+    width: 100%;
+    justify-content: flex-start;
+    text-align: start;
+}
+@media (max-width: 720px) {
+    .study-list > li.chapter-row {
+        padding-inline: 10px;
+    }
+    .chapter-row-main {
+        flex-basis: 100%;
+    }
+    .chapter-row-actions {
+        width: 100%;
+        margin-inline-start: 0;
+        justify-content: flex-start;
+    }
+    .row-more {
+        width: auto;
+    }
+    .row-more[open] {
+        flex-basis: 100%;
+    }
+    .row-more-menu {
+        position: static;
+        width: 100%;
+        min-width: 0;
+        max-width: 100%;
+        margin-block-start: 6px;
+        box-shadow: none;
+    }
 }
 .study-step-num {
     display: inline-flex;
@@ -39,11 +207,6 @@
     vertical-align: middle;
 }
 .study-step-meta { font-size: .86rem; }
-.exercise-status-badge.is-current {
-    border-color: var(--accent);
-    background: var(--accent);
-    color: var(--accent-ink);
-}
 .study-plan-meta { margin-block: 0 8px; font-size: .86rem; }
 .study-today { display: grid; grid-template-columns: minmax(0, 1fr); gap: 16px; }
 .study-day-heading {
@@ -121,7 +284,8 @@
     border-inline-start: 2px solid var(--line);
 }
 .study-path-line [aria-current=step] { border-color: var(--accent); }
-.study-path-line a { display: flex; align-items: center; min-height: 44px; width: fit-content; text-decoration: none; }
+.study-path-line a { display: flex; align-items: center; min-height: 44px; min-width: 0; max-width: 100%; width: fit-content; text-decoration: none; overflow-wrap: anywhere; }
+.study-path-line :is(.learning-text, bdi) { min-width: 0; max-width: 100%; overflow-wrap: anywhere; }
 .study-path-line a:hover { text-decoration: underline; }
 .study-path-line .muted { display: block; }
 .study-lesson-id { color: var(--muted); font: .85rem var(--code-font); }
@@ -150,9 +314,6 @@
     vertical-align: middle;
 }
 .study-emergency-setting { display: grid; gap: 8px; margin-block-start: 6px; padding-block-start: 10px; border-block-start: 1px solid var(--line); }
-.emergency-config { margin-block: 8px; }
-.emergency-config-body { display: grid; gap: 8px; padding-block: 8px 4px; }
-.emergency-input { max-width: 7rem; }
 .study-today-metrics { margin-block: 10px; }
 .study-bonus-banner { border-color: var(--accent); border-inline-start: 4px solid var(--accent); background: var(--surface); }
 .study-bonus-banner h3 { margin: 0 0 4px; }
@@ -176,4 +337,66 @@
 .study-badge-card.is-earned { border-color: var(--accent); background: var(--selected); }
 .study-badge-head { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 6px; }
 .study-badge-card p { margin: 0; font-size: .84rem; }
-.exercise-status-badge.is-bonus { border-color: var(--focus); color: var(--focus); background: var(--inset); }
+.study-path-status.is-done { color: var(--ok); }
+.study-path-status.is-due { color: var(--warn); }
+.study-path-status.is-weak { color: var(--error-ink); }
+.study-path-status.is-current { color: var(--accent); font-weight: 600; }
+.study-stats.is-primary {
+    grid-template-columns: repeat(auto-fit, minmax(min(7.5rem, 100%), 1fr));
+    margin-block-end: 10px;
+}
+.study-stats.is-primary > div {
+    padding: 10px 12px;
+    border: 1px solid var(--line);
+    border-radius: var(--radius);
+    background: var(--inset);
+}
+.study-stats.is-primary dd {
+    font-size: 1.12rem;
+}
+.study-stats.is-primary dd .muted {
+    font-size: .78rem;
+    font-weight: 400;
+}
+.study-stats-sub {
+    margin-block: 0 12px;
+}
+.progress-chapter-row {
+    border: 1px solid var(--line);
+    border-radius: var(--radius);
+    padding: 4px 12px;
+    background: var(--inset);
+    min-width: 0;
+}
+.progress-chapter-row > summary {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    min-width: 0;
+    max-width: 100%;
+    padding: 10px 6px;
+    list-style: none;
+    overflow-wrap: break-word;
+}
+.progress-chapter-row > summary::-webkit-details-marker { display: none; }
+.progress-chapter-row > summary::after {
+    content: "◂";
+    flex: none;
+    display: inline-grid;
+    place-items: center;
+    width: 1.2em;
+    height: 1.2em;
+    line-height: 1;
+    color: var(--muted);
+    font-size: .85rem;
+    transition: transform .15s ease, color .15s ease;
+}
+.progress-chapter-row[open] > summary::after {
+    transform: rotate(-90deg);
+    color: var(--accent);
+}
+.progress-chapter-row > summary > .row-title-line {
+    flex: 1 1 auto;
+    min-width: 0;
+}

@@ -17,9 +17,7 @@ internal static class TestOutService
             if (!prereqState.Mastered && !prereqState.Skipped)
             {
                 prereqState.Skipped = true;
-                prereqState.WeakReviewPending = false;
-                prereqState.WeakReviewStep = 0;
-                prereqState.ReviewOn = null;
+                SpacedRepetitionScheduler.Reset(prereqState);
                 prereqState.RemedialLessonResumeIndices.Clear();
                 prereqState.RemedialLabIds.Clear();
                 prereqState.RemedialReturnToInterview = false;

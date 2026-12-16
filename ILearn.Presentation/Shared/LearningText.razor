@@ -28,7 +28,10 @@ else
             if (block.Groups["code"].Success)
             {
                 var codeText = block.Groups["code"].Value.TrimEnd();
-                var label = LearningMarkdownParser.CodeLabel(block.Groups["language"].Value.Trim());
+                var lang = block.Groups["language"].Value.Trim();
+                var label = LearningMarkdownParser.CodeLabel(lang);
+                var isPlainOutput = lang.Equals("output", StringComparison.OrdinalIgnoreCase)
+                    || lang.Equals("text", StringComparison.OrdinalIgnoreCase);
                 <figure class="learning-code">
                     @if (CopyCode is not null)
                     {
@@ -48,7 +51,7 @@ else
                     {
                         <figcaption class="muted">@LearningMarkdownParser.RenderBidiContent(label)</figcaption>
                     }
-                    <pre tabindex="0" dir="ltr"><code>@codeText</code></pre>
+                    <pre tabindex="0" dir="ltr"><code>@LearningMarkdownParser.RenderCodeWithBidiComments(codeText, treatPlainPersianLinesAsRtl: isPlainOutput)</code></pre>
                 </figure>
             }
             else

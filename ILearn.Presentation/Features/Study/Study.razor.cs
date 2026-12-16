@@ -84,6 +84,7 @@ public partial class Study : IAsyncDisposable
     bool busy, askingCoach, lighten, focusSession, blindMockRunning, activeIsTestOut, interviewResultActive;
     string? error, notice, coach;
     (StudyAttempt Attempt, StudyQuestion[] Questions)? lastReview;
+    ReviewScheduleUpdate? lastReviewUpdate;
     StudyTopic? activeTopic;
     StudyTopicProgress? transientTestOutState;
     StudyTopic? continueTopic;
@@ -94,6 +95,13 @@ public partial class Study : IAsyncDisposable
 
     StudyProgress? Data { get; set; }
     int EffectivePassThreshold => StudyScheduleSettings.EffectivePassThreshold(Data?.Settings);
+    bool SuppressInlineInterviewNotice =>
+        (view == "session" && (lastReviewUpdate is not null || interviewResultActive)) ||
+        (view == "lesson" && lastReviewUpdate is not null);
+    int DueReviewCount => Data is null ? 0 : Planner.Catalog.Count(t =>
+        Data.Topics.GetValueOrDefault(t.Id) is { ReviewOn: { } due } st &&
+        (st.Mastered || st.WeakReviewPending) &&
+        due <= today);
     string EffectiveView => Data is not null && Data.Settings is null && view == "today" ? "settings" : view;
     StudyTopicProgress? Current => activeTopic is { } topic
         ? Data?.Topics.GetValueOrDefault(topic.Id) ?? (activeIsTestOut ? transientTestOutState : null)
@@ -173,6 +181,7 @@ public partial class Study : IAsyncDisposable
         activeTopic = null;
         activeIsTestOut = false;
         interviewResultActive = false;
+        lastReviewUpdate = null;
         coach = null;
         view = Section is "calendar" or "paths" or "mock" or "progress" or "settings" or "lesson" or "placement"
             ? Section
@@ -236,6 +245,7 @@ public partial class Study : IAsyncDisposable
         busy = true;
         notice = null;
         lastReview = null;
+        lastReviewUpdate = null;
         error = null;
         budgetBlockedStart = null;
         continueTopic = null;
@@ -272,6 +282,7 @@ public partial class Study : IAsyncDisposable
         if (!pause.Saved) return;
         notice = pause.Notice;
         lastReview = null;
+        lastReviewUpdate = null;
         error = null;
         budgetBlockedStart = null;
         continueTopic = null;
@@ -303,6 +314,7 @@ public partial class Study : IAsyncDisposable
         activeTopic = null;
         activeIsTestOut = false;
         interviewResultActive = false;
+        lastReviewUpdate = null;
         coach = null;
         if (pause.Notice is not null) notice = pause.Notice;
     }

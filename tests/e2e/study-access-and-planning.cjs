@@ -102,12 +102,12 @@ async function audit(page, base) {
     await page.locator('li[data-study-unit="CSJ00"]').getByRole('button', { name: /^(?:شروع رسمی|ادامهٔ رسمی|ادامهٔ معارفه|شروع درس)/ }).click();
     await expect(page.locator('#study-session-title')).toContainText('معارفه');
     await page.waitForTimeout(1200);
-    await page.getByRole('button', { name: 'بازگشت / ذخیره و ادامه در زمان دیگر', exact: true }).click();
+    await page.getByRole('button', { name: 'ذخیره و بازگشت', exact: true }).click();
     await expect(page).toHaveURL(base + '/study');
     await expect(page.locator('.study-next .primary')).toHaveText('ادامه');
     await page.locator('.study-next .primary').click();
     await expect(page.locator('#study-session-title')).toContainText('معارفه');
-    await page.getByRole('button', { name: 'بازگشت / ذخیره و ادامه در زمان دیگر', exact: true }).click();
+    await page.getByRole('button', { name: 'ذخیره و بازگشت', exact: true }).click();
     await expect(page.locator('#study-today-title')).toBeVisible();
     record('open session resumes cleanly after pause without budget lockout');
 
@@ -120,7 +120,7 @@ async function audit(page, base) {
     await expect(page.locator('.study-empty-diagnosis')).toContainText('روز آزاد');
     await page.locator('.study-empty-diagnosis button', { hasText: 'خارج از بودجه' }).click();
     await expect(page.locator('#study-session-title')).toBeVisible();
-    await page.getByRole('button', { name: 'بازگشت / ذخیره و ادامه در زمان دیگر', exact: true }).click();
+    await page.getByRole('button', { name: 'ذخیره و بازگشت', exact: true }).click();
     await expect(page.locator('#study-today-title')).toBeVisible();
     record('rest day diagnosis allows explicit official continuation outside budget');
 
@@ -152,7 +152,7 @@ async function audit(page, base) {
     const beforeFreeTopics = await page.evaluate(async () => JSON.parse(await ilearnOffline.read('progress')).Study.Topics);
     await page.goto(base + '/study?section=lesson&unit=RAJ01');
     await expect(page.locator('#chapter-preview-title')).toBeVisible();
-    await page.getByRole('button', { name: 'عبور سریع · ورود مستقیم به مصاحبه (Test-Out)', exact: true }).first().click();
+    await page.getByRole('button', { name: 'مصاحبه مستقیم (Test-Out)', exact: true }).first().click();
     await expect(page.locator('#interview-sim-title')).toBeVisible();
     await expect(page.locator('.tutor-launcher')).toHaveCount(0); // AI tutor locked during official interview/Test-Out
     await page.getByRole('button', { name: 'بازگشت به برنامهٔ امروز', exact: true }).click();

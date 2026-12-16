@@ -52,7 +52,8 @@ public sealed record StudyInterviewOutcome(
     bool IsTestOutAttempt,
     bool HasUnmetPrerequisites,
     StudyExtraRewardResult? ExtraReward,
-    bool TodayCompletedNow);
+    bool TodayCompletedNow,
+    ReviewScheduleUpdate? ReviewUpdate = null);
 
 /// <summary>Orchestrates multi-step study session workflows cleanly outside Presentation components.</summary>
 public sealed class StudyWorkflowService(
@@ -188,7 +189,7 @@ public sealed class StudyWorkflowService(
             extraReward = StudyTracker.RecordOfficialExtra(data, planner, today, now, topic, submittedStage);
 
         if (result is null && topic.Source.IsModularV4 && submittedStage is StudyStage.ChapterBriefing or StudyStage.Lesson)
-            TryAutoAdvanceWithinChapter(data, topic, today, now);
+            TryAutoAdvanceWithinChapter(data, topic, today, now, allowSameChapterLesson: submittedStage == StudyStage.ChapterBriefing);
 
         StudyTracker.SyncDayCompletion(data, planner, today, today, now);
         var todayCompletedNow = !wasCompletedBefore &&
@@ -305,10 +306,11 @@ public sealed class StudyWorkflowService(
             (!planner.Unlocked(topic, data) &&
              topicStateBefore is not { EverMastered: true } &&
              (topicStateBefore is { RemedialReturnToInterview: true } or { WeakReviewPending: true }));
-        var countAsOfficialReview = input.CountAsOfficialReview && input.IsActiveSessionReview;
-        var isOfficialAttempt = input.ScenarioIndex == 0 || isTestOutAttempt || countAsOfficialReview;
+        var countAsOfficialReview = input.CountAsOfficialReview &&
+            (input.IsActiveSessionReview || topicStateBefore is { WeakReviewPending: true } or { RemedialReturnToInterview: true });
+        var isOfficialAttempt = InterviewSimulatorService.IsOfficialAttempt(topicStateBefore, input.ScenarioIndex, isTestOutAttempt, countAsOfficialReview);
 
-        var record = interviews.SubmitInterviewSimulation(
+        var (record, scheduleUpdate) = interviews.SubmitInterviewSimulationWithSchedule(
             topic,
             data,
             today,
@@ -337,7 +339,10 @@ public sealed class StudyWorkflowService(
         if (isOfficialAttempt)
         {
             if (record.Passed && (wasCompletedBefore || wasRestDay))
-                extraReward = StudyTracker.RecordOfficialExtra(data, planner, today, now, topic, StudyStage.Assessment);
+            {
+                var rewardStage = topicStateBefore?.Stage == StudyStage.Review || countAsOfficialReview ? StudyStage.Review : StudyStage.Assessment;
+                extraReward = StudyTracker.RecordOfficialExtra(data, planner, today, now, topic, rewardStage);
+            }
             StudyTracker.SyncDayCompletion(data, planner, today, today, now);
         }
 
@@ -345,12 +350,12 @@ public sealed class StudyWorkflowService(
         var todayCompletedNow = isOfficialAttempt && record.Passed && !wasCompletedBefore &&
             StudyTracker.DayStatus(data, planner, today, today, now).IsCompleted;
 
-        return new(record, isOfficialAttempt, isTestOutAttempt, hasUnmetPrereqs, extraReward, todayCompletedNow);
+        return new(record, isOfficialAttempt, isTestOutAttempt, hasUnmetPrereqs, extraReward, todayCompletedNow, scheduleUpdate);
     }
 
     public DateTimeOffset UtcNow() => timeProvider.GetUtcNow();
 
-    bool TryAutoAdvanceWithinChapter(StudyProgress data, StudyTopic topic, DateOnly today, DateTimeOffset now)
+    bool TryAutoAdvanceWithinChapter(StudyProgress data, StudyTopic topic, DateOnly today, DateTimeOffset now, bool allowSameChapterLesson = false)
     {
         var freshDaily = planner.BuildDailyPlan(data, today);
         var stAfter = data.Topics.GetValueOrDefault(topic.Id);
@@ -361,6 +366,7 @@ public sealed class StudyWorkflowService(
             return false;
 
         var canStart = isLockedOrRemedial ||
+            (allowSameChapterLesson && nextStep.Stage == StudyStage.Lesson) ||
             (isOutsideActivePath
                 ? !freshDaily.IsRestDay && nextStep.Minutes <= freshDaily.RemainingBudgetMinutes
                 : freshDaily.RemainingSteps.Any(s => s.ActionableNow && s.Task.Key == nextStep.Key));

@@ -5,55 +5,115 @@
     var activeMastered = activeTopics.Count(t => Data.Settings?.Paths.Contains(t.Path) == true && Planner.Unlocked(t, Data) && Data.Topics.GetValueOrDefault(t.Id)?.Mastered == true);
     var totalMastered = activeTopics.Count(t => Data.Topics.GetValueOrDefault(t.Id)?.Mastered == true);
     var dueReviews = activeTopics.Where(t => Data.Topics.GetValueOrDefault(t.Id) is { ReviewOn: { } due } state && (state.Mastered || state.WeakReviewPending) && due <= Today).ToArray();
+    var upcomingReviews = activeTopics
+        .Where(t => Data.Topics.GetValueOrDefault(t.Id) is { ReviewOn: { } upcoming } state && (state.Mastered || state.WeakReviewPending) && upcoming > Today)
+        .OrderBy(t => Data.Topics[t.Id].ReviewOn)
+        .ToArray();
 }
 <section class="work">
     <h2>پیشرفت و مرور</h2>
-    <dl class="study-stats">
+    <dl class="study-stats is-primary">
         <div>
-            <dt>روزهای طی‌شده</dt>
-            <dd>@PersianDates.ToPersianDigits(summary.CompletedDays) روز</dd>
-        </div>
-        <div>
-            <dt>قدم‌های طی‌شده</dt>
-            <dd>@PersianDates.ToPersianDigits(summary.CompletedSteps) قدم</dd>
-        </div>
-        <div>
-            <dt>استمرار فعلی</dt>
-            <dd>@PersianDates.ToPersianDigits(summary.CurrentStreak) روز</dd>
-        </div>
-        <div>
-            <dt>امتیاز تشویقی مازاد</dt>
-            <dd><bdi dir="ltr">+@PersianDates.ToPersianDigits(summary.TotalBonusXp)</bdi> امتیاز (@PersianDates.ToPersianDigits(summary.TotalExtraPractices) تمرین)</dd>
-        </div>
-        <div>
-            <dt>تسلط در مسیرهای فعال</dt>
-            <dd>@PersianDates.ToPersianDigits(activeMastered) درس</dd>
-        </div>
-        <div>
-            <dt>کل فصل‌های تسلط‌یافته</dt>
-            <dd>@PersianDates.ToPersianDigits(totalMastered) درس</dd>
+            <dt>فصل‌های تسلط‌یافته</dt>
+            <dd>@PersianDates.ToPersianDigits(totalMastered) درس@(activeMastered != totalMastered ? $" ({PersianDates.ToPersianDigits(activeMastered)} در مسیر فعال)" : "")</dd>
         </div>
         <div>
             <dt>مرورهای آمادهٔ امروز</dt>
             <dd>@PersianDates.ToPersianDigits(dueReviews.Length) درس</dd>
         </div>
         <div>
-            <dt>استمرار در ۷ روز اخیر</dt>
-            <dd>@PersianDates.ToPersianDigits(summary.RecentCompletedDays) روز از ۷ روز اخیر</dd>
+            <dt>استمرار فعلی</dt>
+            <dd>@PersianDates.ToPersianDigits(summary.CurrentStreak) روز</dd>
+        </div>
+        <div>
+            <dt>روزهای طی‌شده</dt>
+            <dd>@PersianDates.ToPersianDigits(summary.CompletedDays) روز</dd>
+        </div>
+    </dl>
+    <dl class="study-stats study-stats-sub">
+        <div>
+            <dt>قدم‌های طی‌شده</dt>
+            <dd>@PersianDates.ToPersianDigits(summary.CompletedSteps) قدم</dd>
+        </div>
+        <div>
+            <dt>امتیاز تشویقی مازاد</dt>
+            <dd>@PersianDates.ToPersianDigits(summary.TotalBonusXp) امتیاز (@PersianDates.ToPersianDigits(summary.TotalExtraPractices) تمرین)</dd>
+        </div>
+        <div>
+            <dt>۷ روز اخیر</dt>
+            <dd>@PersianDates.ToPersianDigits(summary.RecentCompletedDays) از ۷ روز</dd>
         </div>
         <div>
             <dt>احساس تو دربارهٔ برنامه</dt>
-            <dd>@(week.ComfortableDays + week.HardDays == 0 ? "هنوز ثبت نشده" : $"{PersianDates.ToPersianDigits(week.ComfortableDays)} روز آسان یا مناسب از {PersianDates.ToPersianDigits(week.ComfortableDays + week.HardDays)} بازخورد")</dd>
+            <dd>@(week.ComfortableDays + week.HardDays == 0 ? "ثبت نشده" : $"{PersianDates.ToPersianDigits(week.ComfortableDays)} مناسب از {PersianDates.ToPersianDigits(week.ComfortableDays + week.HardDays)}")</dd>
         </div>
     </dl>
 
-    <section class="study-badges-section" aria-labelledby="study-badges-heading">
-        <h3 id="study-badges-heading">نشان‌ها و تشویق تمرین‌های مازاد</h3>
-        <p class="muted">وقتی فراتر از برنامهٔ روزانه (یا در روز آزاد) تمرین می‌کنی، امتیاز تشویقی و نشان پشتکار می‌گیری.</p>
+    @if (dueReviews.Length > 0)
+    {
+        <section class="study-due-reviews" aria-labelledby="due-reviews-heading">
+            <h3 id="due-reviews-heading">مرورهای سررسیدشده (@PersianDates.ToPersianDigits(dueReviews.Length))</h3>
+            <ul class="study-list">
+                @for (var di = 0; di < dueReviews.Length; di++)
+                {
+                    var target = dueReviews[di];
+                    var isPrimaryDue = di == 0;
+                    var st = Data.Topics.GetValueOrDefault(target.Id);
+                    var isWeak = st?.WeakReviewPending == true;
+                    <li class="chapter-row @(isWeak ? "is-weak" : "is-due")">
+                        <div class="chapter-row-main">
+                            <div class="row-title-line">
+                                <bdi class="study-lesson-id">@target.Id</bdi>
+                                <strong><LearningText Text="@target.Title" Inline="true" RichMarkdown="true" /></strong>
+                            </div>
+                            <div class="row-meta-line">
+                                <ChapterStatusBadge State="st" Unlocked="true" Today="Today" />
+                            </div>
+                        </div>
+                        <div class="chapter-row-actions">
+                            <button type="button" class="@(isPrimaryDue ? "primary" : null)" disabled="@Busy" @onclick="() => OnStartOfficial.InvokeAsync(target)">
+                                شروع مرور@(isWeak ? " تقویتی" : "")
+                            </button>
+                            <a class="button-link btn-quiet" href="@Chapter(target.Id)">مرکز فصل</a>
+                        </div>
+                    </li>
+                }
+            </ul>
+        </section>
+    }
+
+    @if (upcomingReviews.Length > 0)
+    {
+        <details class="chapter-simulator-details study-upcoming-reviews">
+            <summary>مرورهای آیندهٔ زمان‌بندی‌شده (@PersianDates.ToPersianDigits(upcomingReviews.Length))</summary>
+            <ul class="study-list">
+                @foreach (var upTopic in upcomingReviews)
+                {
+                    var st = Data.Topics[upTopic.Id];
+                    <li class="chapter-row">
+                        <div class="chapter-row-main">
+                            <div class="row-title-line">
+                                <bdi class="study-lesson-id">@upTopic.Id</bdi>
+                                <strong><LearningText Text="@upTopic.Title" Inline="true" RichMarkdown="true" /></strong>
+                            </div>
+                            <div class="row-meta-line">
+                                <ChapterStatusBadge State="st" Unlocked="true" Today="Today" />
+                            </div>
+                        </div>
+                        <div class="chapter-row-actions">
+                            <a class="button-link btn-quiet" href="@Chapter(upTopic.Id)">مرکز فصل</a>
+                        </div>
+                    </li>
+                }
+            </ul>
+        </details>
+    }
+
+    <details class="session-outline study-badges-section">
+        <summary id="study-badges-heading">نشان‌های پشتکار (@PersianDates.ToPersianDigits(summary.Badges.Count(b => b.Earned)) از @PersianDates.ToPersianDigits(summary.Badges.Count))</summary>
         <div class="study-badge-grid">
             @foreach (var badge in summary.Badges)
             {
-                var percent = badge.Target > 0 ? (int)Math.Round(badge.Current * 100d / badge.Target) : 0;
                 <article class="study-badge-card @(badge.Earned ? "is-earned" : null)">
                     <div class="study-badge-head">
                         <strong>@badge.Title</strong>
@@ -66,24 +126,7 @@
                 </article>
             }
         </div>
-    </section>
-
-    @if (dueReviews.Length > 0)
-    {
-        <section class="study-due-reviews" aria-labelledby="due-reviews-heading">
-            <h3 id="due-reviews-heading">مرورهای سررسیدشده</h3>
-            <div class="toolbar">
-                @foreach (var reviewTopic in dueReviews)
-                {
-                    var target = reviewTopic;
-                    var isWeak = Data.Topics.GetValueOrDefault(target.Id)?.WeakReviewPending == true;
-                    <button type="button" class="primary" disabled="@Busy" @onclick="() => OnStartOfficial.InvokeAsync(target)">
-                        شروع مرور@(isWeak ? " تقویتی" : "") @target.Id · <LearningText Text="@target.Title" Inline="true" RichMarkdown="true" />
-                    </button>
-                }
-            </div>
-        </section>
-    }
+    </details>
 
     <section class="study-badges-section" aria-labelledby="progress-chapters-heading">
         <h3 id="progress-chapters-heading">وضعیت فصل‌ها و سوابق ارزیابی</h3>
@@ -97,17 +140,23 @@
         @foreach (var topic in trackedTopics)
     {
         var state = Data.Topics[topic.Id];
-        var nextTask = Planner.Unlocked(topic, Data) ? Planner.Next(topic, Data, Today) : null;
-        <details>
+        var unlocked = Planner.Unlocked(topic, Data);
+        var nextTask = (unlocked || state is { Mastered: true } or { EverMastered: true } or { WeakReviewPending: true })
+            ? Planner.Next(topic, Data, Today)
+            : null;
+        <details class="progress-chapter-row">
             <summary>
-                <bdi class="study-lesson-id">@topic.Id</bdi> · <LearningText Text="@topic.Title" Inline="true" RichMarkdown="true" />
-                @(state.Mastered ? " ✓" : state.Skipped ? " · ردشده (Skip ✓)" : "")@if (!state.Mastered && !state.Skipped && state.WeakReviewPending) { <text> · مرور تقویتی (</text><bdi dir="ltr">+۳/+۷</bdi><text>)</text> }
+                <span class="row-title-line">
+                    <bdi class="study-lesson-id">@topic.Id</bdi>
+                    <strong><LearningText Text="@topic.Title" Inline="true" RichMarkdown="true" /></strong>
+                    <ChapterStatusBadge State="state" Unlocked="unlocked" Today="Today" />
+                </span>
             </summary>
             <div class="toolbar">
-                <a class="button-link" href="@Chapter(topic.Id)">مرکز فصل</a>
+                <a class="button-link btn-quiet" href="@Chapter(topic.Id)">مرکز فصل</a>
                 @if (nextTask is { Stage: StudyStage.Review })
                 {
-                    <button type="button" class="primary" disabled="@Busy" @onclick="() => OnStartOfficial.InvokeAsync(topic)">شروع مرور رسمی</button>
+                    <button type="button" disabled="@Busy" @onclick="() => OnStartOfficial.InvokeAsync(topic)">@(state.WeakReviewPending ? "شروع مرور تقویتی" : "شروع مرور رسمی")</button>
                 }
                 else if (nextTask is not null && !state.Mastered)
                 {
@@ -119,7 +168,7 @@
                 var doneLabCount = topic.Source.PracticalLabs.Count(l => Data.LabProgress.GetValueOrDefault(l.Id) is { } lp && (lp.Status == LabProgressStatus.Completed || lp.CompletedOnce));
                 <p class="muted">آزمایشگاه‌های عملی: @PersianDates.ToPersianDigits(doneLabCount) از @PersianDates.ToPersianDigits(topic.Source.PracticalLabs.Length) تکمیل‌شده</p>
             }
-            @if (state.ReviewOn is { } review) { <p>@(state.WeakReviewPending ? "مرور تقویتی بعدی (جبرانی " : "مرور بعدی ")@if (state.WeakReviewPending) { <bdi dir="ltr">+۳/+۷</bdi><text>) </text> }<bdi>@DateLabel(review)</bdi></p> }
+            @if (state.ReviewOn is { } review) { <p>@(state.WeakReviewPending ? "مرور تقویتی بعدی: " : "مرور بعدی: ")<bdi>@DateLabel(review)</bdi>@(state.ReviewIntervalDays > 0 ? $" · بازه: {FormatInterval(state.ReviewIntervalDays)}" : "")</p> }
             @if (state.WeakSkills.Length > 0) { <p>نیاز به تمرین: <LearningText Text="@string.Join("، ", state.WeakSkills)" Inline="true" RichMarkdown="true" /></p> }
             @{
                 var chapterAttempts = Data.AssessmentAttempts
@@ -136,7 +185,6 @@
                 {
                     <div class="study-attempt">
                         <p>شبیه‌ساز مصاحبه (@(sim.EvaluationMode == "ai" ? "AI" : "Rubric آفلاین")) · <bdi>@DateLabel(sim.Date)</bdi> · @PersianDates.ToPersianDigits(sim.Score) از ۱۰۰ · @(sim.Passed ? "قبول ✓" : "مرور تقویتی")</p>
-                        <p class="muted"><LearningText Text="@sim.Summary" Inline="true" RichMarkdown="true" /></p>
                     </div>
                 }
             }

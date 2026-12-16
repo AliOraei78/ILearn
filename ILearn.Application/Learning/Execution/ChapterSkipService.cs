@@ -62,9 +62,7 @@ internal static class ChapterSkipService
             progress.Topics[topic.Id] = state = new();
 
         state.Skipped = true;
-        state.WeakReviewPending = false;
-        state.WeakReviewStep = 0;
-        state.ReviewOn = null;
+        SpacedRepetitionScheduler.Reset(state);
         state.RemedialLessonResumeIndices.Clear();
         state.RemedialLabIds.Clear();
         state.RemedialReturnToInterview = false;

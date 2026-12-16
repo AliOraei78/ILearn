@@ -26,6 +26,11 @@ public static class ProgressMigrator
 
         if (progress.Study.Settings is { PassThresholdPercent: < 50 or > 100 } settings)
             settings.PassThresholdPercent = InterviewEvaluationResult.DefaultPassScore;
+        if (progress.Study.Settings is { } studySettings)
+        {
+            studySettings.ReviewMultiplier = StudyScheduleSettings.EffectiveReviewMultiplier(studySettings);
+            studySettings.ReviewMaxIntervalDays = StudyScheduleSettings.EffectiveReviewMaxIntervalDays(studySettings);
+        }
 
         progress.Study.Topics ??= [];
         progress.Study.CoursePlacements ??= [];
@@ -120,6 +125,22 @@ public static class ProgressMigrator
                     a.AttemptMode is AssessmentAttemptMode.Official or AssessmentAttemptMode.Review or AssessmentAttemptMode.TestOut))
             {
                 state.EverMastered = true;
+            }
+            if (state.ReviewIntervalDays <= 0 &&
+                (state.Mastered || state.EverMastered || state.WeakReviewPending) &&
+                (state.ReviewOn is not null || state.Mastered))
+            {
+                state.ReviewIntervalDays = state.ReviewStep switch
+                {
+                    <= 0 => 3,
+                    1 => 10,
+                    2 => 25,
+                    _ => 60
+                };
+            }
+            else if (state.ReviewIntervalDays > 0)
+            {
+                state.ReviewIntervalDays = Math.Clamp(state.ReviewIntervalDays, 1, StudyScheduleSettings.MaxReviewMaxIntervalDays);
             }
             state.SkippedLessonResumeIndices ??= [];
             state.SkippedLabIds ??= [];

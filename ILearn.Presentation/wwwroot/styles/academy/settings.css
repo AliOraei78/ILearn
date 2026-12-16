@@ -30,14 +30,14 @@
 }
 .study-limit-badge.is-full { border-color: var(--accent); color: var(--accent); background: var(--selected); }
 .study-limit-note { margin-block: 0 10px; }
-.study-section-note { margin-block: 0; font-size: .86rem; }
+.study-section-note { margin-block: 0; font-size: .86rem; flex: 1 1 20rem; }
 .study-course-grid {
     display: grid;
     grid-template-columns: minmax(0, 1fr);
     gap: 10px;
 }
 @media (min-width: 720px) {
-    .study-course-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    .study-course-grid { grid-template-columns: repeat(auto-fit, minmax(min(100%, 17rem), 1fr)); }
 }
 .study-course-card {
     display: flex;
@@ -230,32 +230,11 @@
 .placement-banner > :first-child { margin-block-start: 0; }
 .placement-banner > p { margin-block: 0; }
 .placement-card { display: grid; grid-template-columns: minmax(0, 1fr); gap: 14px; }
-.placement-beginner-box {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    justify-content: space-between;
-    gap: 12px;
-    padding: var(--panel-space);
-    border: 1px dashed var(--accent);
-    border-radius: var(--radius);
-    background: var(--inset);
-}
-.placement-beginner-box > div:first-child,
 .placement-matrix-row > div:first-child {
     min-width: 0;
+    max-width: 100%;
+    overflow-wrap: anywhere;
     flex: 1 1 16rem;
-}
-.placement-questions { display: grid; gap: 12px; }
-.study-choice.is-unknown {
-    border-style: dashed;
-    background: var(--inset);
-}
-.placement-unanswered-confirm {
-    display: grid;
-    gap: 10px;
-    padding: var(--panel-space);
-    border-radius: var(--radius);
 }
 .placement-result-box {
     display: grid;
@@ -265,17 +244,18 @@
     border-radius: var(--radius);
     background: var(--inset);
 }
-.placement-matrix { display: grid; gap: 8px; }
+.placement-matrix { display: grid; grid-template-columns: minmax(0, 1fr); gap: 8px; }
 .placement-matrix-row {
     display: flex;
     flex-wrap: wrap;
     align-items: center;
     justify-content: space-between;
     gap: 10px;
+    min-width: 0;
     padding: 10px 12px;
     border: 1px solid var(--line);
     border-radius: var(--radius);
     background: var(--inset);
     color: var(--ink);
 }
-.placement-matrix-choices { display: flex; flex-wrap: wrap; gap: 10px; }
+.placement-matrix-choices { display: flex; flex-wrap: wrap; gap: 10px; max-width: 100%; }

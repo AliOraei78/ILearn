@@ -15,6 +15,8 @@ static class StudySettingsHelpers
         Suggestions = source.Suggestions,
         EmergencyMinutes = source.EmergencyMinutes,
         PassThresholdPercent = source.PassThresholdPercent,
+        ReviewMultiplier = source.ReviewMultiplier,
+        ReviewMaxIntervalDays = source.ReviewMaxIntervalDays,
         Goal = source.Goal,
         LongTermGoal = source.LongTermGoal
     };

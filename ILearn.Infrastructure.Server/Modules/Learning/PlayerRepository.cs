@@ -126,7 +126,7 @@ public sealed class PlayerRepository(NpgsqlDataSource source, SchemaInitializer 
                     command.Parameters.AddWithValue(owner);
                     command.Parameters.AddWithValue(progress.Revision);
                     var scalar = await command.ExecuteScalarAsync()
-                        ?? throw new InvalidOperationException("سیوت توی تب دیگه تغییر کرده. نوشته‌ات اینجا باقی مونده؛ قبل از بستن صفحه نگهش دار.");
+                        ?? throw new InvalidOperationException("پیشرفت حسابت در تب دیگری تغییر کرده. نوشته‌ات اینجا باقی مانده؛ قبل از بستن صفحه نگهش دار.");
                     nextRevision = (long)scalar;
                 }
 

@@ -4,13 +4,16 @@
     var kind = item.question.EffectiveKind;
     <fieldset class="study-question" disabled="@Disabled" data-question-kind="@kind">
         <legend><LearningText Text="@item.question.Skill" Inline="true" RichMarkdown="true" /></legend>
-        <div class="study-question-head">
-            <span class="exercise-kind-badge">@KindLabel(kind)</span>
-        </div>
+        @if (kind != "choice")
+        {
+            <div class="study-question-head">
+                <span class="exercise-kind-badge">@KindLabel(kind)</span>
+            </div>
+        }
         <LearningText Text="@item.question.Prompt" RichMarkdown="true" />
         @if (!string.IsNullOrWhiteSpace(item.question.Code) && kind != "bug-line")
         {
-            <pre tabindex="0" dir="ltr"><code>@item.question.Code</code></pre>
+            <pre tabindex="0" dir="ltr"><code>@LearningMarkdownParser.RenderCodeWithBidiComments(item.question.Code)</code></pre>
         }
         @if (kind == "choice" && item.question.Options is { } options)
         {
@@ -29,7 +32,6 @@
         else if (kind == "multi-choice" && item.question.Options is { } mcOptions)
         {
             var selected = SelectedSet(Answers[item.index]);
-            <p class="muted">همهٔ گزینه‌های درست را انتخاب کن.</p>
             <div class="study-choices">
                 @foreach (var i in item.question.OptionOrder(PlayerId, Salt))
                 {
@@ -45,7 +47,6 @@
         else if (kind == "bug-line")
         {
             var lines = item.question.CodeLines();
-            <p class="muted">روی سطری کلیک کن که اشکال دارد.</p>
             <div class="bug-line-list" dir="ltr" role="radiogroup" aria-label="@item.question.Skill">
                 @for (var lineIndex = 0; lineIndex < lines.Length; lineIndex++)
                 {
@@ -63,7 +64,6 @@
         else if (kind == "order" && item.question.Options is { } orderOptions)
         {
             var currentOrder = EnsureOrder(item.index, item.question);
-            <p class="muted">با دکمه‌های بالا و پایین ترتیب درست را بچین.</p>
             <ol class="order-list">
                 @for (var pos = 0; pos < currentOrder.Length; pos++)
                 {
@@ -92,7 +92,7 @@
             <label class="study-answer">
                 <span>کد یا خط اصلاح‌شده</span>
                 <textarea dir="ltr" rows="3" maxlength="400" autocomplete="off" spellcheck="false"
-                          placeholder="@(string.IsNullOrWhiteSpace(item.question.Placeholder) ? "بخش یا خط اصلاح‌شده را مطابق صورت سؤال بنویس" : item.question.Placeholder)"
+                          placeholder="@(string.IsNullOrWhiteSpace(item.question.Placeholder) ? "کد اصلاح‌شده…" : item.question.Placeholder)"
                           @bind="Answers[item.index]" @bind:event="oninput"></textarea>
             </label>
         }
@@ -102,7 +102,7 @@
             <label class="study-answer">
                 <span>@(isText ? "پاسخ کوتاه" : "بخش جاافتاده")</span>
                 <input dir="@(isText ? "auto" : "ltr")" maxlength="400" autocomplete="off" spellcheck="false"
-                       placeholder="@(string.IsNullOrWhiteSpace(item.question.Placeholder) ? (isText ? "پاسخ کوتاه را مطابق صورت سؤال بنویس" : "فقط عبارت جای خالی را بنویس") : item.question.Placeholder)"
+                       placeholder="@(string.IsNullOrWhiteSpace(item.question.Placeholder) ? (isText ? "پاسخ کوتاه…" : "جای خالی…") : item.question.Placeholder)"
                        @bind="Answers[item.index]" @bind:event="oninput" />
             </label>
         }
@@ -111,7 +111,7 @@
             <label class="study-answer">
                 <span>پاسخ عددی</span>
                 <input dir="ltr" maxlength="100" autocomplete="off"
-                       placeholder="@(string.IsNullOrWhiteSpace(item.question.Placeholder) ? "فقط عدد پاسخ را بنویس" : item.question.Placeholder)"
+                       placeholder="@(string.IsNullOrWhiteSpace(item.question.Placeholder) ? "عدد پاسخ…" : item.question.Placeholder)"
                        @bind="Answers[item.index]" @bind:event="oninput" />
             </label>
         }

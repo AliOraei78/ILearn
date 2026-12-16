@@ -11,7 +11,7 @@ const outfits = [
 ];
 const AVATARS = Array.from({ length: 48 }, (_, i) => ({
   id: `avatar-${String(i + 1).padStart(2, '0')}`,
-  name: `قهرمان ${i + 1}`,
+  name: `کاراکتر ${i + 1}`,
 }));
 window.ilearnAvatar = function(canvas, id = 'avatar-01') {
   const ctx = canvas.getContext('2d');

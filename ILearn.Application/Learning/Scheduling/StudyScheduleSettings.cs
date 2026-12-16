@@ -10,11 +10,37 @@ public static class StudyScheduleSettings
     public const int MaxEmergencyMinutes = 120;
     public const int MinPassThresholdPercent = 50;
     public const int MaxPassThresholdPercent = 100;
+    public const double DefaultReviewMultiplier = 2.0;
+    public const double MinReviewMultiplier = 1.3;
+    public const double MaxReviewMultiplier = 3.0;
+    public const int DefaultReviewMaxIntervalDays = 90;
+    public const int MinReviewMaxIntervalDays = 14;
+    public const int MaxReviewMaxIntervalDays = 180;
 
     public static int EffectivePassThreshold(StudySettings? settings) =>
         settings is { PassThresholdPercent: >= MinPassThresholdPercent and <= MaxPassThresholdPercent }
             ? settings.PassThresholdPercent
             : InterviewEvaluationResult.DefaultPassScore;
+
+    public static double EffectiveReviewMultiplier(StudySettings? settings) =>
+        settings is not null &&
+        !double.IsNaN(settings.ReviewMultiplier) &&
+        !double.IsInfinity(settings.ReviewMultiplier) &&
+        settings.ReviewMultiplier is >= MinReviewMultiplier and <= MaxReviewMultiplier
+            ? settings.ReviewMultiplier
+            : DefaultReviewMultiplier;
+
+    public static int EffectiveReviewMaxIntervalDays(StudySettings? settings) =>
+        settings is { ReviewMaxIntervalDays: >= MinReviewMaxIntervalDays and <= MaxReviewMaxIntervalDays }
+            ? settings.ReviewMaxIntervalDays
+            : DefaultReviewMaxIntervalDays;
+
+    public static ReviewScheduleOptions CreateReviewOptions(StudySettings? settings) =>
+        new(
+            InitialIntervalDays: 3,
+            MinIntervalDays: 1,
+            MaxIntervalDays: EffectiveReviewMaxIntervalDays(settings),
+            Multiplier: EffectiveReviewMultiplier(settings));
 
     public static int EffectiveEmergencyMinutes(StudySettings? settings) =>
         settings is { EmergencyMinutes: >= MinEmergencyMinutes and <= MaxEmergencyMinutes }
@@ -62,6 +88,13 @@ public static class StudyScheduleSettings
         if (settings.PassThresholdPercent == 0) settings.PassThresholdPercent = InterviewEvaluationResult.DefaultPassScore;
         if (settings.PassThresholdPercent is < MinPassThresholdPercent or > MaxPassThresholdPercent)
             throw new ArgumentException("حد نصاب قبولی باید بین ۵۰ تا ۱۰۰ درصد باشد.");
+        if (settings.ReviewMultiplier == 0) settings.ReviewMultiplier = DefaultReviewMultiplier;
+        if (double.IsNaN(settings.ReviewMultiplier) || double.IsInfinity(settings.ReviewMultiplier) ||
+            settings.ReviewMultiplier is < MinReviewMultiplier or > MaxReviewMultiplier)
+            throw new ArgumentException("ضریب فاصلهٔ مرور باید بین ۱٫۳ تا ۳ باشد.");
+        if (settings.ReviewMaxIntervalDays == 0) settings.ReviewMaxIntervalDays = DefaultReviewMaxIntervalDays;
+        if (settings.ReviewMaxIntervalDays is < MinReviewMaxIntervalDays or > MaxReviewMaxIntervalDays)
+            throw new ArgumentException("سقف فاصلهٔ مرور باید بین ۱۴ تا ۱۸۰ روز باشد.");
         if (settings.GrowthLimit is { } limit) ValidateMinutes(limit);
         foreach (var minutes in settings.WeekdayMinutes.Values) ValidateMinutes(minutes);
         if (settings.Goal.Length > 250 || settings.LongTermGoal.Length > 250)

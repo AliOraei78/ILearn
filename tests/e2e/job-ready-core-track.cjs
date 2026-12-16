@@ -28,8 +28,7 @@ async function auditBeginner(browser, base) {
         await page.getByRole('button', { name: 'ذخیرهٔ برنامه', exact: true }).click();
         await page.getByRole('button', { name: 'تازه‌کارم · شروع مستقیم از ابتدا', exact: true }).click();
 
-        const lastResume = primer.Sessions.at(-1).ResumeIndex;
-        await page.goto(base + '/study?section=lesson&unit=CSJ00&session=' + lastResume);
+        await page.goto(base + '/study?section=lesson&unit=CSJ00');
         await expect(page.locator('.job-ready-panel')).toContainText('سؤال محوری فصل');
         await expect(page.locator('#interview-sim-title')).toHaveCount(0);
         await page.getByRole('button', { name: 'ادامهٔ رسمی: معارفه و نقشهٔ فصل', exact: true }).click();
@@ -78,7 +77,7 @@ async function auditBeginner(browser, base) {
         const fu1 = page.locator('.interview-followup-field textarea').nth(1);
         if (await fu1.isVisible().catch(() => false))
             await fu1.fill('تفکیک مسئولیت‌ها و مرجع heap/stack حفظ می‌شود.');
-        await page.getByRole('button', { name: 'نمایش معیارهای پاسخ استاندارد و خودارزیابی (آفلاین)', exact: true }).click();
+        await page.getByRole('button', { name: 'خودارزیابی با Rubric (آفلاین)', exact: true }).click();
         for (const criterion of await page.locator('.rubric-check input').all())
             await criterion.check();
         await page.locator('.interview-offline-rubric .toolbar button.primary').click();
@@ -218,14 +217,14 @@ async function audit(page, base) {
     await page.goto(base + '/study?section=lesson&unit=CSJ01');
     await expect(page.locator('#chapter-preview-title')).toBeVisible();
     await expect(page.locator('.job-ready-checklist')).toHaveCount(0);
-    await page.getByRole('button', { name: 'حالت مرور (قبلاً کار کردم)', exact: true }).click();
+    await page.getByRole('button', { name: 'حالت مرور', exact: true }).click();
     await expect(page.locator('.job-ready-deep-review')).toBeVisible();
     await expect(page.locator('.job-ready-big-picture')).toHaveCount(0);
     await expect(page.locator('.job-ready-red-flags.is-prominent')).toBeVisible();
     await expect.poll(() => page.evaluate(async () => JSON.parse(await ilearnOffline.read('progress')).Study.Topics.CSJ01?.PreferredMode)).toBe(1);
     await inspect('csj01-review-mode', true);
 
-    await page.getByRole('button', { name: 'مبحث جدید (تا حالا کار نکردم)', exact: true }).click();
+    await page.getByRole('button', { name: 'مبحث جدید', exact: true }).click();
     await expect(page.locator('.job-ready-big-picture')).toBeVisible();
     await expect(page.locator('.lesson-note.paper-surface')).toBeVisible();
     await expect.poll(() => page.evaluate(async () => JSON.parse(await ilearnOffline.read('progress')).Study.Topics.CSJ01?.PreferredMode)).toBe(0);
@@ -238,8 +237,9 @@ async function audit(page, base) {
     await expect(page.locator('.study-main')).toContainText('CSJ18-LAB-01');
     await expect(page.locator('.study-main')).toContainText('CSJ18-LAB-02');
     await expect(page.locator('.lesson-part-practice')).toHaveCount(0);
-    await page.getByRole('button', { name: 'مبحث جدید (تا حالا کار نکردم)', exact: true }).click();
-    await page.locator('details.session-outline', { hasText: 'معارفه و نقشهٔ کلی این فصل' }).locator('summary').click();
+    await page.getByRole('button', { name: 'مبحث جدید', exact: true }).click();
+    await expect(page.locator('details.session-outline', { hasText: 'معارفه و نقشهٔ کلی این فصل' })).toHaveCount(0);
+    await page.getByRole('button', { name: /شروع|ادامه/ }).first().click();
     await expect(page.locator('.chapter-briefing')).toBeVisible();
     const briefingContrastOk = await page.evaluate(() => {
         const parseRgb = str => str.match(/\d+/g).slice(0, 3).map(Number);
@@ -252,14 +252,15 @@ async function audit(page, base) {
         return (Math.max(l1, l2) + 0.05) / (Math.min(l1, l2) + 0.05) >= 4.5;
     });
     assert.ok(briefingContrastOk, 'ChapterBriefing cards must maintain >= 4.5:1 AA contrast');
+    await page.goto(base + '/study?section=lesson&unit=CSJ18');
 
     // Interactive CSJ18 Test-Out failure must NOT unmount InterviewSimulatorPanel and must launch CSJ18-LAB-01 PRIMM gate
-    await page.getByRole('button', { name: /ورود مستقیم به مصاحبه \(Test-Out\)/ }).first().click();
+    await page.getByRole('button', { name: /مصاحبه مستقیم \(Test-Out\)/ }).first().click();
     await expect(page.locator('#sim-main-CSJ18')).toBeVisible();
     await page.locator('#sim-main-CSJ18').fill('پاسخ تست‌آوت برای بررسی مسیر جبرانی.');
     await page.locator('.interview-followup-field textarea').nth(0).fill('تراکنش برای سازگاری لازم است.');
     await page.locator('.interview-followup-field textarea').nth(1).fill('GroupBy در SQL و CountBy در حافظه است.');
-    await page.getByRole('button', { name: 'نمایش معیارهای پاسخ استاندارد و خودارزیابی (آفلاین)', exact: true }).click();
+    await page.getByRole('button', { name: 'خودارزیابی با Rubric (آفلاین)', exact: true }).click();
     // Pass 1 criterion only (<70%) so Criterion 0 triggers remedial routing
     await page.locator('.rubric-check input').nth(2).check();
     await page.locator('.interview-offline-rubric .toolbar button.primary').click();
@@ -274,46 +275,46 @@ async function audit(page, base) {
     await expect(page.locator('.lab-spoiler')).toBeVisible();
     await page.locator('.lab-checkpoints input[type="checkbox"]').first().check();
     await page.locator('.lab-field textarea').last().fill('بررسی اولیه روی Endpoint اجرا شد');
-    await page.getByRole('button', { name: 'بازگشت / ذخیره و ادامه در زمان دیگر', exact: true }).click();
+    await page.getByRole('button', { name: 'ذخیره و بازگشت', exact: true }).click();
     await expect(page.locator('#study-today-title')).toBeVisible();
     const afterLeaveLab = await page.evaluate(async () => JSON.parse(await ilearnOffline.loadProgressWithStores()));
     assert.equal(afterLeaveLab.Labs.find(x => x.LabId === 'CSJ18-LAB-01')?.PredictAnswer, 'حدس می‌زنم evalCount دو برابر پیمایش شود');
     assert.equal(afterLeaveLab.Labs.find(x => x.LabId === 'CSJ18-LAB-01')?.ReadmeLogDraft, 'بررسی اولیه روی Endpoint اجرا شد');
     assert.ok(afterLeaveLab.Labs.find(x => x.LabId === 'CSJ18-LAB-01')?.CompletedCheckpoints?.includes('predict'));
-    // Resume CSJ18-LAB-01 from Chapter Preview -> verify UI restores saved drafts -> pause cleanly with "توقف و ادامه در جلسهٔ بعد" (Open = false)
+    // Resume CSJ18-LAB-01 from Chapter Preview -> verify UI restores saved drafts -> pause cleanly with "توقف و ذخیره" (Open = false)
     await page.goto(base + '/study?section=lesson&unit=CSJ18');
     await page.getByRole('button', { name: 'ادامهٔ آزمایش', exact: true }).first().click();
     await expect(page.locator('.is-primm-predict textarea')).toHaveValue('حدس می‌زنم evalCount دو برابر پیمایش شود');
     await expect(page.locator('.lab-field textarea').last()).toHaveValue('بررسی اولیه روی Endpoint اجرا شد');
-    await page.getByRole('button', { name: 'توقف و ادامه در جلسهٔ بعد', exact: true }).click();
+    await page.getByRole('button', { name: 'توقف و ذخیره', exact: true }).click();
     await expect(page.locator('#study-today-title')).toBeVisible();
     record('Pilot CSJ18 Test-Out remedial persistence, PRIMM Predict Gate, and leave/resume lab checkpoint save work end-to-end');
 
     await page.goto(base + '/study?section=lesson&unit=CSJ01');
 
     // 5. Closed-Book Retrieval Gate + Multi-scenario Tabs (Mode 1 Bonus) + Strict Interview Simulator (Offline Rubric + Red Flag -> +3d review -> Pass)
-    await page.getByRole('button', { name: 'ورود مستقیم به شبیه‌ساز سخت‌گیرانهٔ مصاحبه (با پاسخ نمونه و Rubric آفلاین)', exact: true }).click();
+    await page.getByRole('button', { name: 'ورود به شبیه‌ساز مصاحبه', exact: true }).click();
     await expect(page.locator('#study-session-title')).toContainText('مصاحبه');
     await expect(page.locator('#interview-sim-title')).toBeVisible();
-    await expect(page.locator('.free-recall-box')).toBeVisible();
+    await expect(page.locator('.free-recall-box')).toHaveCount(0);
     await expect(page.locator('#sim-main-CSJ01')).toBeVisible();
     await expect(page.locator('.interview-scenario-tab')).toHaveCount(3);
-    await expect(page.locator('.interview-structure-guide')).toBeVisible();
+    await expect(page.locator('.interview-structure-guide')).toHaveCount(0);
     await expect(page.locator('.interview-offline-rubric')).toHaveCount(0);
 
     // Closed-Book Retrieval Gate: clicking Rubric with empty answers shows validation error and keeps rubric hidden
-    await page.getByRole('button', { name: 'نمایش معیارهای پاسخ استاندارد و خودارزیابی (آفلاین)', exact: true }).click();
+    await page.getByRole('button', { name: 'خودارزیابی با Rubric (آفلاین)', exact: true }).click();
     await expect(page.locator('.interview-simulator [role="alert"]')).toBeVisible();
     await expect(page.locator('.interview-offline-rubric')).toHaveCount(0);
 
     // Bonus Scenario (index 1): filling main without follow-ups still blocks Rubric; filling all follow-ups unlocks it
     await page.locator('.interview-scenario-tab[data-scenario-index="1"]').click();
     await expect(page.locator('.interview-scenario-tab[data-scenario-index="1"]')).toHaveAttribute('aria-pressed', 'true');
-    await expect(page.locator('.interview-scenario-role')).toContainText('سناریوی تکمیلی');
+    await expect(page.locator('.interview-scenario-role')).toHaveCount(0);
     await inspect('interview-simulator', true);
 
     await page.locator('#sim-main-CSJ01').fill('پاسخ دقیق به سناریوی تکمیلی درباره کپی struct و Boxing و کاربرد readonly struct با in.');
-    await page.getByRole('button', { name: 'نمایش معیارهای پاسخ استاندارد و خودارزیابی (آفلاین)', exact: true }).click();
+    await page.getByRole('button', { name: 'خودارزیابی با Rubric (آفلاین)', exact: true }).click();
     await expect(page.locator('.interview-simulator [role="alert"]')).toContainText('سؤال پیگیری');
     await expect(page.locator('.interview-offline-rubric')).toHaveCount(0);
 
@@ -322,7 +323,7 @@ async function audit(page, base) {
     for (let i = 0; i < bonusFollowUps; i++) {
         await page.locator(`#sim-followup-CSJ01-${i}`).fill(`پاسخ دقیق به پیگیری شماره ${i + 1} برای ساختار readonly struct و IEquatable.`);
     }
-    await page.getByRole('button', { name: 'نمایش معیارهای پاسخ استاندارد و خودارزیابی (آفلاین)', exact: true }).click();
+    await page.getByRole('button', { name: 'خودارزیابی با Rubric (آفلاین)', exact: true }).click();
     await expect(page.locator('.interview-offline-rubric')).toBeVisible();
     if (!(await page.locator('.interview-model-body').isVisible())) {
         await page.locator('.interview-model-answer summary').click();
@@ -330,7 +331,7 @@ async function audit(page, base) {
     await expect(page.locator('.interview-model-body')).toBeVisible();
     const bonusChecks = page.locator('.rubric-check input[type="checkbox"]');
     for (let i = 0; i < await bonusChecks.count(); i++) await bonusChecks.nth(i).check();
-    await expect(page.locator('.rubric-score-bar')).toContainText('✓ حد نصاب تسلط');
+    await expect(page.locator('.rubric-score-bar')).toContainText('✓ قبول');
     await page.locator('.interview-offline-rubric .toolbar button.primary').click();
 
     await expect(page.locator('.interview-scenario-tab[data-scenario-index="1"]')).toContainText('✓');
@@ -350,7 +351,7 @@ async function audit(page, base) {
         await page.locator(`#sim-followup-CSJ01-${i}`).fill(`توضیح پیگیری شماره ${i + 1}`);
     }
 
-    await page.getByRole('button', { name: 'نمایش معیارهای پاسخ استاندارد و خودارزیابی (آفلاین)', exact: true }).click();
+    await page.getByRole('button', { name: 'خودارزیابی با Rubric (آفلاین)', exact: true }).click();
     await expect(page.locator('.interview-offline-rubric')).toBeVisible();
     if (!(await page.locator('.interview-model-body').isVisible())) {
         await page.locator('.interview-model-answer summary').click();
@@ -363,7 +364,7 @@ async function audit(page, base) {
     await expect(page.locator('.rubric-score-bar')).toContainText('دارای Red Flag');
     await page.locator('.interview-offline-rubric .toolbar button.primary').click();
 
-    await expect(page.locator('.interview-last-record[role="status"]')).toContainText('۶۴ از ۱۰۰');
+    await expect(page.locator('.study-main .feedback').first()).toContainText('۶۴ از ۱۰۰');
     await expect(page.locator('.interview-eval-card.is-fail')).toBeVisible();
     const afterUnmasteredFail = await page.evaluate(async () => JSON.parse(await ilearnOffline.read('progress')));
     assert.equal(afterUnmasteredFail.Study.Topics.CSJ01.Mastered, false);
@@ -377,7 +378,7 @@ async function audit(page, base) {
     for (let i = 0; i < passFollowUpCount; i++) {
         await page.locator(`#sim-followup-CSJ01-${i}`).fill(`توضیح پیگیری کامل شماره ${i + 1}`);
     }
-    await page.getByRole('button', { name: 'نمایش معیارهای پاسخ استاندارد و خودارزیابی (آفلاین)', exact: true }).click();
+    await page.getByRole('button', { name: 'خودارزیابی با Rubric (آفلاین)', exact: true }).click();
     await expect(page.locator('.interview-offline-rubric')).toBeVisible();
     const redFlags = page.locator('.rubric-redflag-check input[type="checkbox"]');
     for (let i = 0; i < await redFlags.count(); i++) {
@@ -385,7 +386,7 @@ async function audit(page, base) {
     }
     const passRubricChecks = page.locator('.rubric-check input[type="checkbox"]');
     for (let i = 0; i < await passRubricChecks.count(); i++) await passRubricChecks.nth(i).check();
-    await expect(page.locator('.rubric-score-bar')).toContainText('✓ حد نصاب تسلط');
+    await expect(page.locator('.rubric-score-bar')).toContainText('✓ قبول');
     await page.locator('.interview-offline-rubric .toolbar button.primary').click();
 
     await expect.poll(() =>
@@ -393,32 +394,32 @@ async function audit(page, base) {
     ).toBe(true);
     await expect(page.locator('.interview-eval-card.is-fail')).toHaveCount(0);
 
-    // Non-deadlock check: fail already-mastered CSJ01 review with Red Flag -> +3d weak review (step 1 of 3) while keeping CSJ02 unlocked
-    await page.locator('#sim-main-CSJ01').fill('پاسخ آزمایشی با لغزش بعد از تسلط برای بررسی مرور ۳ روزه.');
+    // Non-deadlock check: fail already-mastered CSJ01 review with Red Flag -> relearn weak review (step 1 of 3) while keeping CSJ02 unlocked
+    await page.locator('#sim-main-CSJ01').fill('پاسخ آزمایشی با لغزش بعد از تسلط برای بررسی مرور تقویتی.');
     for (let i = 0; i < passFollowUpCount; i++) {
         await page.locator(`#sim-followup-CSJ01-${i}`).fill(`توضیح پیگیری مرور ${i + 1}`);
     }
-    await page.getByRole('button', { name: 'نمایش معیارهای پاسخ استاندارد و خودارزیابی (آفلاین)', exact: true }).click();
+    await page.getByRole('button', { name: 'خودارزیابی با Rubric (آفلاین)', exact: true }).click();
     await expect(page.locator('.interview-offline-rubric')).toBeVisible();
     await page.locator('.rubric-redflag-check input[type="checkbox"]').first().check();
     await page.locator('.interview-offline-rubric .toolbar button.primary').click();
 
-    await expect(page.locator('.interview-last-record .feedback.error')).toContainText('گام ۱ از ۳');
+    await expect(page.locator('.interview-last-record .feedback.error')).toContainText('مرور تقویتی');
     const afterFailProgress = await page.evaluate(async () => JSON.parse(await ilearnOffline.read('progress')));
     const csj01State = afterFailProgress.Study.Topics.CSJ01;
     assert.equal(csj01State.Mastered, false);
     assert.equal(csj01State.EverMastered, true);
     assert.equal(csj01State.WeakReviewPending, true);
     assert.equal(csj01State.WeakReviewStep, 1);
-    assert.ok(csj01State.ReviewOn, 'Expected +3d ReviewOn date scheduled');
+    assert.ok(csj01State.ReviewOn, 'Expected relearn ReviewOn date scheduled');
 
     await page.goto(base + '/study?section=paths');
     await expect(page.locator('li[data-study-unit="CSJ02"] .study-prerequisites')).toHaveCount(0);
-    record('offline rubric lapse on mastered CSJ01 with Red Flag fails <= 64, schedules +3d weak review (step 1 of 3) without deadlocking CSJ02');
+    record('offline rubric lapse on mastered CSJ01 with Red Flag fails <= 64, schedules relearn weak review (step 1 of 3) without deadlocking CSJ02');
 
     // Re-pass CSJ01 cleanly -> clears WeakReviewPending and confirms XP >= 60
     await page.goto(base + '/study?section=lesson&unit=CSJ01');
-    await page.getByRole('button', { name: 'ورود مستقیم به شبیه‌ساز سخت‌گیرانهٔ مصاحبه (با پاسخ نمونه و Rubric آفلاین)', exact: true }).click();
+    await page.getByRole('button', { name: 'ورود به شبیه‌ساز مصاحبه', exact: true }).click();
     await expect(page.locator('#study-session-title')).toContainText('مصاحبه');
     await expect(page.locator('#interview-sim-title')).toBeVisible();
     await page.locator('#sim-main-CSJ01').fill('پاسخ کامل و دقیق به تمام معیارهای ارزش در برابر ارجاع، Boxing و structهای بدون تغییر.');
@@ -426,7 +427,7 @@ async function audit(page, base) {
     for (let i = 0; i < repassFollowUpCount; i++) {
         await page.locator(`#sim-followup-CSJ01-${i}`).fill(`توضیح پیگیری کامل شماره ${i + 1}`);
     }
-    await page.getByRole('button', { name: 'نمایش معیارهای پاسخ استاندارد و خودارزیابی (آفلاین)', exact: true }).click();
+    await page.getByRole('button', { name: 'خودارزیابی با Rubric (آفلاین)', exact: true }).click();
     await expect(page.locator('.interview-offline-rubric')).toBeVisible();
     const repassFlags = page.locator('.rubric-redflag-check input[type="checkbox"]');
     for (let i = 0; i < await repassFlags.count(); i++) {
@@ -434,7 +435,7 @@ async function audit(page, base) {
     }
     const repassChecks = page.locator('.rubric-check input[type="checkbox"]');
     for (let i = 0; i < await repassChecks.count(); i++) await repassChecks.nth(i).check();
-    await expect(page.locator('.rubric-score-bar')).toContainText('✓ حد نصاب تسلط');
+    await expect(page.locator('.rubric-score-bar')).toContainText('✓ قبول');
     await page.locator('.interview-offline-rubric .toolbar button.primary').click();
 
     await expect.poll(() =>
@@ -471,7 +472,7 @@ async function audit(page, base) {
     await page.getByRole('button', { name: 'شروع مصاحبهٔ آزمایشی کور', exact: true }).click();
 
     await expect(page.locator('.mock-timer-badge')).toBeVisible();
-    await expect(page.locator('.mock-interview .interview-structure-guide')).toBeVisible();
+    await expect(page.locator('.mock-interview .interview-structure-guide')).toHaveCount(0);
 
     // Closed-Book Gate blocks opening rubric with blank answer
     await page.getByRole('button', { name: 'ارزیابی آفلاین با Rubric', exact: true }).click();
@@ -494,7 +495,7 @@ async function audit(page, base) {
         if (qIdx === 0) {
             // Intentionally fail Q1 with unchecked criteria and first Red Flag
             if (await mFlags.count() > 0) await mFlags.first().check();
-            await expect(page.locator('.rubric-score-bar')).toContainText('نیازمند مرور +۳ روزه');
+            await expect(page.locator('.rubric-score-bar')).toContainText('نیازمند مرور تقویتی');
         } else {
             // Pass Q2 & Q3 cleanly
             for (let fi = 0; fi < await mFlags.count(); fi++) {
@@ -507,15 +508,15 @@ async function audit(page, base) {
     }
 
     await expect(page.locator('.mock-interview .interview-eval-card')).toContainText('کارنامهٔ نهایی مصاحبهٔ آزمایشی');
-    await expect(page.locator('.mock-interview .interview-eval-card')).toContainText('۱ مبحث زمان‌بندی‌شده (+۳ روز)');
+    await expect(page.locator('.mock-interview .interview-eval-card')).toContainText('۱ مبحث زمان‌بندی‌شده (مرور تقویتی)');
     await expect(page.locator('.mock-score-grid .mock-card')).toHaveCount(3);
     await inspect('blind-mock-summary', true);
 
     const afterMockProgress = await page.evaluate(async () => JSON.parse(await ilearnOffline.read('progress')));
     const weakTopicsFromMock = Object.entries(afterMockProgress.Study.Topics)
         .filter(([, st]) => st.WeakReviewPending === true && !!st.ReviewOn && st.InterviewAttempts?.some(a => a.Passed === false));
-    assert.ok(weakTopicsFromMock.length >= 1, 'Expected at least 1 weak topic scheduled +3d from Blind Mock Interview');
-    record('Blind Mock Interview executes 3 mixed topics with Closed-Book Gate and schedules +3d review for failed topic');
+    assert.ok(weakTopicsFromMock.length >= 1, 'Expected at least 1 weak topic scheduled for relearn from Blind Mock Interview');
+    record('Blind Mock Interview executes 3 mixed topics with Closed-Book Gate and schedules relearn review for failed topic');
 
     // 7b. StarterRepo Program.cs/Payment/PG18 + Escape close, Free-Recall blank retake + history UI, unsubmitted Test-Out peek, SkipLesson preserving Lab, Optional Labs banner
     await page.getByRole('button', { name: 'راه‌اندازی مخزن پایه (Starter Repo)', exact: true }).click();
@@ -536,18 +537,17 @@ async function audit(page, base) {
 
     // CSJ01 Free-Recall retake blank draft + collapsible prior answer + timer stop when opening Rubric
     await page.goto(base + '/study?section=lesson&unit=CSJ01');
-    await page.getByRole('button', { name: 'ورود مستقیم به شبیه‌ساز سخت‌گیرانهٔ مصاحبه (با پاسخ نمونه و Rubric آفلاین)', exact: true }).click();
+    await page.getByRole('button', { name: 'ورود به شبیه‌ساز مصاحبه', exact: true }).click();
     await expect(page.locator('#sim-main-CSJ01')).toHaveValue('');
-    await expect(page.locator('.free-recall-box button')).toBeVisible();
-    await page.locator('.free-recall-box button').click();
+    await expect(page.locator('.free-recall-box')).toHaveCount(0);
     await expect(page.locator('#interview-sim-title')).toBeVisible();
-    await expect(page.locator('details.chapter-simulator-details summary', { hasText: 'مشاهدهٔ پاسخ قبلی ثبت‌شده در همین سناریو' })).toBeVisible();
+    await expect(page.locator('details.chapter-simulator-details summary', { hasText: 'مشاهدهٔ پاسخ قبلی ثبت‌شده در همین سناریو' })).toHaveCount(0);
     await page.locator('#sim-main-CSJ01').fill('پاسخ تازه پس از بازیابی آزاد');
     const fUpsRetry = await page.locator('.interview-followup-field textarea').count();
     for (let i = 0; i < fUpsRetry; i++) await page.locator(`#sim-followup-CSJ01-${i}`).fill('پاسخ پیگیری تازه');
-    await page.getByRole('button', { name: 'نمایش معیارهای پاسخ استاندارد و خودارزیابی (آفلاین)', exact: true }).click();
+    await page.getByRole('button', { name: 'خودارزیابی با Rubric (آفلاین)', exact: true }).click();
     await expect(page.locator('.interview-offline-rubric')).toBeVisible();
-    await page.getByRole('button', { name: 'بازگشت / ذخیره و ادامه در زمان دیگر', exact: true }).click();
+    await page.getByRole('button', { name: 'ذخیره و بازگشت', exact: true }).click();
 
     // Unsubmitted Test-Out peek on UNTOUCHED chapter (RAJ01: absent from progress.Topics) must still render #sim-main-RAJ01 and NOT create Topics entry
     await page.goto(base + '/study?section=paths&unit=RAJ01');
@@ -568,14 +568,14 @@ async function audit(page, base) {
 
     // Pass CSJ18 Test-Out + 1-click Skip unmet prereqs unlocks CSJ19 + Optional Labs surface cleanly on Today!
     await page.goto(base + '/study?section=lesson&unit=CSJ18');
-    await page.getByRole('button', { name: 'عبور سریع · ورود مستقیم به مصاحبه (Test-Out)', exact: true }).click();
+    await page.getByRole('button', { name: 'مصاحبه مستقیم (Test-Out)', exact: true }).click();
     await page.locator('#sim-main-CSJ18').fill('ToListAsync پیش از Where کل جدول را می‌آورد؛ AsNoTracking + Select و AsSplitQuery + RepeatableRead راه‌حل استاندارد است.');
     await page.locator('.interview-followup-field textarea').nth(0).fill('IsolationLevel.RepeatableRead جلوی ناهماهنگی Snapshot می‌گیرد.');
     await page.locator('.interview-followup-field textarea').nth(1).fill('CountBy در حافظه و GroupBy در SQL اجرا می‌شوند.');
-    await page.getByRole('button', { name: 'نمایش معیارهای پاسخ استاندارد و خودارزیابی (آفلاین)', exact: true }).click();
+    await page.getByRole('button', { name: 'خودارزیابی با Rubric (آفلاین)', exact: true }).click();
     for (const r of await page.locator('.rubric-check input[type="checkbox"]').all()) await r.check();
     await page.locator('.interview-offline-rubric .toolbar button.primary').click();
-    const skipUnmetBtn = page.getByRole('button', { name: 'Skip کردن خودکار پیش‌نیازهای بازنشده', exact: true });
+    const skipUnmetBtn = page.getByRole('button', { name: 'Skip خودکار پیش‌نیازها', exact: true });
     if (await skipUnmetBtn.count() > 0) {
         await skipUnmetBtn.click();
     }
@@ -587,7 +587,7 @@ async function audit(page, base) {
     // Optional Lab on Mastered CSJ18 + leave via "بازگشت / ذخیره" must preserve Review stage & Mastered
     await page.locator('[aria-labelledby="study-optional-labs-title"] li', { hasText: 'CSJ18' }).first().getByRole('button', { name: 'اجرای آزمایشگاه', exact: true }).click();
     await expect(page.locator('.practical-lab')).toBeVisible();
-    await page.getByRole('button', { name: 'بازگشت / ذخیره و ادامه در زمان دیگر', exact: true }).click();
+    await page.getByRole('button', { name: 'ذخیره و بازگشت', exact: true }).click();
     await expect(page.locator('#study-today-title')).toBeVisible();
     const afterOptionalLeave = await page.evaluate(async () => JSON.parse(await ilearnOffline.read('progress')));
     assert.equal(afterOptionalLeave.Study.Topics.CSJ18?.Mastered, true);
@@ -596,13 +596,13 @@ async function audit(page, base) {
 
     // Mastered without skipping unmet prereqs (CSJ21): Test-Out pass -> Paths & Preview allow Interview/Review despite CSJ19/CSJ20 unmet
     await page.goto(base + '/study?section=lesson&unit=CSJ21');
-    await page.getByRole('button', { name: /ورود مستقیم به مصاحبه \(Test-Out\)/ }).first().click();
+    await page.getByRole('button', { name: /مصاحبه مستقیم \(Test-Out\)/ }).first().click();
     await page.locator('#sim-main-CSJ21').fill('تست تسلط مستقیم CSJ21 بدون حذف پیش‌نیازها.');
     const fuCount21 = await page.locator('.interview-followup-field textarea').count();
     for (let f = 0; f < fuCount21; f++) {
         await page.locator('.interview-followup-field textarea').nth(f).fill(`پاسخ پیگیری ${f + 1}`);
     }
-    await page.getByRole('button', { name: 'نمایش معیارهای پاسخ استاندارد و خودارزیابی (آفلاین)', exact: true }).click();
+    await page.getByRole('button', { name: 'خودارزیابی با Rubric (آفلاین)', exact: true }).click();
     for (const r of await page.locator('.rubric-check input[type="checkbox"]').all()) await r.check();
     await page.locator('.interview-offline-rubric .toolbar button.primary').click();
     await page.goto(base + '/study?section=paths&unit=CSJ21');

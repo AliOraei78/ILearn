@@ -8,11 +8,7 @@
             <h2 id="ai-settings-heading">تنظیمات هوش مصنوعی</h2>
             @if (Policy.FixedOpenRouter)
             {
-                <p class="muted">داوری و مربی با مدل رایگان <bdi dir="ltr">OpenRouter</bdi> (<code class="inline-code" dir="ltr">@AiDefaults.OpenRouterModel</code>) کار می‌کنند و به اینترنت و کلید شخصی نیاز دارند.</p>
-            }
-            else
-            {
-                <p class="muted">پیش‌فرض از <bdi dir="ltr">OpenRouter</bdi> و مدل فعلی (<code class="inline-code" dir="ltr">@AiDefaults.OpenRouterModel</code>) استفاده می‌کند؛ می‌توانی <bdi dir="ltr">API</bdi> دلخواه یا مدل محلی <bdi dir="ltr">Ollama</bdi> را جایگزین کنی.</p>
+                <p class="muted">مدل: <code class="inline-code" dir="ltr">@AiDefaults.OpenRouterModel</code></p>
             }
         </div>
     </div>
@@ -171,7 +167,6 @@
                             </button>
                         }
                     </div>
-                    <p class="muted ai-hint">در حالت «خاموش» پاسخ سریع‌تر است؛ برای مدل‌های استدلالی (مثل <bdi dir="ltr">Qwen3</bdi>&#x200F;،&#x200F; <bdi dir="ltr">DeepSeek-R1</bdi> و مدل‌های <bdi dir="ltr">Reasoning</bdi>) می‌توانی سطح دلخواه را فعال کنی.</p>
                 </div>
             }
 

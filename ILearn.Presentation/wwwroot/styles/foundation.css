@@ -38,13 +38,16 @@
     --backdrop: rgb(10 14 12 / 72%);
     --error-surface: #3c2723;
     --error-ink: #ffd5c8;
+    --ok-surface: #1b3125;
+    --warn-surface: #332a1a;
+    --info-surface: #1b2836;
     --radius: 6px;
     --panel-radius: 10px;
     --page-gutter: clamp(14px, 2.4vw, 36px);
     --panel-space: clamp(14px, 2.15vw, 28px);
     --page-width: 94rem;
     --reading-width: 42rem;
-    --code-font: Consolas, monospace;
+    --code-font: Consolas, IRANSans, Tahoma, monospace;
     font: 118.75% IRANSans, Tahoma, sans-serif;
     color: var(--ink);
     background: var(--canvas);
@@ -70,7 +73,7 @@ h1 { font-size: 1.65rem; margin: 0 0 .45rem; }
 h2 { font-size: 1.2rem; }
 h3 { font-size: 1.05rem; }
 p, li { line-height: 1.85; }
-:is(h1, h2, h3, h4, a, button, span, p, li, label) { overflow-wrap: break-word; }
+:is(h1, h2, h3, h4, a, button, span, p, li, label, summary) { overflow-wrap: break-word; }
 a { color: var(--accent); text-underline-offset: .2em; }
 a:hover { text-decoration-thickness: 2px; }
 :focus-visible { outline: 3px solid var(--focus); outline-offset: 3px; }
@@ -79,6 +82,10 @@ a:hover { text-decoration-thickness: 2px; }
 :is(button, select, textarea, input) { font: inherit; }
 :is(button, select, input, .button-link, summary) { min-height: 44px; }
 :is(button, .button-link) {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 6px;
     min-width: 44px;
     max-width: 100%;
     padding: 7px 13px;
@@ -88,12 +95,9 @@ a:hover { text-decoration-thickness: 2px; }
     color: var(--ink);
     line-height: 1.65;
     white-space: normal;
+    transition: background-color .15s ease, border-color .15s ease, color .15s ease;
 }
 .button-link {
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
-    gap: 8px;
     text-decoration: none;
 }
 :is(button, .button-link).primary {
@@ -101,6 +105,17 @@ a:hover { text-decoration-thickness: 2px; }
     background: var(--accent);
     color: var(--accent-ink);
     font-weight: 700;
+}
+:is(button, .button-link, summary).btn-quiet {
+    border: 1px solid var(--line);
+    background: transparent;
+    color: var(--muted);
+}
+:is(button:not(:disabled), .button-link, summary).btn-quiet:hover {
+    border-color: var(--control-line);
+    background: var(--control);
+    color: var(--ink);
+    box-shadow: none;
 }
 :is(button:not(:disabled), .button-link):hover { box-shadow: inset 0 0 0 1px currentColor; }
 :is(button:not(:disabled), .button-link):active { transform: translateY(1px); }
@@ -192,6 +207,7 @@ p.feedback, .feedback > p { white-space: pre-line; }
 .feedback > :last-child { margin-block-end: 0; }
 .feedback > .toolbar { margin-block-start: 10px; }
 .error, #blazor-error-ui { color: var(--error-ink); background: var(--error-surface); border-color: var(--error-ink); }
+.feedback.is-pass { border-color: var(--ok); background: var(--ok-surface); color: var(--ink); }
 .muted { color: var(--muted); font-size: .88rem; }
 .summary { white-space: pre-line; line-height: 1.9; overflow-wrap: break-word; }
 #blazor-error-ui { display: none; position: fixed; inset: auto 0 0; padding: 12px var(--page-gutter); z-index: 1000; }
@@ -295,6 +311,12 @@ pre code { font: inherit; }
     white-space: pre-line;
 }
 :not(pre, .bug-line-row) > code,
+.btn-multiline-label {
+    display: inline-block;
+    text-align: start;
+    min-width: 0;
+    max-width: 100%;
+}
 .inline-code {
     font-family: var(--code-font);
     font-size: .88em;
@@ -305,7 +327,7 @@ pre code { font: inherit; }
     color: var(--ink);
     direction: ltr;
     unicode-bidi: isolate;
-    overflow-wrap: break-word;
+    overflow-wrap: anywhere;
     box-decoration-break: clone;
     -webkit-box-decoration-break: clone;
 }

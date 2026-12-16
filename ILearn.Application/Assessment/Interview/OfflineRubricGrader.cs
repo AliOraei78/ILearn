@@ -52,13 +52,13 @@ internal static class OfflineRubricGrader
                 ? "برنامهٔ مرور یا رفع ضعف خودکار ثبت شد."
                 : "می‌توانی بدون تغییر وضعیت تسلط فصل، دوباره این سناریوی تکمیلی را تمرین کنی.";
         var summary = passed
-            ? $"خودارزیابی Rubric: پوشش قوی ({PersianDates.ToPersianDigits(met.Count)} از {PersianDates.ToPersianDigits(challenge.Rubric.Length)} معیار، امتیاز {PersianDates.ToPersianDigits(score)} از ۱۰۰)."
-            : $"خودارزیابی Rubric: امتیاز {PersianDates.ToPersianDigits(score)} از ۱۰۰ ({PersianDates.ToPersianDigits(missed.Count)} معیار نیازمند تقویت{(flags.Count > 0 ? $"، {PersianDates.ToPersianDigits(flags.Count)} دام مصاحبه" : "")}). {failSuffix}";
+            ? $"امتیاز {PersianDates.ToPersianDigits(score)} از ۱۰۰ ({PersianDates.ToPersianDigits(met.Count)} از {PersianDates.ToPersianDigits(challenge.Rubric.Length)} معیار)."
+            : $"امتیاز {PersianDates.ToPersianDigits(score)} از ۱۰۰ ({PersianDates.ToPersianDigits(missed.Count)} معیار نیازمند تقویت{(flags.Count > 0 ? $"، {PersianDates.ToPersianDigits(flags.Count)} دام" : "")}). {failSuffix}";
         var nextHint = missed.Count > 0
-            ? $"مورد کلیدی برای مرور بعدی: {missed[0]}"
+            ? $"مورد کلیدی: {missed[0]}"
             : flags.Count > 0
-                ? $"دام مصاحبه برای اصلاح: {flags[0]}"
-                : "عالی! اگر آزمایش عملی جدید یا تغییر کوچکی در مخزن تمرین (ShopCore) باقی مانده است، یادداشت کوتاهش را ثبت کن.";
+                ? $"دام مصاحبه: {flags[0]}"
+                : "";
 
         return (score, [.. met], [.. missed], [.. flags], summary, nextHint);
     }

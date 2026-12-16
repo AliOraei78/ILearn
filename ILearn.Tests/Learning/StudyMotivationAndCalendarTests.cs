@@ -51,7 +51,7 @@ public class StudyMotivationAndCalendarTests
         Assert.Equal(10, StudyScheduleSettings.Budget(study, Date));
         Assert.True(Planner.BuildDailyPlan(study, Date).TotalPlannedCount >= 3);
 
-        // Deactivate emergency mode ("فعالسازی برنامه عادی") -> restores 30-min budget & full multi-step projection.
+        // Deactivate emergency mode ("فعال‌سازی برنامهٔ عادی") -> restores 30-min budget & full multi-step projection.
         StudyScheduleSettings.DeactivateEmergency(study, Date);
         Assert.False(StudyScheduleSettings.IsEmergencyActive(study, Date));
         Assert.Equal(30, StudyScheduleSettings.Budget(study, Date));

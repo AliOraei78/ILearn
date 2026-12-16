@@ -12,14 +12,14 @@
                     aria-pressed="@(effectiveMode == TopicStudyMode.New ? "true" : "false")"
                     disabled="@Busy"
                     @onclick="() => OnSetMode.InvokeAsync(TopicStudyMode.New)">
-                مبحث جدید (تا حالا کار نکردم)
+                مبحث جدید
             </button>
             <button type="button"
                     class="study-preset-btn @(effectiveMode == TopicStudyMode.Review ? "is-active" : null)"
                     aria-pressed="@(effectiveMode == TopicStudyMode.Review ? "true" : "false")"
                     disabled="@Busy"
                     @onclick="() => OnSetMode.InvokeAsync(TopicStudyMode.Review)">
-                حالت مرور (قبلاً کار کردم)
+                حالت مرور
             </button>
         </div>
     }
@@ -62,7 +62,7 @@
     @if (Meta.RedFlags.Length > 0)
     {
         <section class="job-ready-red-flags @(showFullLesson ? null : "is-prominent")" aria-label="دام‌های مصاحبه">
-            <h3>دام‌های مصاحبه (Red Flags — خطاهایی که مصاحبه‌گر بلافاصله می‌گیرد)</h3>
+            <h3>دام‌های مصاحبه (Red Flags)</h3>
             <ul>
                 @foreach (var flag in Meta.RedFlags)
                 {
@@ -75,8 +75,8 @@
     @if (ShowSimulatorJump && Meta.Interview is not null && OnJumpToSimulator.HasDelegate)
     {
         <div class="toolbar job-ready-simulator-cta">
-            <button type="button" class="primary" disabled="@Busy" @onclick="OnJumpToSimulator">
-                ورود مستقیم به شبیه‌ساز سخت‌گیرانهٔ مصاحبه (با پاسخ نمونه و Rubric آفلاین)
+            <button type="button" disabled="@Busy" @onclick="OnJumpToSimulator">
+                ورود به شبیه‌ساز مصاحبه
             </button>
         </div>
     }

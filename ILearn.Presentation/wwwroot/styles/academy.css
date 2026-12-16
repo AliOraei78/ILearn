@@ -19,10 +19,10 @@
     .starter-modal-header { flex-direction: column; align-items: stretch; }
 }
 
-:is(.briefing-card, .lab-section, .lab-spoiler, .lab-checkpoint-bar, .placement-matrix-row, .starter-block, .mock-card, .free-recall-box, .lab-acceptance-box, .lab-beginner-help, .starter-advanced, .lab-readme-template, .beginner-checkin-note) .muted {
+:is(.briefing-card, .lab-section, .lab-spoiler, .lab-checkpoint-bar, .placement-matrix-row, .starter-block, .mock-card, .lab-acceptance-box, .starter-advanced, .lab-readme-template) .muted {
     color: var(--muted);
 }
-:is(.briefing-card, .lab-section, .lab-spoiler, .lab-checkpoint-bar, .placement-matrix-row, .starter-block, .free-recall-box, .lab-acceptance-box, .lab-beginner-help, .starter-advanced, .lab-readme-template, .beginner-checkin-note) a:not(.button-link),
-:is(.briefing-card, .lab-section, .lab-spoiler, .lab-checkpoint-bar, .placement-matrix-row, .starter-block, .free-recall-box, .lab-acceptance-box, .lab-beginner-help, .starter-advanced, .lab-readme-template, .beginner-checkin-note) summary:hover {
+:is(.briefing-card, .lab-section, .lab-spoiler, .lab-checkpoint-bar, .placement-matrix-row, .starter-block, .lab-acceptance-box, .starter-advanced, .lab-readme-template) a:not(.button-link),
+:is(.briefing-card, .lab-section, .lab-spoiler, .lab-checkpoint-bar, .placement-matrix-row, .starter-block, .lab-acceptance-box, .starter-advanced, .lab-readme-template) summary:hover {
     color: var(--accent);
 }

@@ -46,7 +46,7 @@ const publish = path.resolve(process.env.ILEARN_QA_WEB_ROOT || 'artifacts/curric
         const click = name => page.getByRole('button', { name, exact: true }).click();
         const email = `curriculum-${Date.now()}@example.test`;
         await page.goto(base + '/register');
-        await page.getByLabel('نام بازیکن', { exact: true }).fill('آزمون دیتابیس آموزشگاه');
+        await page.getByLabel('نام کاربری', { exact: true }).fill('آزمون دیتابیس آموزشگاه');
         await page.getByLabel('ایمیل', { exact: true }).fill(email);
         await click('ارسال کد تأیید');
         await expect(page).toHaveURL(/\/verify$/);
@@ -70,14 +70,14 @@ const publish = path.resolve(process.env.ILEARN_QA_WEB_ROOT || 'artifacts/curric
         await page.goto(base + '/study?section=paths&unit=CSJ00');
         await page.locator('li[data-study-unit="CSJ00"]').getByRole('button', { name: /^(?:شروع درس|شروع رسمی|ادامهٔ رسمی|ادامهٔ معارفه)/ }).click();
         await expect(page.locator('.chapter-briefing')).toBeVisible();
-        await click('بازگشت / ذخیره و ادامه در زمان دیگر');
+        await click('ذخیره و بازگشت');
         await expect(page.locator('#study-today-title')).toBeVisible();
         await page.goto(base + '/study?section=lesson&unit=CSJ00');
         await page.getByRole('button', { name: /^(?:شروع آزمایش|اجرای آزمایشگاه|ادامهٔ آزمایش)/ }).first().click();
         await expect(page.locator('.is-primm-predict textarea')).toBeVisible();
         await page.locator('.is-primm-predict textarea').fill('حدس می‌زنم خروجی مجموع عددها چاپ شود');
         await page.locator('.lab-checkpoints input[type="checkbox"]').first().check();
-        await click('بازگشت / ذخیره و ادامه در زمان دیگر');
+        await click('ذخیره و بازگشت');
         await expect(page.locator('#study-today-title')).toBeVisible();
         await expect.poll(() => sql(`SELECT u.predict_answer FROM user_lab_progress u JOIN profiles a ON a.id = u.profile_id WHERE a.email = '${email}' AND u.lab_id = 'CSJ00-LAB-01'`)).toBe('حدس می‌زنم خروجی مجموع عددها چاپ شود');
         for (const removed of ['/interview?question=C053-02', '/code-room', '/lobby?lesson=CSJ00&view=intro']) {

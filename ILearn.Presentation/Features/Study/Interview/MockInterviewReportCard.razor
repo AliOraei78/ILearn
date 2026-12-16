@@ -17,18 +17,16 @@
             @(summaryPass
                 ? "آمادگی عالی ✓"
                 : scheduledWeakCount > 0
-                    ? $"{PersianDates.ToPersianDigits(scheduledWeakCount)} مبحث زمان‌بندی‌شده (\u2066+۳\u2069 روز)"
+                    ? $"{PersianDates.ToPersianDigits(scheduledWeakCount)} مبحث زمان‌بندی‌شده (مرور تقویتی)"
                     : $"{PersianDates.ToPersianDigits(weakCount)} سناریو نیازمند مرور")
         </span>
     </div>
     <p>
-        از @PersianDates.ToPersianDigits(Completed.Count) سناریوی ترکیبی،
-        <strong>@PersianDates.ToPersianDigits(passedCount)</strong> مورد با موفقیت قبول شد.
-        @(scheduledWeakCount > 0
-            ? $"برای مباحث پاس‌شده‌ای که زیر {PersianDates.ToPersianDigits(EffectivePassThreshold)} بودند یا Red Flag داشتند، مرور تقویتی \u2066+۳\u2069 روزه در تقویم شمسی ثبت شد."
-            : weakCount > 0
-                ? "مباحث نیازمند تمرین در مسیر اصلی مطالعه باقی ماندند."
-                : "")
+        @PersianDates.ToPersianDigits(passedCount) از @PersianDates.ToPersianDigits(Completed.Count) قبول شد.
+        @if (scheduledWeakCount > 0)
+        {
+            <text> مرور تقویتی در تقویم ثبت شد.</text>
+        }
     </p>
 </div>
 
@@ -48,7 +46,39 @@
             {
                 <p class="feedback error">دام‌ها: <LearningText Text="@string.Join("، ", entry.Record.DetectedRedFlags)" Inline="true" RichMarkdown="true" /></p>
             }
-            <p class="muted"><LearningText Text="@entry.Record.NextHint" Inline="true" RichMarkdown="true" /></p>
+            @if (!entry.Record.Passed && !string.IsNullOrWhiteSpace(entry.Record.NextHint))
+            {
+                <p class="muted"><LearningText Text="@entry.Record.NextHint" Inline="true" RichMarkdown="true" /></p>
+            }
+            @if (ScheduleUpdates is not null && ScheduleUpdates.TryGetValue(entry.Topic.Id, out var upd) && upd.NextReviewOn is { } updRev)
+            {
+                var effectiveToday = Today == default ? entry.Record.Date : Today;
+                if (upd.WasWeak)
+                {
+                    <p class="muted">
+                        مرور تقویتی: <bdi>@DateLabel(updRev)</bdi> (@FormatRelativeDue(updRev, effectiveToday))
+                        @if (upd.NewInterval > 0)
+                        {
+                            <span> · بازه: @(upd.PreviousInterval > 0 && upd.PreviousInterval != upd.NewInterval ? $"{FormatInterval(upd.PreviousInterval)} ← {FormatInterval(upd.NewInterval)}" : FormatInterval(upd.NewInterval))</span>
+                        }
+                    </p>
+                }
+                else
+                {
+                    <p class="muted">
+                        مرور بعدی: <bdi>@DateLabel(updRev)</bdi> (@FormatRelativeDue(updRev, effectiveToday))
+                        @if (upd.NewInterval > 0)
+                        {
+                            <span> · بازه: @(upd.PreviousInterval > 0 && upd.PreviousInterval != upd.NewInterval ? $"{FormatInterval(upd.PreviousInterval)} ← {FormatInterval(upd.NewInterval)}" : FormatInterval(upd.NewInterval))</span>
+                        }
+                    </p>
+                }
+            }
+            else if (!entry.Record.Passed && Data.Topics.GetValueOrDefault(entry.Topic.Id) is { WeakReviewPending: true, ReviewOn: { } revOn } weakState)
+            {
+                var effectiveToday = Today == default ? entry.Record.Date : Today;
+                <p class="muted">مرور تقویتی: <bdi>@DateLabel(revOn)</bdi> (@FormatRelativeDue(revOn, effectiveToday))@(weakState.ReviewIntervalDays > 0 ? $" · بازه: {FormatInterval(weakState.ReviewIntervalDays)}" : "")</p>
+            }
             <a class="button-link" href="@Chapter(entry.Topic.Id)">مرور عمیق درس ←</a>
         </li>
     }
@@ -61,7 +91,9 @@
 
 @code {
     [Parameter, EditorRequired] public StudyProgress Data { get; set; } = null!;
+    [Parameter] public DateOnly Today { get; set; }
     [Parameter, EditorRequired] public IReadOnlyList<(StudyTopic Topic, InterviewSimulationRecord Record)> Completed { get; set; } = [];
+    [Parameter] public IReadOnlyDictionary<string, (int PreviousInterval, int NewInterval, DateOnly? NextReviewOn, bool WasWeak)>? ScheduleUpdates { get; set; }
     [Parameter] public int EffectivePassThreshold { get; set; } = InterviewEvaluationResult.DefaultPassScore;
     [Parameter] public EventCallback OnReset { get; set; }
 }

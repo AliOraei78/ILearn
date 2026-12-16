@@ -6,18 +6,21 @@
         : (MonthOffset == 0 ? Today : monthGrid.Days[0]);
     var activeStatus = StudyTracker.DayStatus(Data, EffectivePlanner, activeDate, Today, DateTimeOffset.UtcNow);
     var activeReviews = Catalog.Where(t => Data.Topics.GetValueOrDefault(t.Id) is { ReviewOn: var r } s && (s.Mastered || s.WeakReviewPending) && r == activeDate).ToArray();
+    var overdueReviews = Catalog
+        .Where(t => Data.Topics.GetValueOrDefault(t.Id) is { ReviewOn: { } r } s && (s.Mastered || s.WeakReviewPending) && r < Today && !monthGrid.Days.Contains(r))
+        .ToArray();
 }
 
 <section class="work">
     <div class="study-day-heading">
         <div>
-            <h2>تقویم شمسی و استمرار</h2>
+            <h2>تقویم</h2>
             <p class="muted">امروز: <bdi>@FullDateLabel(Today)</bdi></p>
         </div>
         <div class="toolbar" role="group" aria-label="حالت نمایش تقویم">
             <button type="button" aria-pressed="@(!WeeklyView ? "true" : "false")" disabled="@Busy" @onclick="() => WeeklyViewChanged.InvokeAsync(false)">نمای ماهانه</button>
             <button type="button" aria-pressed="@(WeeklyView ? "true" : "false")" disabled="@Busy" @onclick="() => WeeklyViewChanged.InvokeAsync(true)">نمای هفتگی</button>
-            <button type="button" disabled="@Busy" @onclick="OnSettings">تنظیمات بودجه و مسیرها</button>
+            <button type="button" class="btn-quiet" disabled="@Busy" @onclick="OnSettings">تنظیمات بودجه و مسیرها</button>
         </div>
     </div>
 
@@ -36,18 +39,35 @@
         </div>
         <div>
             <dt>تمرین‌های مازاد</dt>
-            <dd>@PersianDates.ToPersianDigits(summary.TotalExtraPractices) تمرین (<bdi dir="ltr">+@PersianDates.ToPersianDigits(summary.TotalBonusXp)</bdi> امتیاز)</dd>
+            <dd>@PersianDates.ToPersianDigits(summary.TotalExtraPractices) تمرین (@PersianDates.ToPersianDigits(summary.TotalBonusXp) امتیاز مثبت)</dd>
         </div>
     </dl>
 
     @if (!WeeklyView)
     {
+        if (overdueReviews.Length > 0)
+        {
+            <div class="calendar-overdue-strip" role="region" aria-label="مرورهای عقب‌افتاده از ماه‌های قبل">
+                <strong>@PersianDates.ToPersianDigits(overdueReviews.Length) مرور عقب‌افتاده از ماه‌های قبل:</strong>
+                <div class="toolbar calendar-detail-reviews">
+                    @foreach (var topic in overdueReviews)
+                    {
+                        var st = Data.Topics[topic.Id];
+                        var isWeak = st.WeakReviewPending;
+                        var intervalHint = st.ReviewIntervalDays > 0 ? $" · بازه: {FormatInterval(st.ReviewIntervalDays)}" : "";
+                        <button type="button" class="calendar-review-btn @(isWeak ? "is-weak" : null)" disabled="@Busy" @onclick="() => OnStartReview.InvokeAsync(topic)">
+                            <span class="btn-multiline-label">@topic.Id: شروع مرور@(isWeak ? " تقویتی" : "") · <LearningText Text="@topic.Title" Inline="true" RichMarkdown="true" />@intervalHint</span>
+                        </button>
+                    }
+                </div>
+            </div>
+        }
         <div class="calendar-month-bar">
             <h3>@monthGrid.Title</h3>
             <div class="toolbar">
-                <button type="button" disabled="@Busy" @onclick="() => ChangeMonth(-1)">ماه قبل</button>
-                <button type="button" disabled="@(Busy || MonthOffset == 0)" @onclick="GoCurrentMonth">ماه جاری</button>
-                <button type="button" disabled="@Busy" @onclick="() => ChangeMonth(1)">ماه بعد</button>
+                <button type="button" class="btn-quiet" disabled="@Busy" @onclick="() => ChangeMonth(-1)">ماه قبل</button>
+                <button type="button" class="btn-quiet" disabled="@(Busy || MonthOffset == 0)" @onclick="GoCurrentMonth">ماه جاری</button>
+                <button type="button" class="btn-quiet" disabled="@Busy" @onclick="() => ChangeMonth(1)">ماه بعد</button>
             </div>
         </div>
 
@@ -69,13 +89,14 @@
                     var status = StudyTracker.DayStatus(Data, EffectivePlanner, currentDate, Today, DateTimeOffset.UtcNow);
                     var shamsiDay = PersianDates.ToShamsi(currentDate).Day;
                     var isSelected = currentDate == activeDate;
-                    var hasWeakReview = Catalog.Any(t => Data.Topics.GetValueOrDefault(t.Id) is { WeakReviewPending: true, ReviewOn: var wr } && wr == currentDate);
-                    var hasReview = hasWeakReview || Catalog.Any(t => Data.Topics.GetValueOrDefault(t.Id) is { Mastered: true, ReviewOn: var r } && r == currentDate);
+                    var dayReviews = Catalog.Where(t => Data.Topics.GetValueOrDefault(t.Id) is { ReviewOn: var r } s && (s.Mastered || s.WeakReviewPending) && r == currentDate).ToArray();
+                    var hasWeakReview = dayReviews.Any(t => Data.Topics.GetValueOrDefault(t.Id)?.WeakReviewPending == true);
+                    var hasReview = dayReviews.Length > 0;
                     <button type="button"
                             class="calendar-day @(status.IsCompleted ? "is-completed" : null) @(isSelected ? "is-selected" : null)"
                             aria-current="@(currentDate == Today ? "date" : null)"
                             aria-pressed="@(isSelected ? "true" : "false")"
-                            aria-label="@($"{FullDateLabel(currentDate)}{(status.IsCompleted ? " · تکمیل‌شده" : "")}{(status.ExtraCount > 0 ? $" · {PersianDates.ToPersianDigits(status.ExtraCount)} تمرین مازاد" : "")}")"
+                            aria-label="@($"{FullDateLabel(currentDate)}{(status.IsCompleted ? " · تکمیل‌شده" : "")}{(status.ExtraCount > 0 ? $" · {PersianDates.ToPersianDigits(status.ExtraCount)} تمرین مازاد" : "")}{(hasReview ? $" · {PersianDates.ToPersianDigits(dayReviews.Length)} مرور" : "")}")"
                             @onclick="() => SelectDate(currentDate)">
                         <span class="calendar-day-head">
                             <span class="calendar-day-weekday">@ShortDayName(currentDate.DayOfWeek)</span>
@@ -90,9 +111,13 @@
                             {
                                 <span class="calendar-extra-dot">★ مازاد</span>
                             }
-                            else if (hasReview)
+                            @if (hasReview)
                             {
-                                <span class="calendar-review-dot @(hasWeakReview ? "is-weak" : null)">@if (hasWeakReview) { <text>مرور </text><bdi dir="ltr">+۳/+۷</bdi> } else { <text>مرور</text> }</span>
+                                var otherCount = dayReviews.Length - 1;
+                                var reviewMark = hasWeakReview
+                                    ? (otherCount > 0 ? $"تقویتی (+{PersianDates.ToPersianDigits(otherCount)})" : "تقویتی")
+                                    : (dayReviews.Length > 1 ? $"{PersianDates.ToPersianDigits(dayReviews.Length)} مرور" : "مرور");
+                                <span class="calendar-review-dot @(hasWeakReview ? "is-weak" : null)">@reviewMark</span>
                             }
                         </span>
                     </button>
@@ -134,7 +159,7 @@
                     }
                     @if (activeStatus.ExtraCount > 0)
                     {
-                        <span class="exercise-status-badge is-bonus">@PersianDates.ToPersianDigits(activeStatus.ExtraCount) مازاد (<bdi dir="ltr">+@PersianDates.ToPersianDigits(activeStatus.ExtraXp)</bdi> امتیاز)</span>
+                        <span class="exercise-status-badge is-bonus">@PersianDates.ToPersianDigits(activeStatus.ExtraCount) مازاد (@PersianDates.ToPersianDigits(activeStatus.ExtraXp) امتیاز مثبت)</span>
                     }
                 </div>
             </div>
@@ -143,16 +168,20 @@
                 <div class="toolbar calendar-detail-reviews">
                     @foreach (var topic in activeReviews)
                     {
-                        var isWeak = Data.Topics.GetValueOrDefault(topic.Id)?.WeakReviewPending == true;
+                        var st = Data.Topics.GetValueOrDefault(topic.Id);
+                        var isWeak = st?.WeakReviewPending == true;
+                        var intervalHint = st is { ReviewIntervalDays: > 0 } ? $" · بازه: {FormatInterval(st.ReviewIntervalDays)}" : "";
                         if (activeDate <= Today)
                         {
-                            <button type="button" class="calendar-review-btn" disabled="@Busy" @onclick="() => OnStartReview.InvokeAsync(topic)">
-                                شروع مرور@(isWeak ? " تقویتی" : "") <LearningText Text="@topic.Title" Inline="true" RichMarkdown="true" />
+                            <button type="button" class="calendar-review-btn @(isWeak ? "is-weak" : null)" disabled="@Busy" @onclick="() => OnStartReview.InvokeAsync(topic)">
+                                <span class="btn-multiline-label">@topic.Id: شروع مرور@(isWeak ? " تقویتی" : "") · <LearningText Text="@topic.Title" Inline="true" RichMarkdown="true" />@intervalHint</span>
                             </button>
                         }
                         else
                         {
-                            <a class="button-link calendar-review-link" href="@Chapter(topic.Id)">مرور@(isWeak ? " تقویتی" : "") <LearningText Text="@topic.Title" Inline="true" RichMarkdown="true" /></a>
+                            <a class="button-link calendar-review-link @(isWeak ? "is-weak" : null)" href="@Chapter(topic.Id)">
+                                <span class="btn-multiline-label">@topic.Id: مرور@(isWeak ? " تقویتی" : "") · <LearningText Text="@topic.Title" Inline="true" RichMarkdown="true" />@intervalHint</span>
+                            </a>
                         }
                     }
                 </div>
@@ -162,25 +191,26 @@
     else
     {
         <div class="toolbar">
-            <button type="button" disabled="@Busy" @onclick="() => ChangeWeek(-7)">هفتهٔ قبل</button>
-            <button type="button" disabled="@(Busy || WeekOffset == 0)" @onclick="() => WeekOffsetChanged.InvokeAsync(0)">هفتهٔ جاری</button>
-            <button type="button" disabled="@Busy" @onclick="() => ChangeWeek(7)">هفتهٔ بعد</button>
+            <button type="button" class="btn-quiet" disabled="@Busy" @onclick="() => ChangeWeek(-7)">هفتهٔ قبل</button>
+            <button type="button" class="btn-quiet" disabled="@(Busy || WeekOffset == 0)" @onclick="() => WeekOffsetChanged.InvokeAsync(0)">هفتهٔ جاری</button>
+            <button type="button" class="btn-quiet" disabled="@Busy" @onclick="() => ChangeWeek(7)">هفتهٔ بعد</button>
         </div>
         <ul class="study-calendar is-weekly">
             @foreach (var date in PersianDates.BuildWeek(Today, WeekOffset))
             {
                 var status = StudyTracker.DayStatus(Data, EffectivePlanner, date, Today, DateTimeOffset.UtcNow);
+                var weekBudget = date < Today
+                    ? (Data.Days.ContainsKey(date) ? status.BudgetMinutes : -1)
+                    : StudyScheduleSettings.Budget(Data, date);
                 <li class="@(status.IsCompleted ? "is-completed" : null)" aria-current="@(date == Today ? "date" : null)">
                     <div class="calendar-week-head">
-                        <strong>@DayName(date.DayOfWeek) <bdi>@DateLabel(date)</bdi></strong>
+                        <strong>@DayName(date.DayOfWeek) <bdi>@ShortDateLabel(date)</bdi></strong>
                         @if (status.IsCompleted)
                         {
                             <span class="calendar-check" aria-label="تکمیل‌شده">✓</span>
                         }
                     </div>
-                    <span>@(date < Today
-                        ? (Data.Days.ContainsKey(date) ? (status.BudgetMinutes <= 0 ? "روز آزاد (۰ دقیقه)" : $"تنظیم برنامه: {PersianDates.ToPersianDigits(status.BudgetMinutes)} دقیقه") : "بدون ثبت")
-                        : (StudyScheduleSettings.Budget(Data, date) <= 0 ? "روز آزاد (۰ دقیقه)" : $"تنظیم برنامه: {PersianDates.ToPersianDigits(StudyScheduleSettings.Budget(Data, date))} دقیقه"))</span>
+                    <span>@(weekBudget < 0 ? "بدون ثبت" : weekBudget == 0 ? "روز آزاد" : $"{PersianDates.ToPersianDigits(weekBudget)} دقیقه")</span>
                     @if (status.PlannedSteps > 0)
                     {
                         <span class="muted">@PersianDates.ToPersianDigits(status.CompletedPlannedSteps) از @PersianDates.ToPersianDigits(status.PlannedSteps) گام</span>
@@ -196,14 +226,20 @@
                     }
                     @foreach (var topic in Catalog.Where(t => Data.Topics.GetValueOrDefault(t.Id) is { ReviewOn: var r } s && (s.Mastered || s.WeakReviewPending) && r == date))
                     {
-                        var isWeakWeekly = Data.Topics.GetValueOrDefault(topic.Id)?.WeakReviewPending == true;
+                        var stWeekly = Data.Topics.GetValueOrDefault(topic.Id);
+                        var isWeakWeekly = stWeekly?.WeakReviewPending == true;
+                        var weeklyInterval = stWeekly is { ReviewIntervalDays: > 0 } ? $" · بازه: {FormatInterval(stWeekly.ReviewIntervalDays)}" : "";
                         if (date <= Today)
                         {
-                            <button type="button" class="calendar-review-btn" disabled="@Busy" @onclick="() => OnStartReview.InvokeAsync(topic)">شروع مرور@(isWeakWeekly ? " تقویتی" : "") <LearningText Text="@topic.Title" Inline="true" RichMarkdown="true" /></button>
+                            <button type="button" class="calendar-review-btn @(isWeakWeekly ? "is-weak" : null)" disabled="@Busy" @onclick="() => OnStartReview.InvokeAsync(topic)">
+                                <span class="btn-multiline-label">@topic.Id: شروع مرور@(isWeakWeekly ? " تقویتی" : "") · <LearningText Text="@topic.Title" Inline="true" RichMarkdown="true" />@weeklyInterval</span>
+                            </button>
                         }
                         else
                         {
-                            <a class="button-link calendar-review-link" href="@Chapter(topic.Id)">مرور@(isWeakWeekly ? " تقویتی" : "") <LearningText Text="@topic.Title" Inline="true" RichMarkdown="true" /></a>
+                            <a class="button-link calendar-review-link @(isWeakWeekly ? "is-weak" : null)" href="@Chapter(topic.Id)">
+                                <span class="btn-multiline-label">@topic.Id: مرور@(isWeakWeekly ? " تقویتی" : "") · <LearningText Text="@topic.Title" Inline="true" RichMarkdown="true" />@weeklyInterval</span>
+                            </a>
                         }
                     }
                 </li>
@@ -211,22 +247,21 @@
         </ul>
     }
 
-    <h3>تغییر زمان فقط برای امروز</h3>
-    <p class="muted">با تغییر زمان امروز، برنامهٔ درسی امروز متناسب با آن به‌روز می‌شود؛ معیار تکمیل روز اتمام درس‌های همان برنامه است.</p>
+    <h3>زمان امروز</h3>
     <div class="study-fields study-budget">
         <label for="study-today-minutes">دقیقه برای تنظیم برنامه</label>
         <input id="study-today-minutes" type="number" min="0" max="1440" @bind:get="TodayMinutes" @bind:set="TodayMinutesChanged.InvokeAsync" />
     </div>
     <div class="toolbar">
         <button type="button" disabled="@Busy" @onclick="() => OnSaveOverride.InvokeAsync(TodayMinutes)">ذخیرهٔ زمان امروز</button>
-        <button type="button" disabled="@(Busy || (!Data.Overrides.ContainsKey(Today) && !EmergencyActive))" @onclick="() => OnSaveOverride.InvokeAsync(null)">بازگشت به بودجهٔ عادی</button>
+        <button type="button" class="btn-quiet" disabled="@(Busy || (!Data.Overrides.ContainsKey(Today) && !EmergencyActive))" @onclick="() => OnSaveOverride.InvokeAsync(null)">بازگشت به بودجهٔ عادی</button>
         @if (OnToggleEmergency.HasDelegate)
         {
             <button type="button" class="emergency-toggle-btn @(EmergencyActive ? "is-active" : null)"
                     aria-pressed="@(EmergencyActive ? "true" : "false")"
                     disabled="@Busy"
                     @onclick="OnToggleEmergency">
-                @(EmergencyActive ? "فعالسازی برنامه عادی" : $"تایم اضطراری ({PersianDates.ToPersianDigits(EmergencyMinutes)} دقیقه)")
+                @(EmergencyActive ? "فعال‌سازی برنامهٔ عادی" : $"تایم اضطراری ({PersianDates.ToPersianDigits(EmergencyMinutes)} دقیقه)")
             </button>
         }
     </div>

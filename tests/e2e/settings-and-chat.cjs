@@ -163,7 +163,7 @@ async function audit(page, base) {
     await page.locator('li[data-study-unit="CSJ01"]').getByRole('button', { name: 'ادامهٔ شبیه‌ساز مصاحبه (خارج از برنامهٔ روزانه)', exact: true }).click();
     await expect(page.locator('#study-session-title')).toContainText('شبیه‌ساز مصاحبه');
     await expect(page.locator('.tutor-launcher')).toHaveCount(0);
-    await page.getByRole('button', { name: 'بازگشت / ذخیره و ادامه در زمان دیگر', exact: true }).click();
+    await page.getByRole('button', { name: 'ذخیره و بازگشت', exact: true }).click();
     await expect(page.locator('.tutor-launcher')).toBeVisible();
     record('tutor launcher available in /study and locked during interview simulator');
 

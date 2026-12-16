@@ -212,11 +212,11 @@ public class StudyFlowTests
         Assert.Equal(StudyStage.Review, Planner.Plan(study, late, later)[0].Stage);
         Engine.Start(study, Csj00, late, later);
         SubmitCorrect(Csj00, study, late, later);
-        Assert.Equal(late.AddDays(10), state.ReviewOn);
+        Assert.Equal(late.AddDays(6), state.ReviewOn);
 
-        Engine.Start(study, Csj00, late.AddDays(10), later.AddDays(10));
+        Engine.Start(study, Csj00, late.AddDays(6), later.AddDays(6));
         StudySessionEngine.Draft(Csj00, state, ["wrong", "-99"]);
-        Engine.Submit(Csj00, study, late.AddDays(10), later.AddDays(10));
+        Engine.Submit(Csj00, study, late.AddDays(6), later.AddDays(6));
         Assert.False(state.Mastered);
         Assert.True(state.EverMastered);
         Assert.True(state.WeakReviewPending);

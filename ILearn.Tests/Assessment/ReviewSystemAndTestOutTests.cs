@@ -132,7 +132,7 @@ public sealed class ReviewSystemAndTestOutTests
             challenge.Rubric.Select(r => r.Criterion).ToArray(), [], [], "next");
         Assert.Equal(0, progress.Topics["CSJ18"].ReviewStep);
 
-        // Day+3: Pass scheduled Review #1 (ReviewStep = 1 -> +10 days)
+        // Day+3: Pass scheduled Review #1 (ReviewStep = 1, Interval = 3 -> 6 days)
         var d1 = Date.AddDays(3);
         Interviews.JumpToInterviewSimulator(csj18, progress, d1, Now.AddDays(3));
         Interviews.SubmitInterviewSimulation(
@@ -140,24 +140,27 @@ public sealed class ReviewSystemAndTestOutTests
             challenge.ModelAnswer, ["1", "2"], 95, "offline-rubric", "ok",
             challenge.Rubric.Select(r => r.Criterion).ToArray(), [], [], "next");
         Assert.Equal(1, progress.Topics["CSJ18"].ReviewStep);
+        Assert.Equal(6, progress.Topics["CSJ18"].ReviewIntervalDays);
 
-        // BlindMock fail on Day+4 -> Mastered cleared, EverMastered remains true, WeakReviewPending = true, UserAssessmentAttempt written
+        // BlindMock fail on Day+4 -> Mastered cleared, EverMastered remains true, WeakReviewPending = true, interval halved (6 -> 3), relearn +1d
         var d2 = Date.AddDays(4);
         Interviews.RecordMockInterviewOutcome(csj18, progress, d2, new InterviewSimulationRecord(
             d2, "ضعف", ["1", "2"], 55, false, "offline-rubric", "نقص", [], [challenge.Rubric[0].Criterion], [], "مرور"));
         Assert.True(progress.Topics["CSJ18"].EverMastered);
         Assert.False(progress.Topics["CSJ18"].Mastered);
         Assert.True(progress.Topics["CSJ18"].WeakReviewPending);
+        Assert.Equal(3, progress.Topics["CSJ18"].ReviewIntervalDays);
+        Assert.Equal(d2.AddDays(1), progress.Topics["CSJ18"].ReviewOn);
         Assert.True(Planner.Unlocked(Planner.Find("CSJ19")!, progress));
         Assert.Contains(progress.AssessmentAttempts, a => a.AttemptMode == AssessmentAttemptMode.BlindMock && !a.Passed);
 
-        // Pass weak review -> ReviewStep resets to 0 (+3d), Mastered restored, WeakReviewPending cleared
+        // Pass weak review -> restores halved interval (+3d), Mastered restored, WeakReviewPending cleared
         var d5 = progress.Topics["CSJ18"].ReviewOn!.Value;
         Interviews.SubmitInterviewSimulation(
             csj18, progress, d5, Now.AddDays(7),
             challenge.ModelAnswer, ["1", "2"], 92, "offline-rubric", "ok",
             challenge.Rubric.Select(r => r.Criterion).ToArray(), [], [], "next");
-        Assert.Equal(0, progress.Topics["CSJ18"].ReviewStep);
+        Assert.Equal(3, progress.Topics["CSJ18"].ReviewIntervalDays);
         Assert.True(progress.Topics["CSJ18"].Mastered);
         Assert.False(progress.Topics["CSJ18"].WeakReviewPending);
         Assert.Equal(d5.AddDays(3), progress.Topics["CSJ18"].ReviewOn);
@@ -629,7 +632,7 @@ public sealed class ReviewSystemAndTestOutTests
         // 2. RecordMockInterviewBatch with 2 failed scenarios from SAME chapter unions remedials, increments WeakReviewStep once, normalizes RedFlag score
         var mockProg = new StudyProgress();
         Planner.Configure(mockProg, new() { Paths = [Lesson.CSharpCoreSubject], DailyMinutes = 30 });
-        mockProg.Topics["CSJ01"] = new StudyTopicProgress { Mastered = true, EverMastered = true, Stage = StudyStage.Review };
+        mockProg.Topics["CSJ01"] = new StudyTopicProgress { Mastered = true, EverMastered = true, Stage = StudyStage.Review, ReviewIntervalDays = 24 };
         var sc0 = csj01.Source.JobReady!.AllInterviews[0];
         var sc1 = csj01.Source.JobReady!.AllInterviews[1];
         var batchCount = Interviews.RecordMockInterviewBatch(mockProg, Date,
@@ -640,10 +643,26 @@ public sealed class ReviewSystemAndTestOutTests
 
         Assert.Equal(1, batchCount);
         Assert.Equal(1, mockProg.Topics["CSJ01"].WeakReviewStep);
-        Assert.Equal(Date.AddDays(3), mockProg.Topics["CSJ01"].ReviewOn);
+        Assert.Equal(12, mockProg.Topics["CSJ01"].ReviewIntervalDays);
+        Assert.Equal(Date.AddDays(1), mockProg.Topics["CSJ01"].ReviewOn);
         Assert.Contains(0, mockProg.Topics["CSJ01"].RemedialLessonResumeIndices);
         Assert.Equal(64, mockProg.Topics["CSJ01"].InterviewAttempts[0].Score);
         Assert.False(mockProg.Topics["CSJ01"].InterviewAttempts[0].Passed);
+
+        // 2b. RecordMockInterviewBatch mixing clean PASS + FAIL on same mastered chapter must shrink interval cleanly (never cancel out)
+        var mixedProg = new StudyProgress();
+        Planner.Configure(mixedProg, new() { Paths = [Lesson.CSharpCoreSubject], DailyMinutes = 30 });
+        mixedProg.Topics["CSJ01"] = new StudyTopicProgress { Mastered = true, EverMastered = true, Stage = StudyStage.Review, ReviewIntervalDays = 24, ReviewOn = Date };
+        var mixedWeak = Interviews.RecordMockInterviewBatch(mixedProg, Date,
+        [
+            (csj01, new InterviewSimulationRecord(Date, "پاسخ ۱", ["a"], 95, true, "offline-rubric", "عالی", [.. sc0.Rubric.Select(r => r.Criterion)], [], [], "ok", ScenarioIndex: 0)),
+            (csj01, new InterviewSimulationRecord(Date, "پاسخ ۲", ["b"], 45, false, "offline-rubric", "ضعیف", [], [sc1.Rubric[^1].Criterion], [], "h2", ScenarioIndex: 1))
+        ], now: Now);
+        Assert.Equal(1, mixedWeak);
+        Assert.True(mixedProg.Topics["CSJ01"].WeakReviewPending);
+        Assert.False(mixedProg.Topics["CSJ01"].Mastered);
+        Assert.Equal(12, mixedProg.Topics["CSJ01"].ReviewIntervalDays);
+        Assert.Equal(Date.AddDays(1), mixedProg.Topics["CSJ01"].ReviewOn);
 
         // 3. Failed Test-Out attempt must NOT mark Today's 20m budget consumed
         var testOutBudgetProg = UnlockUpToCsj17(dailyMinutes: 20);
@@ -663,6 +682,47 @@ public sealed class ReviewSystemAndTestOutTests
             null, null, null, null));
         Assert.False(evaluated.Passed);
         Assert.NotEmpty(evaluated.MissingPoints);
+    }
+
+    [Fact]
+    public void CustomReviewMultiplierAndMaxIntervalPropagateFromSettingsThroughSimulator()
+    {
+        var csj00 = Planner.Find("CSJ00")!;
+        var challenge = csj00.Source.JobReady!.Interview!;
+        var progress = new StudyProgress();
+        Planner.Configure(progress, new()
+        {
+            Paths = [Lesson.CSharpCoreSubject],
+            DailyMinutes = 30,
+            ReviewMultiplier = 1.5,
+            ReviewMaxIntervalDays = 14
+        });
+
+        progress.Topics["CSJ00"] = new StudyTopicProgress
+        {
+            Mastered = true,
+            EverMastered = true,
+            Stage = StudyStage.Review,
+            ReviewIntervalDays = 10,
+            ReviewOn = Date
+        };
+
+        var passOutcome = Interviews.SubmitInterviewSimulationWithSchedule(
+            csj00, progress, Date, Now.AddMinutes(2),
+            challenge.ModelAnswer, ["۱", "۲"], 92, "offline-rubric", "قبول",
+            [.. challenge.Rubric.Select(r => r.Criterion)], [], [], "عالی", countAsOfficialReview: true);
+        Assert.Equal(14, passOutcome.ScheduleUpdate?.NewIntervalDays);
+        Assert.Equal(14, progress.Topics["CSJ00"].ReviewIntervalDays);
+
+        var nextDay = Date.AddDays(14);
+        var lapseOutcome = Interviews.SubmitInterviewSimulationWithSchedule(
+            csj00, progress, nextDay, Now.AddDays(14).AddMinutes(2),
+            "پاسخ ناقص", ["۱", "۲"], 55, "offline-rubric", "نیاز به مرور",
+            [], [challenge.Rubric[0].Criterion], [], "مرور", countAsOfficialReview: true);
+        Assert.Equal(ReviewScheduleChangeKind.RelearnScheduled, lapseOutcome.ScheduleUpdate?.Kind);
+        Assert.Equal(9, lapseOutcome.ScheduleUpdate?.NewIntervalDays);
+        Assert.Equal(9, progress.Topics["CSJ00"].ReviewIntervalDays);
+        Assert.True(progress.Topics["CSJ00"].WeakReviewPending);
     }
 
     static StudyProgress UnlockUpToCsj17(int dailyMinutes)

@@ -154,7 +154,7 @@ internal static class ModularStepSequencer
         var anyCompletedOrCredited = state?.Sessions.Any(s => s.Completed || s.CreditedMinutes > 0) == true;
         var anyLabStarted = chapter.PracticalLabs.Any(l =>
             ProgressMigrator.IsLabDone(progress, state, l.Id) || HasMeaningfulLabProgress(topic, l.Id, progress));
-        var briefingDone = state is { BriefingCompleted: true } or { SkippedBriefing: true } or { Mastered: true } or { Skipped: true }
+        var briefingDone = state is { BriefingCompleted: true } or { SkippedBriefing: true } or { Mastered: true } or { EverMastered: true } or { Skipped: true }
                            || anyCompletedOrCredited
                            || anyLabStarted;
 
@@ -255,7 +255,7 @@ internal static class ModularStepSequencer
         return state?.Open == true
             ? "ادامهٔ مطالعهٔ نیمه‌تمام"
             : state?.WeakReviewPending == true && task.Stage == StudyStage.Review
-                ? "مرور تقویتی نمرهٔ پایین (+۳/+۷ روز)"
+                ? "مرور تقویتی برای تثبیت مبحث"
                 : task.Stage switch
                 {
                     StudyStage.ChapterBriefing => "آشنایی سریع و نقشهٔ فصل",
@@ -351,7 +351,7 @@ internal static class ModularStepSequencer
         if (topic.Source.Sessions[pos].IsDeprecated) return true;
         if (state is null) return false;
         if (state.SkippedLessonResumeIndices.Contains(resumeIdx)) return true;
-        if (state.Mastered || state.Skipped) return true;
+        if (state.Mastered || state.EverMastered || state.Skipped) return true;
         return state.Sessions.Any(s => s.Completed && s.Stage == StudyStage.Lesson && PrerequisiteGraph.SessionPosition(topic, s) == pos);
     }
 }

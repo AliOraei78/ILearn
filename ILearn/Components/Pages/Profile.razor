@@ -1,9 +1,10 @@
 @page "/profile"
 @attribute [Microsoft.AspNetCore.Authorization.Authorize]
 @inject PlayerStore Store
+@inject StudyPlanner Planner
 @inject NavigationManager Navigation
 <PageTitle>پروفایل من | ILearn</PageTitle>
-<GameShell Player="@(sessionExpired ? null : player)" Xp="@xp">
+<GameShell DueReviewCount="@dueReviewCount" CompactPlayer="true" Player="@(sessionExpired ? null : player)" Xp="@xp">
     <header>
         <h1>پروفایل من</h1>
         <a class="account-action compact" href="/study">
@@ -37,13 +38,13 @@
                 }
                 <form method="post" action="/auth/profile" data-enhance="false">
                     <AntiforgeryToken />
-                    <label for="profile-name">نام بازیکن</label>
+                    <label for="profile-name">نام کاربری</label>
                     <input id="profile-name" name="name" value="@player.Name" readonly="@sessionExpired" required maxlength="50" autocomplete="nickname" />
                     <label for="current-password">رمز فعلی</label>
                     <input id="current-password" name="currentPassword" type="password" readonly="@sessionExpired" required maxlength="256" autocomplete="current-password" />
-                    <label for="new-password">رمز تازه (اگر نمی‌خوای عوض بشه خالی بذار)</label>
+                    <label for="new-password">رمز تازه</label>
                     <input id="new-password" name="newPassword" type="password" readonly="@sessionExpired" minlength="15" maxlength="256" autocomplete="new-password" />
-                    <p class="muted">رمز تازه باید ۱۵ تا ۱۲۸ نویسه باشد؛ یک عبارت طولانی و غیرقابل‌حدس انتخاب کن.</p>
+                    <p class="muted">۱۵ تا ۱۲۸ نویسه.</p>
                     <label for="new-password-confirmation">تکرار رمز تازه</label>
                     <input id="new-password-confirmation" name="confirmation" type="password" readonly="@sessionExpired" minlength="15" maxlength="256" autocomplete="new-password" />
                     <button class="primary" disabled="@sessionExpired">ذخیره مشخصات</button>
@@ -60,14 +61,13 @@
             </section>
         }
     </main>
-    <footer>انتخاب کاراکتر روی پیشرفتت اثری نداره.</footer>
 </GameShell>
 
 @code {
     Player? player;
     string? error;
     string status = "";
-    int xp;
+    int xp, dueReviewCount;
     readonly SemaphoreSlim avatarSaves = new(1, 1);
     int avatarRequest;
     bool sessionExpired, focusError;
@@ -104,6 +104,11 @@
             player = await Store.Profile();
             var progress = await Store.Load();
             xp = ExperienceCalc.Calculate(progress);
+            var today = DateOnly.FromDateTime(DateTime.Now);
+            dueReviewCount = Planner.Catalog.Count(t =>
+                progress.Study.Topics.GetValueOrDefault(t.Id) is { ReviewOn: { } due } st &&
+                (st.Mastered || st.WeakReviewPending) &&
+                due <= today);
         }
         catch (UnauthorizedAccessException)
         {

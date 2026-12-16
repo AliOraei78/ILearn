@@ -5,15 +5,14 @@
 
 <section class="work">
     <h2>@(Saved is null ? "برنامهٔ خودت را بساز" : "تنظیمات یادگیری")</h2>
-    <p>مسیرهای دلخواهت را انتخاب کن، اولویتشان را بچین و زمان روزانه‌ات را مشخص کن.</p>
     @if (weekdayError) { <p class="feedback error" role="alert">برای بودجهٔ روزها یک عدد معتبر (۰ تا ۱۴۴۰) وارد کن.</p> }
     @if (thresholdError) { <p class="feedback error" role="alert">حد نصاب قبولی مصاحبه باید بین ۵۰ تا ۱۰۰ درصد باشد.</p> }
     <EditForm class="study-settings" Model="settings" OnSubmit="SaveSettings" novalidate>
         <ValidationSummary />
         <fieldset class="study-course-section" disabled="@Busy">
-            <legend>مسیرهای فعال آموزشگاه (مصاحبه‌محور)</legend>
+            <legend>مسیرهای فعال آموزشگاه</legend>
             <div class="study-section-head">
-                <p class="muted study-section-note">دوره‌ها به ترتیب استاندارد یادگیری (شروع از مسیر ۰ برای صفر دانش تا مسیرهای تخصصی) چیده شده‌اند. مسیرهای دلخواهت را انتخاب کن و اولویت روزانه را بچین؛ فصل‌های جدید بعدی خودکار به همین فهرست اضافه می‌شوند.</p>
+                <p class="muted study-section-note">دوره‌ها به ترتیب یادگیری چیده شده‌اند.</p>
                 <span class="study-limit-badge @(AtLimit ? "is-full" : null)" role="status">
                     انتخاب‌شده: @PersianDates.ToPersianDigits(settings.Paths.Length) از @PersianDates.ToPersianDigits(EffectiveLimit) مسیر
                 </span>
@@ -65,7 +64,7 @@
                 <div class="study-priority-section">
                     <div class="study-priority-head">
                         <h3>ترتیب اولویت در برنامهٔ روزانه</h3>
-                        <p class="muted">مسیر اول زودتر در زمان روزانه قرار می‌گیرد. @(settings.Paths.Length > 1 ? "با کشیدن دستگیره یا دکمه‌های بالا و پایین " : "")@if (settings.Paths.Length > 1) { <text>(یا <code class="inline-code" dir="ltr">Alt + ↑/↓</code>) ترتیب را عوض کن.</text> }</p>
+                        <p class="muted">مسیر اول زودتر در برنامه قرار می‌گیرد.</p>
                     </div>
                     <span class="sr-only" role="status" aria-live="polite">@priorityAnnouncement</span>
                     <ol class="priority-queue" @ref="priorityList">
@@ -114,7 +113,6 @@
 
         <fieldset class="study-fields" disabled="@Busy">
             <legend>زمان تنظیم برنامهٔ عادی</legend>
-            <p class="muted">این زمان برای تعیین حجم درس‌های برنامهٔ روزانه استفاده می‌شود؛ اگر درسی بیشتر یا کمتر از تخمین طول بکشد، همچنان معیار تکمیل روز یادگیری درس‌های همان برنامه است.</p>
             <label class="study-budget">دقیقه در روز <InputNumber min="0" max="1440" @bind-Value="settings.DailyMinutes" /></label>
             <div class="study-budget-presets" role="group" aria-label="انتخاب سریع زمان روزانه">
                 @foreach (var preset in BudgetPresets)
@@ -124,10 +122,6 @@
                             @onclick="() => settings.DailyMinutes = preset">@PersianDates.ToPersianDigits(preset) دقیقه</button>
                 }
             </div>
-            @if (settings.DailyMinutes is > 0 and < 12)
-            {
-                <p class="muted">بخش‌های درسی معمولاً بین ۳ تا ۱۲ دقیقه تخمین زده می‌شوند؛ برای هر روز فعال (بیش از صفر دقیقه) حداقل یک درس در برنامه قرار می‌گیرد.</p>
-            }
             <div class="study-emergency-setting">
                 <label class="study-budget" for="study-emergency-minutes">تایم اضطراری (دقیقه)
                     <InputNumber id="study-emergency-minutes" min="1" max="120" @bind-Value="settings.EmergencyMinutes" />
@@ -141,7 +135,6 @@
                                 @onclick="() => settings.EmergencyMinutes = mins">@PersianDates.ToPersianDigits(mins) دقیقه</button>
                     }
                 </div>
-                <p class="muted">در روزهای پرمشغله با کلیک روی دکمهٔ «تایم اضطراری» در صفحهٔ امروز، برنامه به این زمان کوتاه تنظیم می‌شود.</p>
             </div>
             <details>
                 <summary>زمان جداگانه برای روزهای هفته</summary>
@@ -156,9 +149,32 @@
                 </div>
             </details>
             <details>
-                <summary>هدف‌ها، حد نصاب قبولی و پیشنهاد تغییر بودجه</summary>
+                <summary>هدف‌ها، حد نصاب قبولی و مرور فاصله‌دار</summary>
                 <div class="study-fields">
                     <label class="study-budget">حد نصاب قبولی مصاحبه (٪ · ۵۰ تا ۱۰۰) <InputNumber min="50" max="100" @bind-Value="settings.PassThresholdPercent" /></label>
+                    <div class="study-emergency-setting">
+                        <span class="muted">ضریب رشد و کاهش فاصلهٔ مرور مصاحبه (شبه-Anki)</span>
+                        <div class="study-budget-presets" role="group" aria-label="ضریب فاصلهٔ مرور">
+                            @foreach (var mult in ReviewMultiplierPresets)
+                            {
+                                var val = mult.Multiplier;
+                                <button type="button" class="study-preset-btn"
+                                        aria-pressed="@(Math.Abs(settings.ReviewMultiplier - val) < 0.05 ? "true" : "false")"
+                                        @onclick="() => settings.ReviewMultiplier = val">@mult.Label</button>
+                            }
+                        </div>
+                        <span class="muted">سقف فاصلهٔ مرور</span>
+                        <div class="study-budget-presets" role="group" aria-label="سقف فاصلهٔ مرور">
+                            @foreach (var maxDays in ReviewMaxPresets)
+                            {
+                                var days = maxDays;
+                                <button type="button" class="study-preset-btn"
+                                        aria-pressed="@(settings.ReviewMaxIntervalDays == days ? "true" : "false")"
+                                        @onclick="() => settings.ReviewMaxIntervalDays = days">@PersianDates.ToPersianDigits(days) روز</button>
+                            }
+                        </div>
+                        <p class="muted">توالی نمونه با تنظیم فعلی: @FormatReviewSequencePreview(settings.ReviewMultiplier, settings.ReviewMaxIntervalDays)</p>
+                    </div>
                     <label>هدف میان‌مدت <InputText @bind-Value="settings.Goal" maxlength="250" /></label>
                     <label>هدف بلندمدت <InputText @bind-Value="settings.LongTermGoal" maxlength="250" /></label>
                     <label class="study-option"><InputCheckbox @bind-Value="settings.Suggestions" /> پیشنهاد تغییر بودجه</label>
@@ -179,6 +195,13 @@
 @code {
     static readonly int[] BudgetPresets = [15, 30, 45, 60];
     static readonly int[] EmergencyPresets = [10, 15, 20];
+    static readonly (double Multiplier, string Label)[] ReviewMultiplierPresets =
+    [
+        (1.5, "۱٫۵ (فشرده)"),
+        (2.0, "۲ (متعادل)"),
+        (2.5, "۲٫۵ (سبک)")
+    ];
+    static readonly int[] ReviewMaxPresets = [60, 90, 120];
 
     [Parameter] public StudySettings? Saved { get; set; }
     [Parameter] public StudyProgress? Progress { get; set; }
@@ -238,7 +261,7 @@
         </button>
     };
 
-    int EffectiveLimit => Math.Max(1, PathLimit);
+    int EffectiveLimit => Math.Max(1, Paths.Count > 0 ? Math.Min(PathLimit, Paths.Count) : PathLimit);
     bool AtLimit => settings.Paths.Length >= EffectiveLimit;
 
     protected override void OnParametersSet()
@@ -260,6 +283,8 @@
         }
         if (settings.EmergencyMinutes <= 0) settings.EmergencyMinutes = StudyScheduleSettings.DefaultEmergencyMinutes;
         if (settings.PassThresholdPercent is <= 0 or > 100) settings.PassThresholdPercent = InterviewEvaluationResult.DefaultPassScore;
+        settings.ReviewMultiplier = StudyScheduleSettings.EffectiveReviewMultiplier(settings);
+        settings.ReviewMaxIntervalDays = StudyScheduleSettings.EffectiveReviewMaxIntervalDays(settings);
         foreach (var (day, minutes) in settings.WeekdayMinutes)
             dayDraft[day] = minutes.ToString(CultureInfo.InvariantCulture);
     }
@@ -384,6 +409,26 @@
         }
         settings.WeekdayMinutes = weekdays;
         await OnSave.InvokeAsync(settings);
+    }
+
+    static string FormatReviewSequencePreview(double multiplier, int maxDays)
+    {
+        var mult = multiplier is >= StudyScheduleSettings.MinReviewMultiplier and <= StudyScheduleSettings.MaxReviewMultiplier
+            ? multiplier
+            : StudyScheduleSettings.DefaultReviewMultiplier;
+        var cap = maxDays is >= StudyScheduleSettings.MinReviewMaxIntervalDays and <= StudyScheduleSettings.MaxReviewMaxIntervalDays
+            ? maxDays
+            : StudyScheduleSettings.DefaultReviewMaxIntervalDays;
+        var seq = new List<int> { 3 };
+        var cur = 3;
+        while (seq.Count < 6 && cur < cap)
+        {
+            var next = Math.Clamp(Math.Max(cur + 1, (int)Math.Round(cur * mult, MidpointRounding.AwayFromZero)), 1, cap);
+            if (next == cur) break;
+            seq.Add(next);
+            cur = next;
+        }
+        return string.Join("، ", seq.Select(PersianDates.ToPersianDigits)) + (cur < cap ? $" … تا {PersianDates.ToPersianDigits(cap)} روز" : " روز");
     }
 
     public async ValueTask DisposeAsync()

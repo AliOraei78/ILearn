@@ -6,19 +6,32 @@
         <button type="button" class="sidebar-toggle" @ref="toggle"
                 aria-expanded="@(open ? "true" : "false")" aria-controls="game-navigation"
                 @onclick="() => open = !open">
-            بخش‌های بازی <span aria-hidden="true">@(open ? "−" : "+")</span>
+            <span>منوی کارگاه</span>
+            @if (DueReviewCount > 0)
+            {
+                <span class="workspace-nav-count" aria-label="@($"{PersianDates.ToPersianDigits(DueReviewCount)} مرور آماده")">@PersianDates.ToPersianDigits(DueReviewCount)</span>
+            }
+            <span aria-hidden="true">@(open ? "−" : "+")</span>
         </button>
     </div>
-    <nav id="game-navigation" class="@(open ? "is-open" : null)" aria-label="بخش‌های بازی">
+    <nav id="game-navigation" class="@(open ? "is-open" : null)" aria-label="منوی کارگاه">
         <span class="workspace-nav-label">یادگیری</span>
-        @foreach (var (key, url, label) in AcademyLinks)
+        @foreach (var (key, url, label, icon) in AcademyLinks)
         {
-            var selected = AcademyView == key || (AcademyView, key) is ("session", "today") or ("lesson", "paths");
-            <a href="@url" class="@(selected ? "active" : null)" aria-current="@(selected ? "page" : null)" @onclick="Close">@label</a>
+            var selected = AcademyView == key || (AcademyView, key) is ("session", "today") or ("lesson", "paths") or ("placement", "paths");
+            <a href="@url" class="@(selected ? "active" : null)" aria-current="@(selected ? "page" : null)" @onclick="Close">
+                <PixelIcon Kind="@icon" Size="16" />
+                <span>@label</span>
+                @if (key == "progress" && DueReviewCount > 0)
+                {
+                    <span class="workspace-nav-count" aria-label="@($"{PersianDates.ToPersianDigits(DueReviewCount)} مرور آماده")">@PersianDates.ToPersianDigits(DueReviewCount)</span>
+                }
+            </a>
         }
         <span class="workspace-nav-label">ابزارهای تمرین</span>
         <button type="button" class="workspace-nav-action" @onclick="OpenStarterRepo">
-            راه‌اندازی مخزن پایه (Starter Repo)
+            <PixelIcon Kind="lab" Size="16" />
+            <span>راه‌اندازی مخزن پایه (Starter Repo)</span>
         </button>
     </nav>
 </aside>
@@ -27,15 +40,16 @@
 
 @code {
     [Parameter] public string? AcademyView { get; set; }
+    [Parameter] public int DueReviewCount { get; set; }
 
-    static readonly (string Key, string Url, string Label)[] AcademyLinks =
+    static readonly (string Key, string Url, string Label, string Icon)[] AcademyLinks =
     [
-        ("today", "/study", "آموزشگاه و برنامهٔ امروز"),
-        ("paths", "/study?section=paths", "دروس و فصل‌ها"),
-        ("mock", "/study?section=mock", "مصاحبهٔ آزمایشی"),
-        ("calendar", "/study?section=calendar", "تقویم"),
-        ("progress", "/study?section=progress", "پیشرفت و مرور"),
-        ("settings", "/study?section=settings", "تنظیمات")
+        ("today", "/study", "آموزشگاه و برنامهٔ امروز", "home"),
+        ("paths", "/study?section=paths", "دروس و فصل‌ها", "book"),
+        ("mock", "/study?section=mock", "مصاحبهٔ آزمایشی", "mic"),
+        ("calendar", "/study?section=calendar", "تقویم", "calendar"),
+        ("progress", "/study?section=progress", "پیشرفت و مرور", "chart"),
+        ("settings", "/study?section=settings", "تنظیمات", "settings")
     ];
 
     bool open;

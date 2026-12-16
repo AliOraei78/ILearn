@@ -1,9 +1,10 @@
-<svg width="20" height="20" viewBox="0 0 20 20" aria-hidden="true" shape-rendering="crispEdges">
+<svg class="pixel-icon" width="@Size" height="@Size" viewBox="0 0 20 20" aria-hidden="true" shape-rendering="crispEdges">
     <path fill="currentColor" fill-rule="evenodd" d="@Path" />
 </svg>
 
 @code {
     [Parameter] public string Kind { get; set; } = "account";
+    [Parameter] public int Size { get; set; } = 20;
 
     string Path => Kind switch
     {
@@ -24,6 +25,17 @@
         "down" => "M9 3h2v10h3l-4 4-4-4h3z",
         "chevron-down" => "M4 7h2v2h2v2h4V9h2V7h2v2h-2v2h-2v2H8v-2H6V9H4z",
         "stop" => "M5 5h10v10H5z",
+        "clock" => "M6 2h8v2H6zM4 4h2v2H4zM14 4h2v2h-2zM2 6h2v8H2zM16 6h2v8h-2zM4 14h2v2H4zM14 14h2v2h-2zM6 16h8v2H6zM9 6h2v5h3v2H9z",
+        "alert" => "M9 2h2v3h2v3h2v4h2v4H3v-4h2V8h2V5h2zM9 7v4h2V7zM9 13v2h2v-2z",
+        "lock" => "M7 2h6v2H7zM5 4h2v4H5zM13 4h2v4h-2zM4 8h12v9H4zM9 11v3h2v-3z",
+        "lab" => "M7 2h6v2h-1v4l4 7v2H4v-2l4-7V4H7zM9 4v4.5L6.5 13h7L11 8.5V4z",
+        "book" => "M2 4h7v12H2zm9 0h7v12h-7zM4 6v8h3V6zm9 0v8h3V6z",
+        "mic" => "M8 2h4v8H8zM5 8h2v3h6V8h2v4h-4v3h3v2H6v-2h3v-3H5z",
+        "more" => "M3 9h2v2H3zM9 9h2v2H9zM15 9h2v2h-2z",
+        "home" => "M9 2h2v2h2v2h2v2h2v2h-2v7H5v-7H3V8h2V6h2V4h2zM8 12v5h4v-5z",
+        "calendar" => "M5 2h2v2h6V2h2v2h2v13H3V4h2zM5 8v7h10V8zM7 10h2v2H7zM11 10h2v2h-2z",
+        "chart" => "M3 16h14v2H3zM4 10h3v5H4zM8 7h3v8H8zM13 3h3v12h-3z",
+        "settings" => "M8 2h4v2h2v2h2v4h-2v2h-2v2H8v-2H6v-2H4V6h2V4h2zM8 8v4h4V8z",
         _ => "M6 2h8v8H6zM4 12h12v2h2v4H2v-4h2z"
     };
 }

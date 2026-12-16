@@ -7,7 +7,7 @@
         @if (BudgetBlockedStart is not null)
         {
             <div class="toolbar">
-                <button type="button" class="primary" disabled="@Busy" @onclick="OnRetryOutsideBudget">ادامه خارج از سقف بودجهٔ امروز</button>
+                <button type="button" disabled="@Busy" @onclick="OnRetryOutsideBudget">ادامه خارج از سقف بودجهٔ امروز</button>
                 <button type="button" disabled="@Busy" @onclick="OnOpenCalendar">تغییر زمان امروز</button>
             </div>
         }
@@ -26,7 +26,7 @@
             var allowOutsidePaths = Data.Settings?.Paths.Contains(nextTopic.Path) != true;
             var allowOutsideBudget = Plan.All(t => t.Topic.Id != nextTopic.Id);
             <div class="toolbar">
-                <button type="button" class="primary" disabled="@Busy"
+                <button type="button" disabled="@Busy"
                         @onclick="() => OnContinueTopic.InvokeAsync((nextTopic, allowOutsideBudget, allowOutsidePaths))">
                     ادامهٔ فوری: @StageLabel(nextStep.Stage, nextTopic)@(nextStep.Stage == StudyStage.Lesson ? $" (بخش {PersianDates.ToPersianDigits(nextTopic.Source.ActiveSessionNumber(nextStep.LessonPosition))} از {PersianDates.ToPersianDigits(nextTopic.Source.ActiveSessionCount())})" : "")
                 </button>

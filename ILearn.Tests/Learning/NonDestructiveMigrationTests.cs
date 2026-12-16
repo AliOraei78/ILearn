@@ -362,4 +362,51 @@ public sealed class NonDestructiveMigrationTests
         Assert.True(progress.LabProgress["CSJ10-LAB-02"].CompletedOnce);
         Assert.Equal(LabProgressStatus.Completed, progress.LabProgress["CSJ10-LAB-02"].Status);
     }
+
+    [Fact]
+    public void LegacyReviewStepsBackfillReviewIntervalDaysWithoutChangingExistingReviewDates()
+    {
+        var review0 = Date.AddDays(2);
+        var review1 = Date.AddDays(8);
+        var review2 = Date.AddDays(20);
+        var review3 = Date.AddDays(45);
+
+        var raw = new Progress
+        {
+            Version = 3,
+            Study = new StudyProgress
+            {
+                Settings = new StudySettings
+                {
+                    Paths = [Lesson.CSharpCoreSubject],
+                    DailyMinutes = 30,
+                    ReviewMultiplier = 0,
+                    ReviewMaxIntervalDays = 0
+                },
+                Topics =
+                {
+                    ["CSJ00"] = new StudyTopicProgress { Mastered = true, ReviewStep = 0, ReviewOn = review0 },
+                    ["CSJ01"] = new StudyTopicProgress { Mastered = true, ReviewStep = 1, ReviewOn = review1 },
+                    ["CSJ02"] = new StudyTopicProgress { Mastered = true, ReviewStep = 2, ReviewOn = review2 },
+                    ["CSJ03"] = new StudyTopicProgress { Mastered = true, ReviewStep = 3, ReviewOn = review3 }
+                }
+            }
+        };
+
+        var migrated = ProgressMigrator.NormalizeOnLoad(raw);
+        Assert.Equal(2.0, migrated.Study.Settings!.ReviewMultiplier);
+        Assert.Equal(90, migrated.Study.Settings.ReviewMaxIntervalDays);
+        Assert.Equal(3, migrated.Study.Topics["CSJ00"].ReviewIntervalDays);
+        Assert.Equal(10, migrated.Study.Topics["CSJ01"].ReviewIntervalDays);
+        Assert.Equal(25, migrated.Study.Topics["CSJ02"].ReviewIntervalDays);
+        Assert.Equal(60, migrated.Study.Topics["CSJ03"].ReviewIntervalDays);
+        Assert.Equal(review0, migrated.Study.Topics["CSJ00"].ReviewOn);
+        Assert.Equal(review1, migrated.Study.Topics["CSJ01"].ReviewOn);
+        Assert.Equal(review2, migrated.Study.Topics["CSJ02"].ReviewOn);
+        Assert.Equal(review3, migrated.Study.Topics["CSJ03"].ReviewOn);
+
+        // Idempotent re-normalization keeps intervals untouched
+        ProgressMigrator.NormalizeOnLoad(migrated);
+        Assert.Equal(25, migrated.Study.Topics["CSJ02"].ReviewIntervalDays);
+    }
 }

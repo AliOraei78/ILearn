@@ -1,8 +1,4 @@
-@if (TotalStepsCount > 0)
-{
-    <p class="muted">برنامهٔ درسی امروز: @PersianDates.ToPersianDigits(TotalStepsCount) گام (تخمین حدود @PersianDates.ToPersianDigits(TotalEstimatedMinutes) دقیقه)</p>
-}
-else
+@if (TotalStepsCount == 0)
 {
     <p class="muted">فعلاً درسی در برنامهٔ امروز قرار نگرفته است.</p>
 }
@@ -18,28 +14,34 @@ else
             var doneLessonTitle = done.Stage == StudyStage.Lesson && done.Topic is { } dt
                 ? dt.Source.Sessions.ElementAtOrDefault(done.LessonPosition)?.Title
                 : null;
-            <li class="@(done.IsPartial ? "is-partial" : "is-completed")">
-                <strong>
-                    <span class="study-step-num">@PersianDates.ToPersianDigits(stepNumber)</span>
-                    @if (done.Topic is { } doneTopicRef)
-                    {
-                        <bdi class="study-lesson-id">@doneTopicRef.Id</bdi><text> · </text>
-                    }
-                    @FormatStageHeader(done.Stage, done.Topic, doneLab, done.LessonPosition)
-                    · <LearningText Text="@(doneLab?.Title ?? (!string.IsNullOrWhiteSpace(doneLessonTitle) ? doneLessonTitle : done.Title))" Inline="true" RichMarkdown="true" />
-                </strong>
-                <span class="muted study-step-meta">
-                    @if (doneLab is not null && done.Topic is not null)
-                    {
-                        <span><LearningText Text="@done.Topic.Title" Inline="true" RichMarkdown="true" /> · @(doneLab.LabTier == LabTier.CrisisLab ? "CrisisLab" : "MicroLab") · </span>
-                    }
-                    else if (!string.IsNullOrWhiteSpace(doneLessonTitle) && done.Topic is not null)
-                    {
-                        <span><LearningText Text="@done.Topic.Title" Inline="true" RichMarkdown="true" /> · </span>
-                    }
-                    تخمین @PersianDates.ToPersianDigits(done.EstimatedMinutes) دقیقه@(done.LoggedSeconds > 0 ? $" · زمان ثبت‌شده: {FormatDuration(done.LoggedSeconds)}" : "")
-                </span>
-                <span class="@(done.IsPartial ? "exercise-kind-badge" : "exercise-status-badge is-done")">@(done.IsPartial ? "ذخیرهٔ پیشرفت (نیمه‌تمام)" : "✓ انجام شد")</span>
+            <li class="chapter-row @(done.IsPartial ? "is-partial" : "is-completed")">
+                <div class="chapter-row-main">
+                    <div class="row-title-line">
+                        <span class="study-step-num">@PersianDates.ToPersianDigits(stepNumber)</span>
+                        @if (done.Topic is { } doneTopicRef)
+                        {
+                            <bdi class="study-lesson-id">@doneTopicRef.Id</bdi>
+                        }
+                        <strong>
+                            @FormatStageHeader(done.Stage, done.Topic, doneLab, done.LessonPosition)
+                            · <LearningText Text="@(doneLab?.Title ?? (!string.IsNullOrWhiteSpace(doneLessonTitle) ? doneLessonTitle : done.Title))" Inline="true" RichMarkdown="true" />
+                        </strong>
+                    </div>
+                    <span class="muted study-step-meta">
+                        @if (doneLab is not null && done.Topic is not null)
+                        {
+                            <span><LearningText Text="@done.Topic.Title" Inline="true" RichMarkdown="true" /> · @(doneLab.LabTier == LabTier.CrisisLab ? "CrisisLab" : "MicroLab") · </span>
+                        }
+                        else if (!string.IsNullOrWhiteSpace(doneLessonTitle) && done.Topic is not null)
+                        {
+                            <span><LearningText Text="@done.Topic.Title" Inline="true" RichMarkdown="true" /> · </span>
+                        }
+                        تخمین @PersianDates.ToPersianDigits(done.EstimatedMinutes) دقیقه@(done.LoggedSeconds > 0 ? $" · زمان ثبت‌شده: {FormatDuration(done.LoggedSeconds)}" : "")
+                    </span>
+                </div>
+                <div class="chapter-row-actions">
+                    <span class="@(done.IsPartial ? "exercise-kind-badge" : "exercise-status-badge is-done")">@(done.IsPartial ? "ذخیرهٔ پیشرفت (نیمه‌تمام)" : "✓ انجام شد")</span>
+                </div>
             </li>
         }
         @for (var ri = 0; ri < RemainingSteps.Count; ri++)
@@ -52,40 +54,46 @@ else
             var nextLessonTitle = task.Stage == StudyStage.Lesson
                 ? task.Topic.Source.Sessions.ElementAtOrDefault(task.LessonPosition)?.Title
                 : null;
-            <li class="@(isCurrentStep ? "is-current" : null) @(task.IsPartialLabBlock ? "is-partial" : null)" aria-current="@(isCurrentStep ? "step" : null)">
-                <strong>
-                    <span class="study-step-num">@PersianDates.ToPersianDigits(stepNumber)</span>
-                    <bdi class="study-lesson-id">@task.Topic.Id</bdi> ·
-                    @FormatStageHeader(task.Stage, task.Topic, nextStepLab, task.LessonPosition)
-                    · <LearningText Text="@(nextStepLab?.Title ?? (!string.IsNullOrWhiteSpace(nextLessonTitle) ? nextLessonTitle : task.Topic.Title))" Inline="true" RichMarkdown="true" />
-                    @if (isCurrentStep)
+            <li class="chapter-row @(isCurrentStep ? "is-current" : null) @(task.IsPartialLabBlock ? "is-partial" : null)" aria-current="@(isCurrentStep ? "step" : null)">
+                <div class="chapter-row-main">
+                    <div class="row-title-line">
+                        <span class="study-step-num">@PersianDates.ToPersianDigits(stepNumber)</span>
+                        <bdi class="study-lesson-id">@task.Topic.Id</bdi>
+                        <strong>
+                            @FormatStageHeader(task.Stage, task.Topic, nextStepLab, task.LessonPosition)
+                            · <LearningText Text="@(nextStepLab?.Title ?? (!string.IsNullOrWhiteSpace(nextLessonTitle) ? nextLessonTitle : task.Topic.Title))" Inline="true" RichMarkdown="true" />
+                        </strong>
+                        @if (isCurrentStep)
+                        {
+                            <span class="exercise-status-badge is-current">@(IsOpenCheck(task) ? "در حال مطالعه" : "گام بعدی")</span>
+                        }
+                        @if (task.IsPartialLabBlock)
+                        {
+                            <span class="exercise-kind-badge">برش @PersianDates.ToPersianDigits(task.Minutes) از @PersianDates.ToPersianDigits(task.TotalRemainingMinutes) دقیقه</span>
+                        }
+                    </div>
+                    <span class="muted study-step-meta">
+                        @if (nextStepLab is not null)
+                        {
+                            <span><LearningText Text="@task.Topic.Title" Inline="true" RichMarkdown="true" /> · @(nextStepLab.LabTier == LabTier.CrisisLab ? "CrisisLab" : "MicroLab") · </span>
+                        }
+                        else if (!string.IsNullOrWhiteSpace(nextLessonTitle))
+                        {
+                            <span><LearningText Text="@task.Topic.Title" Inline="true" RichMarkdown="true" /> · </span>
+                        }
+                        تخمین @PersianDates.ToPersianDigits(task.Minutes) دقیقه
+                    </span>
+                </div>
+                <div class="chapter-row-actions">
+                    @if (step.ActionableNow)
                     {
-                        <span class="exercise-status-badge is-current">@(IsOpenCheck(task) ? "در حال مطالعه" : "گام بعدی")</span>
+                        <button type="button" class="@(HighlightFirstStep && isCurrentStep ? "primary" : null)" disabled="@Busy" @onclick="() => Begin.InvokeAsync(task)">@(IsOpenCheck(task) ? "ادامه" : "شروع")</button>
                     }
-                    @if (task.IsPartialLabBlock)
+                    else
                     {
-                        <span class="exercise-kind-badge">برش @PersianDates.ToPersianDigits(task.Minutes) از @PersianDates.ToPersianDigits(task.TotalRemainingMinutes) دقیقه</span>
+                        <a class="button-link btn-quiet" href="@Chapter(task.Topic.Id, task.Stage == StudyStage.Lesson ? task.Topic.Source.GetSessionResumeIndex(task.LessonPosition) : null)">مرکز فصل</a>
                     }
-                </strong>
-                <span class="muted study-step-meta">
-                    @if (nextStepLab is not null)
-                    {
-                        <span><LearningText Text="@task.Topic.Title" Inline="true" RichMarkdown="true" /> · @(nextStepLab.LabTier == LabTier.CrisisLab ? "CrisisLab" : "MicroLab") · </span>
-                    }
-                    else if (!string.IsNullOrWhiteSpace(nextLessonTitle))
-                    {
-                        <span><LearningText Text="@task.Topic.Title" Inline="true" RichMarkdown="true" /> · </span>
-                    }
-                    تخمین @PersianDates.ToPersianDigits(task.Minutes) دقیقه · @step.Reason
-                </span>
-                @if (step.ActionableNow)
-                {
-                    <button type="button" disabled="@Busy" @onclick="() => Begin.InvokeAsync(task)">@(IsOpenCheck(task) ? "ادامه" : "شروع")</button>
-                }
-                else
-                {
-                    <a class="button-link" href="@Chapter(task.Topic.Id, task.Stage == StudyStage.Lesson ? task.Topic.Source.GetSessionResumeIndex(task.LessonPosition) : null)">مشاهده در مرکز فصل</a>
-                }
+                </div>
             </li>
         }
     </ul>
@@ -96,6 +104,7 @@ else
     [Parameter, EditorRequired] public IReadOnlyList<StudyPlannedStep> RemainingSteps { get; set; } = [];
     [Parameter] public int TotalStepsCount { get; set; }
     [Parameter] public int TotalEstimatedMinutes { get; set; }
+    [Parameter] public bool HighlightFirstStep { get; set; } = true;
     [Parameter] public bool Busy { get; set; }
     [Parameter, EditorRequired] public Func<StudyTask, bool> IsOpenCheck { get; set; } = null!;
     [Parameter, EditorRequired] public EventCallback<StudyTask> Begin { get; set; }

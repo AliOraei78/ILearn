@@ -26,7 +26,7 @@ const record = name => { checks.push(name); console.log('PASS ' + name); };
         assert.ok(response.headers()['content-security-policy'].includes("frame-ancestors 'none'"));
         assert.equal(response.headers()['cache-control'], 'no-store');
         await page.locator('#email').fill('security-player@example.test'); await page.locator('#password').fill('Quiet river birds sing 93!');
-        await page.getByRole('button', { name: 'وارد بازی شو', exact: true }).click(); await page.waitForURL('**/study');
+        await page.getByRole('button', { name: 'ورود', exact: true }).click(); await page.waitForURL('**/study');
         await expect(page.locator('.player-bar-identity strong')).toHaveText('<img src=x onerror=alert(1)>');
         for (const cookie of (await context.cookies()).filter(cookie => cookie.name.startsWith('.AspNetCore.'))) {
             assert.ok(cookie.secure && cookie.httpOnly && cookie.sameSite === 'Strict');
@@ -39,7 +39,7 @@ const record = name => { checks.push(name); console.log('PASS ' + name); };
         await page.getByRole('button', { name: /^(?:شروع آزمایش|اجرای آزمایشگاه|ادامهٔ آزمایش)/ }).first().click();
         await expect(page.locator('.is-primm-predict textarea')).toBeVisible();
         await page.locator('.is-primm-predict textarea').fill('Linux read-only container save test.');
-        await page.getByRole('button', { name: 'بازگشت / ذخیره و ادامه در زمان دیگر', exact: true }).click();
+        await page.getByRole('button', { name: 'ذخیره و بازگشت', exact: true }).click();
         await expect(page.locator('#study-today-title')).toBeVisible();
         await page.reload();
         await page.goto(base + '/study?section=lesson&unit=CSJ00');

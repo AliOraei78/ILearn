@@ -191,8 +191,16 @@ public sealed class StudySessionEngine(
         StudyTopicProgress state,
         DateOnly date,
         bool wasPreviouslyMastered = false,
-        bool wasWeakRemedial = false) =>
-        SpacedRepetitionScheduler.UpdateReviewSchedule(topic, state, date, wasPreviouslyMastered, wasWeakRemedial);
+        bool wasWeakRemedial = false,
+        StudyProgress? progress = null) =>
+        SpacedRepetitionScheduler.RecordPass(
+            topic,
+            state,
+            date,
+            wasPreviouslyMastered,
+            wasWeakRemedial,
+            StudyScheduleSettings.CreateReviewOptions(progress?.Settings),
+            progress);
 
     internal static void Finish(
         StudyTopicProgress state,
@@ -339,17 +347,22 @@ public sealed class StudySessionEngine(
         if (wasPreviouslyMastered)
             state.EverMastered = true;
         state.Mastered = passedNow;
+        var reviewOptions = StudyScheduleSettings.CreateReviewOptions(progress.Settings);
         if (state.Mastered)
         {
             state.EverMastered = true;
             state.WeakReviewPending = false;
             state.WeakReviewStep = 0;
+            SpacedRepetitionScheduler.RecordPass(topic, state, date, wasPreviouslyMastered, wasWeakRemedial, reviewOptions, progress);
         }
         else if (wasPreviouslyMastered)
         {
-            state.WeakReviewPending = true;
+            SpacedRepetitionScheduler.RecordLapse(state, date, reviewOptions, scheduleRelearn: false);
         }
-        UpdateReviewSchedule(topic, state, date, wasPreviouslyMastered, wasWeakRemedial);
+        else
+        {
+            SpacedRepetitionScheduler.Reset(state);
+        }
         Finish(state, date, now, state.Mastered ? StudyStage.Review : StudyStage.Recovery,
             creditedMinutes: planner.Task(topic, state.Stage).Minutes);
         if (progress.Settings is not null) planner.SyncDayPlan(progress, date);

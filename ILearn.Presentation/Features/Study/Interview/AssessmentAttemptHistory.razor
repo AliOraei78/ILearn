@@ -21,14 +21,14 @@
                     <bdi>@DateLabel(studyDate) · @clockText</bdi> ·
                     <strong>@AttemptModeLabel(attempt.AttemptMode)</strong> ·
                     @EvalModeLabel(attempt.EvaluationMode) ·
-                    @PersianDates.ToPersianDigits(attempt.Score) / @PersianDates.ToPersianDigits(attempt.PassThreshold)
+                    @PersianDates.ToPersianDigits(attempt.Score) از ۱۰۰ (حد نصاب @PersianDates.ToPersianDigits(attempt.PassThreshold))
                     @if (hasDelta)
                     {
                         <span class="badge @(delta > 0 ? "is-done" : "is-weak")">
                             (<bdi dir="ltr">@(delta > 0 ? "+" : "")@PersianDates.ToPersianDigits(delta)</bdi>)
                         </span>
                     }
-                    · @(attempt.Passed ? "قبول ✓" : "ردشده")
+                    · @(attempt.Passed ? "قبول ✓" : "قبول‌نشده")
                     @if (attempt.MissedCriteria.Length > 0)
                     {
                         <span class="muted"> — معیارهای نیازمند مرور: <LearningText Text="@string.Join("، ", attempt.MissedCriteria)" Inline="true" RichMarkdown="true" /></span>

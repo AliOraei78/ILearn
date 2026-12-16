@@ -69,6 +69,7 @@ public partial class Study
 
         pendingLabDraft = null;
         pendingInterviewDraft = null;
+        lastReviewUpdate = null;
         activeTopic = topic;
         activeIsTestOut = options.TestOut;
         transientTestOutState = options.TestOut ? new StudyTopicProgress { Stage = StudyStage.Assessment } : null;
@@ -99,6 +100,7 @@ public partial class Study
         activeIsTestOut = false;
         transientTestOutState = null;
         interviewResultActive = false;
+        lastReviewUpdate = null;
         coach = null;
     }
 
@@ -222,6 +224,7 @@ public partial class Study
 
         pendingLabDraft = null;
         interviewResultActive = false;
+        lastReviewUpdate = null;
         coach = null;
         if (outcome.ContinuedInSession)
         {
@@ -361,9 +364,7 @@ public partial class Study
             if (data.Settings is not null)
                 Planner.SyncDayPlan(data, today);
         })) return;
-        notice = mode == TopicStudyMode.Review
-            ? "حالت مرور سریع فعال شد: مستقیم به نکات عمیق، Red Flagها و شبیه‌ساز مصاحبه هدایت شدی."
-            : "حالت مبحث جدید فعال شد: Big Picture، پیش‌نیازها و آموزش کامل گام‌به‌گام نمایش داده می‌شود.";
+        notice = null;
     }
 
     async Task JumpToSimulator(StudyTopic topic)
@@ -385,6 +386,7 @@ public partial class Study
 
         pendingLabDraft = null;
         pendingInterviewDraft = null;
+        lastReviewUpdate = null;
         activeTopic = topic;
         activeIsTestOut = false;
         interviewResultActive = false;
@@ -428,6 +430,7 @@ public partial class Study
         if (outcome is null) return;
 
         var topicState = Data.Topics.GetValueOrDefault(topic.Id);
+        lastReviewUpdate = outcome.IsOfficialAttempt ? outcome.ReviewUpdate : null;
         notice = StudyNoticeFormatter.FormatInterview(topic, topicState, outcome);
 
         if (!outcome.IsOfficialAttempt)
@@ -435,8 +438,8 @@ public partial class Study
 
         if (outcome.Record.Passed)
         {
-            interviewResultActive = outcome.HasUnmetPrerequisites && activeTopic?.Id == topic.Id && view == "session";
-            activeIsTestOut = interviewResultActive;
+            interviewResultActive = (outcome.HasUnmetPrerequisites || outcome.ReviewUpdate is not null) && activeTopic?.Id == topic.Id && view == "session";
+            activeIsTestOut = outcome.HasUnmetPrerequisites && activeTopic?.Id == topic.Id && view == "session";
             if (!activeIsTestOut) transientTestOutState = null;
             if (Plan.FirstOrDefault() is { } nextStep && nextStep.Topic.Id != topic.Id)
                 continueTopic = nextStep.Topic;
@@ -455,12 +458,41 @@ public partial class Study
         }
     }
 
-    async Task CompleteBlindMock(IReadOnlyList<(StudyTopic Topic, InterviewSimulationRecord Record)> results)
+    async Task<IReadOnlyDictionary<string, (int PreviousInterval, int NewInterval, DateOnly? NextReviewOn, bool WasWeak)>?> CompleteBlindMock(
+        IReadOnlyList<(StudyTopic Topic, InterviewSimulationRecord Record)> results)
     {
-        if (Data is null || results.Count == 0) return;
+        if (Data is null || results.Count == 0) return null;
+        var before = results
+            .Select(r => r.Topic.Id)
+            .Distinct(StringComparer.Ordinal)
+            .ToDictionary(
+                id => id,
+                id =>
+                {
+                    var st = Data.Topics.GetValueOrDefault(id);
+                    return (Interval: st?.ReviewIntervalDays ?? 0, ReviewOn: st?.ReviewOn, Weak: st?.WeakReviewPending ?? false);
+                },
+                StringComparer.Ordinal);
         var scheduledWeakCount = 0;
+        var effectivePass = EffectivePassThreshold;
+        var failedCount = results.Count(r =>
+        {
+            var flags = r.Record.DetectedRedFlags ?? [];
+            var score = flags.Length > 0 ? Math.Min(Math.Clamp(r.Record.Score, 0, 100), Math.Max(0, effectivePass - 6)) : Math.Clamp(r.Record.Score, 0, 100);
+            return !(r.Record.Passed && InterviewEvaluationResult.IsPassed(score, flags, effectivePass));
+        });
         if (!await Update((data, now) => scheduledWeakCount = Interviews.RecordMockInterviewBatch(data, today, results, now: now)))
-            return;
-        notice = StudyNoticeFormatter.FormatBlindMockResult(results.Count, results.Count(r => !r.Record.Passed), scheduledWeakCount);
+            return null;
+        notice = StudyNoticeFormatter.FormatBlindMockResult(results.Count, failedCount, scheduledWeakCount);
+
+        var summary = new Dictionary<string, (int PreviousInterval, int NewInterval, DateOnly? NextReviewOn, bool WasWeak)>(StringComparer.Ordinal);
+        foreach (var (id, prev) in before)
+        {
+            var after = Data?.Topics.GetValueOrDefault(id);
+            if (after is null) continue;
+            if (after.ReviewOn != prev.ReviewOn || after.ReviewIntervalDays != prev.Interval || after.WeakReviewPending != prev.Weak)
+                summary[id] = (prev.Interval, after.ReviewIntervalDays, after.ReviewOn, after.WeakReviewPending);
+        }
+        return summary;
     }
 }

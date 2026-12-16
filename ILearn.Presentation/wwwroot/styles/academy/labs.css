@@ -57,6 +57,7 @@ dialog.starter-modal-dialog::backdrop {
     border-block-end: 1px solid var(--line);
 }
 .starter-tab {
+    display: block;
     flex: 1 1 14rem;
     text-align: center;
     white-space: normal;
@@ -146,9 +147,9 @@ dialog.starter-modal-dialog::backdrop {
 .study-session .practical-lab {
     padding: 0;
 }
-.briefing-header,
 .lab-header {
     display: grid;
+    grid-template-columns: minmax(0, 1fr);
     gap: 10px;
     min-width: 0;
     width: 100%;
@@ -156,7 +157,7 @@ dialog.starter-modal-dialog::backdrop {
     padding: 0 0 12px;
     border-block-end: 1px solid var(--line);
 }
-.briefing-header :is(h3, p),
+.lab-header > * { min-width: 0; }
 .lab-header :is(h3, p) { margin: 0; }
 .briefing-grid {
     display: grid;
@@ -176,22 +177,6 @@ dialog.starter-modal-dialog::backdrop {
 }
 .briefing-card.is-highlight { border-color: var(--accent); background: var(--selected); color: var(--ink); }
 .lab-badges { display: flex; flex-wrap: wrap; gap: 8px; }
-.badge {
-    display: inline-flex;
-    align-items: center;
-    flex-shrink: 0;
-    white-space: nowrap;
-    padding: 3px 10px;
-    border-radius: 999px;
-    border: 1px solid var(--control-line);
-    background: var(--control);
-    color: var(--ink);
-    font-size: .82rem;
-    line-height: 1.4;
-}
-.badge.is-optional { border-color: var(--accent); color: var(--accent); background: var(--selected); font-weight: 700; }
-.badge.is-done { border-color: var(--accent); background: var(--selected); color: var(--accent); font-weight: 700; }
-.badge.is-weak { border-color: var(--error-ink); background: var(--inset); color: var(--error-ink); font-weight: 700; }
 .lab-field,
 .lab-minutes-input { display: grid; grid-template-columns: minmax(0, 1fr); gap: 6px; }
 .lab-expected-output { display: grid; grid-template-columns: minmax(0, 1fr); gap: 4px; margin-block-start: 4px; }
@@ -257,27 +242,25 @@ dialog.starter-modal-dialog::backdrop {
     min-width: 0;
 }
 .lab-acceptance-box h5 { margin: 0; font-size: .95rem; }
-.lab-beginner-help, .starter-advanced, .lab-readme-template {
+.starter-advanced, .lab-readme-template {
     padding: 10px 12px;
     border: 1px solid var(--line);
     border-radius: var(--radius);
     background: var(--inset);
     color: var(--ink);
 }
-.lab-beginner-help summary, .starter-advanced summary, .lab-readme-template summary {
+.starter-advanced summary, .lab-readme-template summary {
     cursor: pointer;
     font-weight: 600;
 }
-.lab-beginner-help ul { margin: 8px 0 0; padding-inline-start: 20px; display: grid; gap: 6px; }
 .lab-char-count { font-size: .82rem; color: var(--muted); }
-.lab-char-count.is-unlocked { color: var(--ok); font-weight: 600; }
 .lab-gate-notice {
     margin: 0;
     color: var(--muted);
     font-size: .9rem;
 }
 
-@media (max-height: 600px) {
+@media (max-height: 600px), (max-width: 520px) {
     .starter-modal {
         overflow-y: auto;
         grid-template-rows: auto auto auto;

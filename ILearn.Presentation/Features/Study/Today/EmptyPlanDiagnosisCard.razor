@@ -28,7 +28,7 @@
                 <button type="button" class="primary" disabled="@Busy" @onclick="OpenSettings">افزودن مسیر پیش‌نیاز در تنظیمات</button>
                 @if (blocked.SelectMany(b => b.RootPrerequisites).FirstOrDefault() is { } root)
                 {
-                    <a class="button-link" href="@Chapter(root.Id)">شروع از پیش‌نیاز (@root.Id · <LearningText Text="@root.Title" Inline="true" RichMarkdown="true" />)</a>
+                    <a class="button-link" href="@Chapter(root.Id)"><span class="btn-multiline-label">شروع از پیش‌نیاز (@root.Id · <LearningText Text="@root.Title" Inline="true" RichMarkdown="true" />)</span></a>
                 }
                 @if (blocked[0].FirstBlockedChapter is { } firstBlocked)
                 {
@@ -38,9 +38,12 @@
             break;
 
         case EmptyPlanReason.NextTaskExceedsBudget when Diagnosis.NextTask is { } tooLarge:
+            var tooLargeLabel = tooLarge.Stage == StudyStage.Review && Progress?.Topics.GetValueOrDefault(tooLarge.Topic.Id)?.WeakReviewPending == true
+                ? "مرور تقویتی"
+                : StageLabel(tooLarge.Stage, tooLarge.Topic);
             <h3>فعالیت بعدی از زمان باقی‌ماندهٔ امروز طولانی‌تر است</h3>
             <p>
-                فعالیت بعدی (<strong>@StageLabel(tooLarge.Stage, tooLarge.Topic) · <LearningText Text="@tooLarge.Topic.Title" Inline="true" RichMarkdown="true" /></strong>)
+                فعالیت بعدی (<strong>@tooLargeLabel · <LearningText Text="@tooLarge.Topic.Title" Inline="true" RichMarkdown="true" /></strong>)
                 حدود <strong>@PersianDates.ToPersianDigits(tooLarge.Minutes) دقیقه</strong> تخمین زده شده، اما <strong>@PersianDates.ToPersianDigits(RemainingMinutes) دقیقه</strong> از بودجهٔ امروز باقی مانده است.
             </p>
             <div class="toolbar">
@@ -59,17 +62,31 @@
             <p>
                 @(EmergencyActive
                     ? "درس اضطراری امروز با موفقیت تکمیل شد و تیک امروزت ثبت شد. اگر وقت و انرژی بیشتری داری می‌توانی برنامهٔ عادی را فعال کنی یا تمرین مازاد انجام بدهی."
-                    : $"همهٔ {PersianDates.ToPersianDigits(finishedPlanCount)} درس برنامه‌ریزی‌شدهٔ امروز را با موفقیت تمام کردی (چه سریع‌تر و چه با زمان بیشتر، معیار تکمیل روز یادگیری درس‌های برنامه است). هر گام بعدی به‌عنوان تمرین مازاد امتیاز تشویقی دارد.")
+                    : $"همهٔ {PersianDates.ToPersianDigits(finishedPlanCount)} درس برنامهٔ امروز تکمیل شد.")
             </p>
+            @if (Summary is { } summary && (summary.TodayExtraCount > 0 || summary.NextBadge is not null))
+            {
+                <p class="muted">
+                    @if (summary.TodayExtraCount > 0)
+                    {
+                        <span>امروز @PersianDates.ToPersianDigits(summary.TodayExtraCount) تمرین مازاد ثبت کرده‌ای (@PersianDates.ToPersianDigits(summary.TotalBonusXp) امتیاز مثبت کل)</span>
+                    }
+                    @if (summary.NextBadge is { } nextBadge)
+                    {
+                        <span>@(summary.TodayExtraCount > 0 ? " · " : "")تا نشان «@nextBadge.Title»: @PersianDates.ToPersianDigits(nextBadge.Current) از @PersianDates.ToPersianDigits(nextBadge.Target)</span>
+                    }
+                </p>
+            }
             <div class="toolbar">
                 @if (EmergencyActive)
                 {
-                    <button type="button" class="primary" disabled="@Busy" @onclick="OnToggleEmergency">فعالسازی برنامه عادی</button>
+                    <button type="button" class="primary" disabled="@Busy" @onclick="OnToggleEmergency">فعال‌سازی برنامهٔ عادی</button>
                 }
                 @if (Diagnosis.NextTask is { } extra)
                 {
+                    var extraWeak = extra.Stage == StudyStage.Review && Progress?.Topics.GetValueOrDefault(extra.Topic.Id)?.WeakReviewPending == true;
                     <button type="button" class="@(EmergencyActive ? null : "primary")" disabled="@Busy" @onclick="() => BeginOutsideBudget.InvokeAsync(extra)">
-                        ادامهٔ مازاد: @StageLabel(extra.Stage, extra.Topic) · @extra.Topic.Id
+                        ادامهٔ مازاد: @(extraWeak ? "مرور تقویتی" : StageLabel(extra.Stage, extra.Topic)) · @extra.Topic.Id
                     </button>
                 }
                 <button type="button" disabled="@Busy" @onclick="OpenCalendar">مشاهدهٔ تقویم شمسی</button>
@@ -84,8 +101,9 @@
                 <button type="button" disabled="@Busy" @onclick="OpenCalendar">تغییر زمان امروز</button>
                 @if (Diagnosis.NextTask is { } restNext)
                 {
+                    var restWeak = restNext.Stage == StudyStage.Review && Progress?.Topics.GetValueOrDefault(restNext.Topic.Id)?.WeakReviewPending == true;
                     <button type="button" disabled="@Busy" @onclick="() => BeginOutsideBudget.InvokeAsync(restNext)">
-                        شروع @StageLabel(restNext.Stage, restNext.Topic) · @restNext.Topic.Id (خارج از بودجه)
+                        شروع @(restWeak ? "مرور تقویتی" : StageLabel(restNext.Stage, restNext.Topic)) · @restNext.Topic.Id (خارج از بودجه)
                     </button>
                 }
                 <a class="button-link" href="/study?section=paths">مرور درس‌ها و آزمون آزاد</a>
@@ -93,14 +111,15 @@
             break;
 
         case EmptyPlanReason.AllMasteredWaitingReview when Diagnosis.NextReviewDate is { } revDate:
+            var revInterval = Diagnosis.NextReviewTopic is { } nextRt ? Progress?.Topics.GetValueOrDefault(nextRt.Id)?.ReviewIntervalDays ?? 0 : 0;
             <h3>همهٔ درس‌های آماده انجام شده‌اند</h3>
             <p>
-                مرور برنامه‌ریزی‌شدهٔ بعدی:
+                مرور بعدی:
                 @if (Diagnosis.NextReviewTopic is { } revTopic)
                 {
                     <strong><LearningText Text="@revTopic.Title" Inline="true" RichMarkdown="true" /></strong>
                 }
-                در تاریخ <bdi>@DateLabel(revDate)</bdi>.
+                در تاریخ <bdi>@DateLabel(revDate)</bdi> (@FormatRelativeDue(revDate, Today)@(revInterval > 0 ? $" · بازه: {FormatInterval(revInterval)}" : "")).
             </p>
             <div class="toolbar">
                 <a class="button-link primary" href="/study?section=paths">مرور و خودآزمایی آزاد</a>
@@ -122,6 +141,8 @@
     [Parameter] public StudyDayDiagnosis? Diagnosis { get; set; }
     [Parameter] public StudyDailyPlan? DailyPlan { get; set; }
     [Parameter] public StudyProgressSummary? Summary { get; set; }
+    [Parameter] public StudyProgress? Progress { get; set; }
+    [Parameter] public DateOnly Today { get; set; }
     [Parameter] public int Budget { get; set; }
     [Parameter] public int RemainingMinutes { get; set; }
     [Parameter] public bool EmergencyActive { get; set; }
